@@ -123,24 +123,24 @@ final class ScrollStitcher: @unchecked Sendable {
     func append(_ image: CGImage, settledAfterWheel: Bool = false) -> Result {
         guard image.width == width, image.height == frameHeight, let current = Self.signature(image) else { return .unmatched }
         if previous.pixels == current.pixels { return .unchanged }
-        // Accumulate luminance differences across the viewport. Ignore small repaint
-        // noise so a fixed sidebar does not dominate the overlap score.
-        var firstChangingColumn: Int?
-        var lastChangingColumn = 0
+        // Require changes on two distinct rows before a column enters the matching range.
+        var activeColumns: Range<Int>?
         let columns = Self.columns
         for x in 4..<(columns - 4) {
-            var change = 0
+            var foundChange = false
             for index in stride(from: x, to: current.gray.count, by: columns) {
-                change += max(0, abs(Int(previous.gray[index]) - Int(current.gray[index])) - 3)
-                if change >= 16 { break }
-            }
-            if change >= 16 {
-                if firstChangingColumn == nil { firstChangingColumn = x }
-                lastChangingColumn = x
+                let delta = abs(Int(previous.gray[index]) - Int(current.gray[index]))
+                guard delta > 3 else { continue }
+                if foundChange {
+                    let left = activeColumns?.lowerBound ?? x
+                    activeColumns = left..<(x + 1)
+                    break
+                }
+                foundChange = true
             }
         }
-        guard let firstChangingColumn else { return .unchanged }
-        movingColumns = firstChangingColumn..<(lastChangingColumn + 1)
+        guard let activeColumns else { return .unchanged }
+        movingColumns = activeColumns
         // Find fixed detail above the first moving row (for example a sticky browser header).
         fixedTop = 0
         for y in 0..<(frameHeight / 3) {

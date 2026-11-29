@@ -20,6 +20,28 @@ final class LongCaptureTests: XCTestCase {
                        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
                        provider: CGDataProvider(data: Data(bytes) as CFData)!, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
     }
+    func testColumnMovementRequiresTwoChangedRows() throws {
+        let width = 128, height = 100
+        func frame(_ rows: [Int], gray: UInt8 = 0) throws -> CGImage {
+            var bytes = [UInt8](repeating: 255, count: width * height * 4)
+            for row in rows {
+                for x in 32..<48 {
+                    let offset = (row * width + x) * 4
+                    for channel in 0..<3 { bytes[offset + channel] = gray }
+                }
+            }
+            let provider = try XCTUnwrap(CGDataProvider(data: Data(bytes) as CFData))
+            return try XCTUnwrap(CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+                                         bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                         bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                                         provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+        }
+        let baseline = try frame([])
+        let stitcher = try XCTUnwrap(ScrollStitcher(baseline))
+        XCTAssertEqual(stitcher.append(try frame([17])), .unchanged)
+        XCTAssertEqual(stitcher.append(try frame([31, 33], gray: 251)), .unmatched)
+        XCTAssertEqual(pixels(try XCTUnwrap(stitcher.image())), pixels(baseline))
+    }
     private func pixels(_ image: CGImage) -> Data {
         let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!

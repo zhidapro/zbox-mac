@@ -13,10 +13,10 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT.parent / "assets/visual-identity"
-HOST_VERSION = "0.11.67"
+HOST_VERSION = "0.11.68"
 MINIMUM_BUNDLED_HOST_VERSION = "0.11.37"
 PLUGIN_VERSIONS = {
-    "official.wechat-editor": "2.0.4",
+    "official.wechat-editor": "2.0.5",
     "official.image-workbench": "1.6.6",
     "official.notes-export": "1.5.10",
     "official.input-source": "1.4.10",
@@ -24,9 +24,9 @@ PLUGIN_VERSIONS = {
     "official.translator": "2.4.6",
     "official.recorder": "1.8.10",
     "official.calendar": "1.8.5",
-    "official.screenshot": "1.15.2", "official.recording": "1.6.10",
+    "official.screenshot": "1.15.3", "official.recording": "1.6.10",
     "official.colorpicker": "1.6.10", "official.pin": "1.8.10",
-    "official.capture-pin": "3.5.8", "official.switch": "3.4.14",
+    "official.capture-pin": "3.5.9", "official.switch": "3.4.14",
     "official.layout": "3.4.15", "official.clipboard": "3.4.14",
     "official.reply": "3.5.7", "official.diff": "1.7.7", "official.json": "1.7.8",
 }

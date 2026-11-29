@@ -9,7 +9,8 @@ SCRIPT = r'''JSON.stringify((() => {
   const holder = document.createElement('div'); document.body.append(holder);
   const source = '# 标题 **强调** `标题代码`\n\n普通 `inline`，**中文标点，**后续。\n\n' +
     '```java\n// 注释\npublic class Demo {\n  String value = "<tag>";\n}\n```\n\n' +
-    '> 引用\n\n- 项目 **强调**\n\n| 名称 | 值 |\n| --- | --- |\n| A | B |';
+    '## 二级标题\n\n### 三级标题\n\n#### 四级标题\n\n##### 五级标题\n\n###### 六级标题\n\n' +
+    '> 引用\n\n- 项目 **强调**\n\n---\n\n![示例](https://example.com/sample.png)\n\n| 名称 | 值 |\n| --- | --- |\n| A | B |';
   const errors = [], themes = Object.keys(WechatRenderer.themes);
   const azure = new DOMParser().parseFromString(WechatRenderer.render(source,'wf-business-blue'), 'text/html');
   const azureBlock = azure.querySelector('.wf-code-frame').outerHTML;
@@ -18,6 +19,35 @@ SCRIPT = r'''JSON.stringify((() => {
   const monochromeBlock = html => html.replaceAll('#f5f8ff','#f8f8f8')
     .replaceAll('rgb(245, 248, 255)','rgb(248, 248, 248)').replaceAll('#eaf1ff','#eeeeee').replaceAll('#ccdbf3','#d9d9d9');
   function check(ok, message) { if (!ok) errors.push(message); }
+  const expectedHeadings = {
+    'wf-business-blue': {
+      sizes: [24, 19.2, 17.6, 17, 16, 16],
+      h1: {textAlign: 'center', fontWeight: '800', borderBottomWidth: '3px', borderBottomStyle: 'solid'},
+      h2: {display: 'inline-block', color: 'rgb(255, 255, 255)', backgroundColor: 'rgb(59, 123, 248)', borderRadius: '4px'},
+      h3: {borderBottomWidth: '1px', borderBottomStyle: 'dashed'},
+    },
+    'wf-minimalist-2': {
+      sizes: [22.4, 20, 17.6, 17, 16, 16],
+      h1: {textAlign: 'center', borderBottomWidth: '1px', borderBottomStyle: 'solid'},
+      h2: {color: 'rgb(17, 24, 39)', borderLeftWidth: '4px', borderLeftColor: 'rgb(59, 123, 248)'},
+    },
+  };
+  function checkHeadings(theme, mode) {
+    const expected = expectedHeadings[theme];
+    if (!expected) return;
+    for (const [index, size] of expected.sizes.entries()) {
+      const tag = 'h' + (index + 1);
+      const heading = holder.querySelector(tag), prefix = [theme, mode, tag].join(' ');
+      check(!!heading, prefix + ' missing');
+      if (!heading) continue;
+      const style = getComputedStyle(heading);
+      check(Math.abs(parseFloat(style.fontSize) - size) < 0.01, prefix + ' font size');
+      for (const [property, value] of Object.entries(expected[tag] || {}))
+        check(style[property] === value, prefix + ' ' + property);
+    }
+    check(getComputedStyle(holder.querySelector('.wf-heading-wrap')).textAlign === 'center', theme + ' title container alignment');
+  }
+  check(themes.join() === 'wf-business-blue,wf-minimalist-2,blue-fresh,wechat-nyt,warm-docs', 'built-in order');
   for (const theme of themes) {
     holder.innerHTML = WechatRenderer.render(source, theme);
     const frame = holder.querySelector('pre'), code = frame?.querySelector('code');
@@ -34,6 +64,24 @@ SCRIPT = r'''JSON.stringify((() => {
     check(!!keyword && getComputedStyle(keyword).color === (isLight ? 'rgb(130, 80, 223)' : 'rgb(210, 168, 255)'), theme + ': keyword');
     check(!!comment && getComputedStyle(comment).color === (isLight ? 'rgb(87, 96, 106)' : 'rgb(170, 180, 194)'), theme + ': comment');
     check([...code.querySelectorAll('span')].every(n => getComputedStyle(n).backgroundColor === 'rgba(0, 0, 0, 0)'), theme + ': token background');
+    checkHeadings(theme, 'preview');
+    check(holder.querySelectorAll('h1,h2,h3,h4,h5,h6').length === 6, theme + ': six heading levels');
+    const article = getComputedStyle(holder.firstElementChild);
+    if (expectedHeadings[theme]) {
+      check(article.maxWidth === '740px' && article.paddingLeft === '16px', theme + ': paragraph measure');
+      const business = theme === 'wf-business-blue';
+      const quote = getComputedStyle(holder.querySelector('blockquote'));
+      const bullet = getComputedStyle(holder.querySelector('.wf-list-bullet'));
+      const image = getComputedStyle(holder.querySelector('img'));
+      const table = getComputedStyle(holder.querySelector('table'));
+      check(quote.borderLeftWidth === (business ? '6px' : '3px') &&
+        quote.backgroundColor === (business ? 'rgb(241, 246, 255)' : 'rgb(243, 244, 246)'), theme + ': quote edge and fill');
+      check(bullet.backgroundColor === 'rgb(59, 123, 248)' && bullet.borderRadius === (business ? '0px' : '50%'), theme + ': list marker');
+      check(image.borderRadius === '8px' && image.borderLeftWidth === (business ? '1px' : '0px'), theme + ': image edge');
+      check(table.borderLeftWidth === (business ? '1px' : '0px'), theme + ': table grid');
+      check(getComputedStyle(holder.querySelector('th')).backgroundColor ===
+        (business ? 'rgb(237, 244, 255)' : 'rgb(255, 255, 255)'), theme + ': table head');
+    }
     const heading = holder.querySelector('h1'), bold = heading?.querySelector('strong'), headingCode = heading?.querySelector('code');
     check(!!bold && getComputedStyle(bold).color === getComputedStyle(heading).color, theme + ': heading bold');
     check(!!headingCode && getComputedStyle(headingCode).color === getComputedStyle(heading).color, theme + ': heading code');
@@ -57,11 +105,22 @@ SCRIPT = r'''JSON.stringify((() => {
     check(['normal', '0px'].includes(codeStyle.letterSpacing), theme + ': shared code letter spacing');
     check(holder.querySelector('.wf-code-frame')?.outerHTML === (monochrome ? monochromeBlock(azureBlock) : azureBlock), theme + ': shared code block with theme colors');
     WechatRenderer.prepareForClipboard(holder,true);
+    checkHeadings(theme, 'clipboard');
     check(holder.querySelector('.wf-code-frame')?.outerHTML === (monochrome ? monochromeBlock(azureClipboardBlock) : azureClipboardBlock), theme + ': clipboard code block with theme colors');
     holder.innerHTML = WechatRenderer.render(source,{...style,values:{codeRadius:12,codeSize:16,codeTheme:'dark'}});
     const customized = holder.querySelector('.wf-code-frame');
     check(customized?.style.borderRadius === '12px' && customized.style.backgroundColor === 'rgb(36, 44, 56)' && customized.querySelector('code').style.fontSize === '16px', theme + ': custom code block settings');
   }
+  const azureStyle = WechatStyles.builtin('wf-business-blue');
+  holder.innerHTML = WechatRenderer.render(source, {...azureStyle, values:{headingAlign:'left', headingWeight:600, h2Size:22, accent:'#764e99'}});
+  const customH1 = holder.querySelector('h1'), customH2 = holder.querySelector('h2');
+  check(getComputedStyle(customH1).textAlign === 'left' && getComputedStyle(customH1).fontWeight === '600',
+    'azure custom title alignment and weight');
+  check(getComputedStyle(customH2).fontSize === '22px' && getComputedStyle(customH2).backgroundColor === 'rgb(118, 78, 153)',
+    'azure custom section size and accent');
+  const dividerColor = getComputedStyle(holder.querySelector('h3')).borderBottomColor;
+  check(dividerColor.startsWith('rgba(118, 78, 153, ') &&
+    getComputedStyle(holder.querySelector('hr')).borderTopColor === dividerColor, 'azure custom divider accent');
   for (const lang of ['java', 'javascript', 'python', 'sql', 'json', 'bash', 'unknown', '']) {
     const literal = '<tag> & "quotes" **** __\n';
     holder.innerHTML = WechatRenderer.render('```' + lang + '\n' + literal + '```', 'wechat-nyt');

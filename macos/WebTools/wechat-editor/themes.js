@@ -9,45 +9,48 @@ function codeBlockStyles(background, header, border) {
 const {pre: AZURE_CODE_STYLE, ...AZURE_CODE_FRAME} = codeBlockStyles('#f5f8ff', '#eaf1ff', '#ccdbf3');
 const {pre: MONOCHROME_CODE_STYLE, ...MONOCHROME_CODE_FRAME} = codeBlockStyles('#f8f8f8', '#eeeeee', '#d9d9d9');
 
-// Preset IDs are also used by saved articles and custom style snapshots.
-function zboxArticleStyle({paper, ink, heading, subheading, quote, tableHeader, imageRadius}) {
-  const accent = '#3B7BF8';
+// Preset IDs are used by saved articles and custom style snapshots.
+const ARTICLE_BLUE = '#3B7BF8';
+const ARTICLE_BLUE_HALF = 'rgba(59, 123, 248, 0.502)';
+
+function zboxArticleStyle(ink, decorations) {
+  const accent = ARTICLE_BLUE;
   const font = '-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif';
-  const headingStyle = size => 'margin:28px 0 12px;color:' + accent
-    + ';font-size:' + size + 'px;font-weight:700;line-height:1.5;';
-  return {
-    container: 'box-sizing:border-box;max-width:700px;margin:auto;padding:20px;background-color:' + paper
-      + ';color:' + ink + ';font-family:' + font + ';font-size:16px;line-height:1.75;overflow-wrap:break-word;',
-    p: 'margin:0 0 18px;line-height:1.75;',
-    h1: headingStyle(28) + heading,
-    h2: headingStyle(20) + subheading,
-    h3: headingStyle(18),
-    h4: headingStyle(17),
-    h5: headingStyle(16),
-    h6: headingStyle(15),
-    strong: 'font-weight:700;color:' + accent + ';',
+  const heading = (size, spacing) => `margin:${spacing};color:${accent};font-size:${size}px;font-weight:700;line-height:1.4;`;
+  const styles = {
+    container: `box-sizing:border-box;max-width:740px;margin:auto;padding:16px;background-color:#ffffff;color:${ink};font-family:${font};font-size:16px;line-height:1.8;overflow-wrap:break-word;`,
+    p: 'margin:0 0 16px;line-height:1.8;',
+    h1: heading(24, '24px 0'),
+    h2: heading(19.2, '24px 0 16px'),
+    h3: heading(17.6, '16px 0 12px'),
+    h4: heading(17, '20px 0 12px'),
+    h5: heading(16, '18px 0 10px'),
+    h6: heading(16, '16px 0 8px'),
+    strong: `font-weight:700;color:${accent};`,
     em: 'font-style:italic;',
     del: 'text-decoration:line-through;',
-    a: 'color:' + accent + ';text-decoration:underline;',
-    ul: 'margin:18px 0;padding:0;list-style-type:none;',
-    ol: 'margin:18px 0;padding:0;list-style-type:none;',
-    li: 'clear:both;margin:0 0 8px;list-style-type:none;',
-    blockquote: 'margin:22px 0;padding:14px 18px;color:' + ink + ';' + quote,
-    code: 'font-family:ui-monospace,Menlo,monospace;font-size:14px;padding:2px 5px;border-radius:3px;background-color:#f1f5f9;color:' + accent + ';',
+    a: `color:${accent};text-decoration:none;border-bottom:1px solid ${accent};`,
+    ul: 'margin:20px 0 16px;padding:0;list-style-type:none;',
+    ol: 'margin:20px 0 16px;padding:0;list-style-type:none;',
+    li: 'clear:both;margin:0 0 10px;line-height:1.8;list-style-type:none;',
+    blockquote: `margin:22px 0;padding:14px 16px;color:${ink};`,
+    code: `font-family:ui-monospace,Menlo,monospace;font-size:14px;padding:2px 6px;border-radius:4px;background-color:#f1f5f9;color:${accent};`,
     pre: AZURE_CODE_STYLE,
-    hr: 'width:38%;margin:28px auto;border:0;border-top:1px solid #ccd3de;',
-    img: 'display:block;max-width:100%;height:auto;margin:22px auto;border-radius:' + imageRadius + 'px;',
-    table: 'width:100%;margin:22px 0;border-collapse:collapse;table-layout:fixed;font-size:15px;',
-    th: 'padding:9px 12px;border-bottom:1px solid #ccd3de;text-align:left;color:' + ink + ';background-color:' + tableHeader + ';',
+    hr: 'margin:32px 0;border:0;border-top:1px solid #ccd3de;',
+    img: 'box-sizing:border-box;display:block;max-width:100%;height:auto;margin:20px auto;border-radius:8px;',
+    table: 'width:100%;margin:24px 0;border-collapse:collapse;table-layout:fixed;font-size:15px;',
+    th: `padding:9px 12px;text-align:left;color:${ink};`,
     td: 'padding:9px 12px;border-bottom:1px solid #e3e7ee;',
     tr: 'border:0;',
     '.wf-heading-wrap': 'display:block;',
-    '.wf-list-marker': 'float:left;width:26px;color:' + accent + ';',
-    '.wf-list-body': 'margin-left:26px;overflow:hidden;',
-    '.wf-list-bullet': 'display:inline-block;width:6px;height:6px;border:1px solid ' + accent + ';border-radius:50%;vertical-align:middle;',
-    '.wf-list-number': 'display:inline-block;color:' + accent + ';font-weight:700;',
+    '.wf-list-marker': `float:left;width:24px;color:${accent};`,
+    '.wf-list-body': 'margin-left:24px;overflow:hidden;',
+    '.wf-list-bullet': `display:inline-block;width:8px;height:8px;background-color:${accent};vertical-align:middle;`,
+    '.wf-list-number': `display:inline-block;color:${accent};font-weight:700;`,
     ...AZURE_CODE_FRAME,
   };
+  for (const [selector, css] of Object.entries(decorations)) styles[selector] += css;
+  return styles;
 }
 
 // 内置文章样式按显示顺序排列。
@@ -55,28 +58,31 @@ const STYLES = {
   'wf-business-blue': {
     name: '澄蓝商务',
     englishName: 'Azure Business',
-    styles: zboxArticleStyle({
-      paper: '#ffffff',
-      ink: '#24344b',
-      heading: 'border-top:4px solid #3B7BF8;padding-top:14px;',
-      subheading: 'color:#24344b;background-color:#edf3fe;padding:7px 12px;',
-      quote: 'background-color:#f4f7fb;border:1px solid #dbe5f3;border-radius:4px;',
-      tableHeader: '#eaf1fc',
-      imageRadius: 4,
+    styles: zboxArticleStyle('#334155', {
+      h1: `text-align:center;font-weight:800;border-bottom:3px solid ${ARTICLE_BLUE};padding-bottom:8px;`,
+      h2: `display:inline-block;color:#ffffff;background-color:${ARTICLE_BLUE};padding:6px 16px;border-radius:4px;`,
+      h3: `border-bottom:1px dashed ${ARTICLE_BLUE_HALF};padding-bottom:4px;`,
+      blockquote: `margin:24px 0;padding:16px;background-color:#f1f6ff;border-left:6px solid ${ARTICLE_BLUE};border-radius:0 6px 6px 0;`,
+      hr: `border-top:2px dashed ${ARTICLE_BLUE_HALF};`,
+      img: 'border:1px solid #ccdbf3;padding:4px;',
+      table: 'border:1px solid #ccdbf3;',
+      th: `padding:10px;border:1px solid #ccdbf3;color:${ARTICLE_BLUE};background-color:#edf4ff;`,
+      td: 'padding:10px;border:1px solid #ccdbf3;',
     }),
   },
 
   'wf-minimalist-2': {
     name: '鸢尾留白',
     englishName: 'Iris Whitespace',
-    styles: zboxArticleStyle({
-      paper: '#fcfbf8',
-      ink: '#383638',
-      heading: 'font-family:Georgia,"Songti SC",serif;font-weight:600;',
-      subheading: 'margin-top:36px;margin-bottom:14px;font-weight:600;',
-      quote: 'border-top:1px solid #ddd8cf;border-bottom:1px solid #ddd8cf;font-style:italic;',
-      tableHeader: '#f3efe8',
-      imageRadius: 0,
+    styles: zboxArticleStyle('#374151', {
+      h1: `font-size:22.4px;text-align:center;margin-bottom:16px;border-bottom:1px solid ${ARTICLE_BLUE};padding-bottom:8px;`,
+      h2: `font-size:20px;color:#111827;border-left:4px solid ${ARTICLE_BLUE};padding-left:12px;`,
+      h3: 'color:#374151;',
+      a: 'border-bottom-style:dashed;',
+      blockquote: `margin:20px 0;padding:12px 16px;background-color:#f3f4f6;border-left:3px solid ${ARTICLE_BLUE};`,
+      th: `padding:12px 8px;color:#111827;background-color:#ffffff;border-bottom:2px solid ${ARTICLE_BLUE};`,
+      td: 'padding:12px 8px;border-bottom-color:#f3f4f6;',
+      '.wf-list-bullet': 'border-radius:50%;',
     }),
   },
 

@@ -1162,12 +1162,22 @@ final class HostWindow: NSWindow {
             qr.imageScaling = .scaleProportionallyUpOrDown
             qr.setAccessibilityLabel(t("AI造物说公众号二维码", "WeChat QR code for AI造物说"))
             NSLayoutConstraint.activate([
-                qr.widthAnchor.constraint(equalToConstant: 116),
+                qr.widthAnchor.constraint(equalToConstant: 112),
                 qr.heightAnchor.constraint(equalTo: qr.widthAnchor)
             ])
-            let scan = label(t("微信搜一搜或扫描二维码", "Find us on WeChat or scan the QR code"), size: 12, secondary: true)
-            let name = label("AI造物说", size: 15, weight: .medium)
-            content.addArrangedSubview(stack([qr, stack([name, scan], spacing: 5)], vertical: false, spacing: 14))
+            let scan = label(t("微信搜一搜", "Search on WeChat"), size: 18, weight: .medium, secondary: true)
+            let name = label("AI造物说", size: 22, weight: .semibold)
+            name.textColor = Style.link
+            let banner = Surface(Style.surface, border: Style.line, radius: 12)
+            fill(stack([qr, stack([scan, name], spacing: 8)], vertical: false, spacing: 20), in: banner, inset: 20)
+            content.addArrangedSubview(banner)
+            let preferredWidth = banner.widthAnchor.constraint(equalToConstant: 420)
+            preferredWidth.priority = .defaultHigh
+            NSLayoutConstraint.activate([
+                preferredWidth,
+                banner.widthAnchor.constraint(lessThanOrEqualTo: content.widthAnchor),
+                banner.heightAnchor.constraint(greaterThanOrEqualToConstant: 153)
+            ])
         }
         fill(content, in: card, inset: 24); add(card, to: body)
     }
