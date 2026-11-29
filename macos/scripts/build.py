@@ -375,7 +375,10 @@ def main():
     components.mkdir()
     sign(bundle("WebContainer", "WebContainer", "com.zhida.prototype.web-container", components, build, configuration), configuration, identity)
     helper = host / "Contents/Helpers/ZBoxUpdater"
-    helper.parent.mkdir(); shutil.copy2(ROOT / ".build" / configuration / "ZBoxUpdater", helper)
+    helper.parent.mkdir()
+    shutil.copy2(ROOT / ".build" / configuration / "ZBoxUpdater", helper)
+    if configuration == "release":
+        run("strip", "-S", "-x", str(helper))
     run("codesign", "--force", "--sign", identity, "--options", "runtime", "--timestamp=none" if identity == "-" else "--timestamp", str(helper))
     sign(host, configuration, identity)
     # Audit all shipped executables and copied Swift libraries, not just the host.
@@ -387,6 +390,8 @@ def main():
         if "Mach-O" not in description:
             continue
         verify_universal(path)
+        if configuration == "release" and os.fsencode(ROOT.parent) in path.read_bytes():
+            raise RuntimeError(f"Build checkout path embedded in {path.relative_to(host)}")
         versions = run("xcrun", "vtool", "-show-build", str(path), capture_output=True).stdout
         minimums = [line.split()[1] for line in versions.splitlines() if line.strip().startswith("minos ")]
         if len(minimums) != 2 or any(tuple(map(int, value.split("."))) > (15, 0, 0) for value in minimums):

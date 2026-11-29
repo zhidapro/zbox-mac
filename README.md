@@ -35,7 +35,17 @@ ZBOX_TEST_APP="$PWD/macos/build-debug/zBox.app" python3 macos/scripts/verify_wec
 
 最后一项在登录的 macOS 图形会话中运行真实 Web 容器，并使用独立的数据目录。长截图测试使用合成画面，可用 `python3 macos/Fixtures/generate_long_capture.py` 重新生成。
 
-翻译会把文本发往选中的翻译服务或用户配置的模型端点。服务可用性和使用条件由提供方决定。个人 API Key 保存在系统钥匙串。复用官方更新渠道的下载与替换仍受现有签名身份和版本校验约束。
+外语翻译和截图翻译的内置有道、Bing 渠道使用消费者网页接口。当前未确认提供方授权这种第三方程序化接入。翻译请求会把文字发往选定的渠道，个人 API Key 保存在系统钥匙串。服务适用单独的使用条款，见 [翻译服务声明](THIRD_PARTY_NOTICES.md#translation-services)。
+
+复用官方更新渠道的下载与替换仍受现有签名身份和版本校验约束。
+
+## 文档
+
+- [macOS 工程和内置轻应用](macos/README.md)
+- [使用与权限](docs/使用与权限.md) · [架构与数据](docs/架构与数据.md) · [轻应用开发](docs/轻应用开发.md)
+- [构建签名与更新](docs/构建签名与更新.md) · [测试与回归](docs/测试与回归.md)
+- 维护笔记 [公众号排版](docs/维护/公众号排版.md) · [长截图](docs/维护/长截图.md) · [中华日历](docs/维护/中华日历.md) · [外语翻译](docs/维护/外语翻译.md) · [皮肤与图标](docs/维护/皮肤与图标.md)
+- [开发约定和项目 Skill](AGENTS.md)
 
 ## 许可
 

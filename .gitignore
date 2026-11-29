@@ -7,3 +7,11 @@ __pycache__/
 *.dSYM/
 xcuserdata/
 *.xcuserstate
+
+# Local service and signing credentials
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.pfx

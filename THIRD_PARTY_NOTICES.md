@@ -1,6 +1,6 @@
 # Third-party notices
 
-The root MIT license covers original zbox source code and accompanying documentation. The components listed here retain their upstream terms and copyright notices. The app bundle also collects the license texts under Contents/Resources/Licenses. The zbox name and logo identify the official project. Trademark rights are outside the scope of the source code license.
+The root MIT license covers original zbox source code and accompanying documentation. The components listed here retain their upstream terms and copyright notices. The links below point to the source checkout. Built bundles collect the corresponding texts by filename under `Contents/Resources/Licenses`. The zbox name and logo identify the official project. Trademark rights are outside the scope of the source code license.
 
 | Component | Version or source | License text in this repository |
 | --- | --- | --- |
@@ -11,10 +11,16 @@ The root MIT license covers original zbox source code and accompanying documenta
 | [markdown-it](https://github.com/markdown-it/markdown-it/tree/14.0.0) | 14.0.0, used by the WeChat editor and Notes export | MIT, [editor notice](macos/WebTools/wechat-editor/vendor/markdown-it-LICENSE.txt), [Notes export notice](macos/Sources/NotesExportCore/Resources/markdown-it-LICENSE.txt) |
 | [huasheng_editor](https://github.com/alchaincyf/huasheng_editor/tree/433819c557ea0d2a014118111dca18053aff6960) | Source of the Sky Blue Chapters, Monochrome Newspaper and Orange Letter article styles | MIT, [license](macos/WebTools/wechat-editor/vendor/huasheng-LICENSE.txt) |
 | Dependencies in the markdown-it browser bundle | entities 4.5.0, linkify-it 5.0.0, mdurl 2.0.0, punycode.js 2.3.1 and uc.micro 2.0.0 | BSD-2-Clause and upstream MIT license terms, [license texts](licenses/markdown-it/) |
-| [Turndown](https://github.com/mixmark-io/turndown/tree/v7.2.0) | 7.2.0 | MIT, [license](macos/WebTools/wechat-editor/vendor/turndown-LICENSE.txt) and embedded DOM implementation notices |
+| [Turndown](https://github.com/mixmark-io/turndown/tree/v7.2.0) | 7.2.0 | MIT, [license](macos/WebTools/wechat-editor/vendor/turndown-LICENSE.txt). The browser bundle includes the MIT notice for collapse-whitespace inline. |
 | [highlight.js](https://github.com/highlightjs/highlight.js/tree/11.9.0) | 11.9.0 | BSD-3-Clause, [license](macos/WebTools/wechat-editor/vendor/highlight-LICENSE.txt) |
 | [CryptoJS](https://www.npmjs.com/package/crypto-js/v/4.2.0) | 4.2.0 | MIT, [license](macos/WebTools/translator/vendor/LICENSE.crypto-js) and embedded notices |
 | [@jsquash/webp](https://www.npmjs.com/package/@jsquash/webp/v/1.5.0) | 1.5.0, loader adapted for local script loading | Apache-2.0, [license](macos/WebTools/image-workbench/vendor/J-SQUASH-LICENSE.txt) |
 | [libwebp](https://github.com/webmproject/libwebp/tree/v1.0.2) | 1.0.2 encoder WebAssembly in the WebP codec | BSD-3-Clause, [license](macos/WebTools/image-workbench/vendor/LIBWEBP-LICENSE.txt) and [additional patent grant](macos/WebTools/image-workbench/vendor/LIBWEBP-PATENTS.txt) |
 
 System SDK frameworks, SQLite and zlib are linked through macOS. Built app bundles include third-party notices alongside their delivered components and the Swift runtime when required by the toolchain.
+
+## Translation services
+
+The built-in Youdao and Bing channels in the Translator and screenshot translation use consumer web endpoints. The project has not confirmed that the providers authorize third-party programmatic access through these endpoints or commercial use of this integration. The MIT license covers zbox's own code and grants no right to use the services. Availability and use are governed by the providers' terms. See the [Youdao service terms](https://c.youdao.com/dict/law/youdao_dict_service.html) and [Microsoft Services Agreement](https://www.microsoft.com/zh-cn/servicesagreement/).
+
+Translator sends the input text to the selected provider. Screenshot translation performs OCR locally and sends the recognized text when you request a translation. User-configured translation models are governed by the terms of the provider you select.
