@@ -1,0 +1,87 @@
+/* Shared light-mode palette. Dark mode keeps each app's existing semantic colors. */
+:root[data-skin="clear-sky"][data-theme="light"],
+:root[data-skin="clear-sky"][data-theme="light"] body,
+:root[data-skin="clear-sky"][data-theme="light"] main {
+  --bg:#f7f8fa; --canvas:#f7f8fa; --surface:#fff; --control:#fff;
+  --ink:#243047; --secondary:#667085; --muted:#667085;
+  --line:#e7ebf1; --blue:#3b7bf8; --soft:#edf3ff; --footer:#f7f8fa;
+  --teal:#279d98; --violet:#8065c7; --amber:#ce9340;
+}
+:root[data-skin="clear-sky"][data-theme="light"] body { background:var(--canvas); }
+:root[data-skin="clear-sky"][data-theme="light"] main { background:var(--canvas); box-shadow:none; }
+:root[data-skin="clear-sky"][data-theme="light"] .toolbar button.primary { background:var(--blue); color:#fff; }
+:root[data-skin="clear-sky"][data-theme="light"] footer:has(#detail) { background:var(--surface); }
+
+:root[data-skin="warm-workbench"][data-theme="light"],
+:root[data-skin="warm-workbench"][data-theme="light"] body,
+:root[data-skin="warm-workbench"][data-theme="light"] main {
+  --bg:#f6f4ef; --canvas:#f6f4ef; --surface:#faf9f6; --control:#faf9f6;
+  --ink:#393831; --secondary:#736d63; --muted:#827c72;
+  --line:#e2ded4; --blue:#927658; --soft:#ede9df; --footer:#f6f4ef;
+  --teal:#279d98; --violet:#8065c7; --amber:#ce9340;
+}
+:root[data-skin="warm-workbench"][data-theme="light"] body,
+:root[data-skin="warm-workbench"][data-theme="light"] main { background:var(--canvas); }
+:root[data-skin="warm-workbench"][data-theme="light"] main { box-shadow:none; }
+:root[data-skin="warm-workbench"][data-theme="light"] .toolbar button.primary { background:var(--blue); color:#fff; }
+:root[data-skin="warm-workbench"][data-theme="light"] footer:has(#detail) { background:var(--surface); }
+
+:root[data-skin="rose-white"][data-theme="light"],
+:root[data-skin="rose-white"][data-theme="light"] body,
+:root[data-skin="rose-white"][data-theme="light"] main {
+  --bg:#f8f5f5; --canvas:#f8f5f5; --surface:#fff; --control:#fff;
+  --ink:#171923; --secondary:#817a7d; --muted:#8b8185;
+  --line:#e8dfe1; --blue:#a8103d; --soft:#f9ecef; --footer:#f8f5f5;
+  --teal:#ad0d43; --violet:#ad0d43; --amber:#d83c20;
+}
+:root[data-skin="rose-white"][data-theme="light"] body,
+:root[data-skin="rose-white"][data-theme="light"] main { background:var(--canvas); }
+:root[data-skin="rose-white"][data-theme="light"] main { box-shadow:none; }
+:root[data-skin="rose-white"][data-theme="light"] .toolbar button.primary { background:var(--blue); color:#fff; }
+:root[data-skin="rose-white"][data-theme="light"] footer:has(#detail) { background:var(--surface); }
+
+:root[data-skin="lavender"][data-theme="light"],
+:root[data-skin="lavender"][data-theme="light"] body,
+:root[data-skin="lavender"][data-theme="light"] main {
+  --bg:#f4f1ff; --canvas:#f4f1ff; --surface:#fff; --control:#fff;
+  --ink:#2b104b; --secondary:#8274a5; --muted:#8d80ae;
+  --line:#e4ddf6; --blue:#6828ff; --soft:#f1ebff; --footer:#f4f1ff;
+  --teal:#00a7ae; --violet:#8a3eff; --amber:#ff873b; --stage:#ece8ff;
+}
+:root[data-skin="lavender"][data-theme="light"] body,
+:root[data-skin="lavender"][data-theme="light"] main { background:var(--canvas); }
+:root[data-skin="lavender"][data-theme="light"] main { box-shadow:none; }
+:root[data-skin="lavender"][data-theme="light"] button.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+:root[data-skin="lavender"][data-theme="light"] button.primary:hover:not(:disabled) { background:color-mix(in srgb,var(--blue) 88%,black); }
+:root[data-skin="lavender"][data-theme="light"] footer:has(#detail) { background:var(--surface); }
+
+/* Minimal: one neutral palette shared by every tool, in both appearances. */
+:root[data-skin="minimal"],
+:root[data-skin="minimal"] body,
+:root[data-skin="minimal"] main {
+  --bg:#ffffff; --canvas:#ffffff; --surface:#ffffff; --control:#f9f9f9;
+  --ink:#212121; --secondary:#626262; --muted:#707070;
+  --line:#dedede; --blue:#212121; --soft:#f1f1f1; --footer:#f9f9f9;
+  --teal:#525252; --violet:#525252; --amber:#525252; --stage:#f3f3f3;
+  --primary-ink:#ffffff; --primary-hover:#424242;
+  accent-color:var(--blue); color-scheme:light;
+}
+:root[data-skin="minimal"][data-theme="dark"],
+:root[data-skin="minimal"][data-theme="dark"] body,
+:root[data-skin="minimal"][data-theme="dark"] main {
+  --bg:#212121; --canvas:#212121; --surface:#2f2f2f; --control:#303030;
+  --ink:#ececec; --secondary:#b4b4b4; --muted:#a0a0a0;
+  --line:#424242; --blue:#ececec; --soft:#383838; --footer:#171717;
+  --teal:#c4c4c4; --violet:#c4c4c4; --amber:#c4c4c4; --stage:#171717;
+  --primary-ink:#212121; --primary-hover:#d4d4d4;
+  color-scheme:dark;
+}
+:root[data-skin="minimal"] body,
+:root[data-skin="minimal"] main { background:var(--canvas); color:var(--ink); }
+:root[data-skin="minimal"] main { box-shadow:none; }
+:root[data-skin="minimal"] button.primary { background:var(--blue); border-color:var(--blue); color:var(--primary-ink); }
+:root[data-skin="minimal"] button.primary:hover:not(:disabled),
+:root[data-skin="minimal"] button.primary:active:not(:disabled) { background:var(--primary-hover); }
+:root[data-skin="minimal"] :is(button,input,textarea,select):focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+:root[data-skin="minimal"] ::selection { background:var(--soft); color:var(--ink); }
+:root[data-skin="minimal"] footer:has(#detail) { background:var(--surface); }

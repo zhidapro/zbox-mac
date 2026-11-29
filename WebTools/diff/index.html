@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; worker-src blob:; base-uri 'none'; form-action 'none'"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="diff.css"><title>文本比对</title><link rel="stylesheet" href="skin.css"></head>
+<body><main aria-label="Text comparison">
+  <div class="toolbar">
+    <button id="swap"><span aria-hidden="true">⇄</span> <span data-zh="交换两侧" data-en="Swap sides">交换两侧</span></button>
+    <button id="clear" data-zh="清空" data-en="Clear">清空</button>
+    <span class="divider" aria-hidden="true"></span>
+    <label><input type="checkbox" id="wrap"><span data-zh="自动换行" data-en="Word wrap">自动换行</span></label>
+    <label><input type="checkbox" id="syncScroll" checked><span data-zh="同步滚动" data-en="Sync scroll">同步滚动</span></label>
+    <label><input type="checkbox" id="whitespace"><span data-zh="忽略空白" data-en="Ignore whitespace">忽略空白</span></label>
+    <button id="copyDiff" data-zh="复制差异" data-en="Copy diff">复制差异</button>
+    <div class="navigation"><span id="differenceCount" aria-live="polite"></span><button id="previous" data-zh="上一处" data-en="Previous">上一处</button><button id="next" data-zh="下一处" data-en="Next">下一处</button></div>
+  </div>
+  <div class="comparison">
+    <section class="panel" aria-labelledby="leftTitle">
+      <div class="panel-title"><span class="side-color original" aria-hidden="true"></span><strong id="leftTitle" data-zh="原始文本" data-en="Original text">原始文本</strong><span id="leftFilename" class="filename">original.txt</span><div class="panel-actions"><button id="importLeft" data-zh="导入" data-en="Import">导入</button><button id="copyLeft" data-zh="复制左侧" data-en="Copy original">复制左侧</button></div><input id="leftFile" type="file" hidden></div>
+      <div class="diff-editor"><div id="leftGutter" class="line-gutter" aria-hidden="true"><div id="leftNumbers"></div></div><div id="leftHighlights" class="diff-highlights" aria-hidden="true"><div id="leftLines" class="diff-lines"></div></div><textarea id="left" aria-labelledby="leftTitle" spellcheck="false" wrap="off"></textarea></div>
+      <div id="leftStats" class="editor-stats"></div>
+    </section>
+    <div class="merge-column"><div class="merge-heading"></div><div id="mergeTrack" class="merge-track"><svg id="connections" aria-hidden="true"></svg><div id="mergeButtons"></div></div><div class="merge-footer"></div></div>
+    <section class="panel" aria-labelledby="rightTitle">
+      <div class="panel-title"><span class="side-color modified" aria-hidden="true"></span><strong id="rightTitle" data-zh="修改后文本" data-en="Modified text">修改后文本</strong><span id="rightFilename" class="filename">modified.txt</span><div class="panel-actions"><button id="importRight" data-zh="导入" data-en="Import">导入</button><button id="copyRight" data-zh="复制右侧" data-en="Copy changed">复制右侧</button></div><input id="rightFile" type="file" hidden></div>
+      <div class="diff-editor"><div id="rightGutter" class="line-gutter" aria-hidden="true"><div id="rightNumbers"></div></div><div id="rightHighlights" class="diff-highlights" aria-hidden="true"><div id="rightLines" class="diff-lines"></div></div><textarea id="right" aria-labelledby="rightTitle" spellcheck="false" wrap="off"></textarea></div>
+      <div id="rightStats" class="editor-stats"></div>
+    </section>
+  </div>
+  <div class="legend"><span><i class="removed"></i><span data-zh="删除" data-en="Removed">删除</span></span><span><i class="added"></i><span data-zh="新增" data-en="Added">新增</span></span><span class="merge-help" data-zh="点击中间箭头，将差异合并到另一侧" data-en="Use the middle arrows to merge changes to the other side">点击中间箭头，将差异合并到另一侧</span><span class="shortcut" data-zh="Alt + ↑ / ↓ 跳转差异" data-en="Alt + ↑ / ↓ to navigate differences">Alt + ↑ / ↓ 跳转差异</span></div>
+  <div id="status" class="status" role="status" aria-live="polite"></div>
+  <footer data-zh="内容仅在本机当前会话处理，关闭后不保留。每侧最多 2000 行，合计最多 20 万字符。" data-en="Local session only. Inputs are discarded on close. Up to 2,000 lines per side and 200,000 characters total.">内容仅在本机当前会话处理，关闭后不保留。每侧最多 2000 行，合计最多 20 万字符。</footer>
+</main><script src="editors.js"></script><script src="model.js"></script><script src="app.js"></script></body></html>

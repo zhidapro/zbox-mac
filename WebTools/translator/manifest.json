@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "id": "official.translator",
+  "name": "外语翻译",
+  "runtime": "web",
+  "entry": "index.html",
+  "version": "2.4.6",
+  "hostProtocol": 1,
+  "minimumHostVersion": "0.9.0",
+  "platforms": [
+    "macos"
+  ],
+  "icon": "icon.png",
+  "hoverIcon": "icon-hover.png",
+  "summary": "中文与英语、日语、韩语互译，多渠道对照。",
+  "capabilities": [
+    "clipboard.writeText",
+    "clipboard.readText",
+    "network.request",
+    "settings.read",
+    "settings.open"
+  ],
+  "preparesClose": false,
+  "actions": [
+    {
+      "id": "open",
+      "title": "打开外语翻译",
+      "input": {},
+      "output": {
+        "state": "窗口已打开"
+      },
+      "requiresUI": true,
+      "agentCallable": true
+    }
+  ],
+  "web": {
+    "requestEndpoints": [
+      {
+        "id": "youdao-page",
+        "url": "https://fanyi.youdao.com/index.html",
+        "method": "GET",
+        "headers": {
+          "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15"
+        },
+        "responseLimit": 1048576,
+        "sessionCookies": true
+      },
+      {
+        "id": "youdao-key",
+        "url": "https://dict.youdao.com/webtranslate/key",
+        "method": "GET",
+        "queryKeys": [
+          "client",
+          "product",
+          "appVersion",
+          "vendor",
+          "pointParam",
+          "keyfrom",
+          "mid",
+          "screen",
+          "model",
+          "network",
+          "abtest",
+          "yduuid",
+          "mysticTime",
+          "sign",
+          "keyid"
+        ],
+        "headers": {
+          "Content-Type": "application/x-www-form-urlencoded",
+          "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15",
+          "Referer": "https://fanyi.youdao.com/",
+          "Origin": "https://fanyi.youdao.com"
+        },
+        "sessionCookies": true
+      },
+      {
+        "id": "youdao-translate",
+        "url": "https://dict.youdao.com/webtranslate",
+        "method": "POST",
+        "headers": {
+          "Content-Type": "application/x-www-form-urlencoded",
+          "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15",
+          "Referer": "https://fanyi.youdao.com/",
+          "Origin": "https://fanyi.youdao.com"
+        },
+        "sessionCookies": true
+      },
+      {
+        "id": "bing-page",
+        "url": "https://cn.bing.com/translator",
+        "method": "GET",
+        "headers": {
+          "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15"
+        },
+        "responseLimit": 1048576
+      },
+      {
+        "id": "bing-translate",
+        "url": "https://cn.bing.com/ttranslatev3",
+        "method": "POST",
+        "queryKeys": [
+          "isVertical",
+          "IG",
+          "IID"
+        ],
+        "headers": {
+          "Content-Type": "application/x-www-form-urlencoded",
+          "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15",
+          "Referer": "https://cn.bing.com/translator"
+        }
+      }
+    ],
+    "window": {
+      "width": 1040,
+      "height": 900,
+      "minimumWidth": 720,
+      "minimumHeight": 840,
+      "englishTitle": "Translator"
+    },
+    "userConfiguredModels": true
+  }
+}

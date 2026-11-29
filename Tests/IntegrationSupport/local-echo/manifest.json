@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 2,
+  "icon": "icon.png",
+  "hoverIcon": "icon-hover.png",
+  "id": "example.echo",
+  "name": "回声示例",
+  "version": "1.0.0",
+  "hostProtocol": 1,
+  "platforms": ["macos"],
+  "runtime": "web",
+  "entry": "index.html",
+  "summary": "演示本地导入和统一动作调用。输入文字，原样返回。",
+  "capabilities": [],
+  "actions": [
+    {"id": "open", "title": "打开", "input": {}, "output": {}, "requiresUI": true, "agentCallable": false},
+    {"id": "echo", "title": "回声", "input": {"text": {"description": "要返回的文字", "required": true}}, "output": {"text": "返回的文字"}, "requiresUI": true, "agentCallable": true}
+  ]
+}

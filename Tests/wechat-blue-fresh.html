@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>蓝色清爽 · 渲染检查</title>
+<h1>蓝色清爽 · 渲染检查</h1><pre id="result">运行中…</pre>
+<script src="../WebTools/wechat-editor/vendor/markdown-it.min.js"></script>
+<script src="../WebTools/wechat-editor/vendor/highlight.min.js"></script>
+<script src="../WebTools/wechat-editor/themes.js"></script>
+<script src="../WebTools/wechat-editor/custom-styles.js"></script>
+<script src="../WebTools/wechat-editor/renderer.js"></script>
+<script src="wechat-blue-fresh.test.js"></script>
+<script>runBlueFreshChecks().then(result=>document.getElementById('result').textContent=JSON.stringify(result,null,2)).catch(error=>document.getElementById('result').textContent=error.stack);</script>
+</html>
