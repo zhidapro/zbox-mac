@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "dev.web",
+  "name": "Web 轻应用验证",
+  "runtime": "web",
+  "entry": "index.html",
+  "capabilities": ["clipboard.writeText"]
+}

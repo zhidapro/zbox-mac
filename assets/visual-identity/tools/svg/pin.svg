@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 60 60" role="img" aria-label="截屏贴图">
+  <title>截屏贴图 · 普通状态</title>
+  <rect x=".5" y=".5" width="59" height="59" rx="15.5" fill="#F8F9FA" stroke="#DAE5FB"/>
+  <g fill="none" stroke="#3B7BF8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M22 15h-5a2 2 0 0 0-2 2v5m23-7h5a2 2 0 0 1 2 2v5M15 38v5a2 2 0 0 0 2 2h5m23-7v5a2 2 0 0 1-2 2h-5"/>
+    <g transform="rotate(35 30 30)">
+      <path d="M26.5 22v7l-3 3v1h13v-1l-3-3v-7"/>
+      <path d="M30 33v8"/>
+      <path d="M25 21h10" stroke-width="3.2"/>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<style>
+:root{color-scheme:light;--bg:#f6f8fc;--ink:#24334a;--paper:white;--line:#dbe3f0}
+:root[data-theme=dark]{color-scheme:dark;--bg:#18202d;--ink:#e9edf4;--paper:#1d2532;--line:#303a4a}
+*{box-sizing:border-box}body{margin:0;padding:36px;font:14px -apple-system,sans-serif;background:var(--bg);color:var(--ink)}
+h1{font-size:27px;margin:0 0 12px}p{opacity:.7;line-height:1.8}textarea{display:block;width:100%;height:240px;padding:18px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font:15px ui-monospace,monospace;resize:vertical}
+button{border:0;border-radius:7px;background:#326fe4;color:white;padding:10px 20px;cursor:pointer;margin-top:18px}small{margin-left:16px;opacity:.65}
+</style>
+<h1>Web 轻应用验证</h1><p id="intro"></p>
+<textarea aria-label="会话输入" spellcheck="false"></textarea>
+<button id="copy"></button><small id="state"></small>
+<script>
+const area=document.querySelector('textarea'),state=document.querySelector('#state');let language='zh-CN';
+function render(c){document.documentElement.dataset.theme=c.theme;language=c.language;const en=language==='en';document.querySelector('h1').textContent=en?'Web light app probe':'Web 轻应用验证';document.querySelector('#intro').textContent=en?'Local static package · ephemeral session · close can be cancelled':'本地静态包 · 临时会话 · 关闭时可返回处理';document.querySelector('#copy').textContent=en?'Copy':'复制';state.textContent=area.value?(en?'Unsaved session':'当前会话有未处理内容'):'';}
+toolbox.getContext().then(render);toolbox.onContextChanged(render);
+area.addEventListener('input',()=>{toolbox.lifecycle.setDirty(!!area.value);state.textContent=language==='en'?'Unsaved session':'当前会话有未处理内容';});
+document.querySelector('#copy').onclick=async()=>{await toolbox.clipboard.writeText(area.value);state.textContent=language==='en'?'Copied':'已复制';};
+</script>
+</html>

@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>外语翻译</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="skin.css"></head>
+<body><main>
+  <header><div><h1 data-zh="让表达，自在跨越语言。" data-en="Find the words in another language."></h1><p data-zh="多份译文，一眼对照。" data-en="Compare translations, side by side."></p></div></header>
+  <div class="workspace">
+    <section aria-label="Source"><div class="source"><div class="languages"><label><small data-zh="原文语言" data-en="Source language"></small><select id="source" aria-label="Source language"></select></label><button id="swap" title="交换 / Swap">⇄</button><label><small data-zh="译文语言" data-en="Target language"></small><select id="target" aria-label="Target language"></select></label></div>
+    <div class="input-editor"><textarea id="input" spellcheck="false" aria-label="待翻译文本 / Text to translate"></textarea><div id="input-mirror" aria-hidden="true" inert></div><span id="input-caret" aria-hidden="true" hidden></span></div><div class="input-footer"><span id="count">0 / 3,000</span><button id="clear" class="quiet" data-zh="清空" data-en="Clear"></button></div></div>
+    <div class="translate-row"><span id="direction"></span><button id="translate" class="primary"><span data-zh="翻译" data-en="Translate"></span><kbd>⌘ ↵</kbd></button></div>
+    <p class="source-note" data-zh="支持中文、英语、日语、韩语等。文本仅保留在当前窗口。" data-en="Chinese, English, Japanese, Korean and more. Text stays in this window’s session."></p><p id="note" role="status" aria-live="polite"></p></section>
+    <section class="translation-results"><div class="results-top"><span data-zh="翻译结果" data-en="Translations"></span><button id="stop" class="quiet" data-zh="停止全部" data-en="Stop all"></button></div><div id="results" aria-live="polite"></div></section>
+  </div>
+  <footer><span id="services"></span><span data-zh="默认渠道可在设置中修改" data-en="Choose default services in Settings"></span></footer>
+</main><script src="vendor/crypto-js.js"></script><script src="providers.js"></script><script src="session.js"></script><script src="app.js"></script></body></html>

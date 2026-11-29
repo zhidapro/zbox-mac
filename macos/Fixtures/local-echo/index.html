@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<title>回声示例</title>
+<main>
+  <p class="eyebrow">本地轻应用</p>
+  <h1>回声</h1>
+  <p>输入一段文字，看看它的回声。</p>
+  <label for="input">你的文字</label>
+  <textarea id="input" placeholder="从这里开始…"></textarea>
+  <button id="echo">返回文字</button>
+  <output id="result" aria-live="polite"></output>
+</main>
+<script src="app.js"></script>
+</html>

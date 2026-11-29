@@ -1,0 +1,11 @@
+# Calendar data sources
+
+- Lunar dates and solar terms: 6tail/lunar-javascript 1.7.7, commit 4c45a59f79b856125516f31aefa8295035c16afd, MIT. See vendor/SOURCE.json for the pinned SHA-256 and vendor/lunar-LICENSE.txt. https://github.com/6tail/lunar-javascript
+- China holiday schedules: NateScarlet/holiday-cn, commit 29173d8fc96eb300759267c885afcc0e2da1fb12, MIT. 2025.json and 2026.json are unchanged. 2024.json adds June 8–9, explicitly covered by the notice’s Dragon Boat Festival weekend extension, so the holiday countdown starts on June 8 instead of June 10. Original upstream 2024.json SHA-256: a1abda6884a98aa770a1b2a676bd4e69e73bee9d8e4c7e97d82c5d2e480e7661. Each file's `papers` array identifies the State Council notice. https://github.com/NateScarlet/holiday-cn
+- China holiday arrangements are data, not lunar calculations. Years outside this snapshot have unknown arrangements. Version 1.2.0 preserves the native updater policy and checks current and next-year data daily while open via https://raw.githubusercontent.com/NateScarlet/holiday-cn/master/{year}.json. Valid schedules are atomically cached; failures preserve previous data. Years without a validated complete schedule remain unknown. Lunar/foreign festival rules remain local.
+- International observances are a curated modern recurring calendar, not a historical or worldwide public-holiday database: Valentine's Day, April Fools' Day, Western Easter, US Mother's Day (second Sunday in May), US Father's Day (third Sunday in June), Halloween, All Saints' Day, US Thanksgiving (fourth Thursday in November), Christmas Eve and Christmas.
+- US observance rules: https://aa.usno.navy.mil/faq/holidays and https://www.opm.gov/policy-data-oversight/pay-leave/federal-holidays/
+- Western Easter uses Gregorian ecclesiastical computus, not Orthodox or astronomical full-moon calculation: https://aa.usno.navy.mil/faq/easter
+- Festival dates are nominal civil dates. Foreign observances never create China day-off markers. All displayed dates and countdowns use Asia/Shanghai.
+
+The build generates data.js from CalendarCore/Resources/2024.json–2026.json; there is one authoritative source for bundled annual facts. The JavaScript engine was compared against all 72,684 native dates from 1901 through 2099, including event order.
