@@ -3,10 +3,26 @@ __pycache__/
 *.py[cod]
 .build/
 .swiftpm/
+/build/
+/build-debug/
+/dist/
+/DerivedData/
+/measurements/raw/
 *.app/
 *.dSYM/
+*.dmg
+*.zhplugin
+zBox-*-macos-universal.zip
 xcuserdata/
 *.xcuserstate
+
+# Local scratch directories for temporary scripts, source, and build files
+.tmp/
+.scratch/
+/tmp/
+/temp/
+*.tmp
+*.temp
 
 # Local service and signing credentials
 .env

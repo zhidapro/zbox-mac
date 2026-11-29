@@ -1,9 +1,0 @@
-.build/
-build/
-build-debug/
-dist/
-measurements/raw/
-.DS_Store
-__pycache__/
-xcuserdata/
-*.xcuserstate
