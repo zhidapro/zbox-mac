@@ -85,11 +85,11 @@ final class RecordingSelection: NSView {
     }
     override func draw(_ dirtyRect: NSRect) {
         if recording {
-            NSColor.systemRed.withAlphaComponent(0.7).setStroke()
-            for p in [CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.maxY), CGPoint(x: rect.minX, y: rect.maxY)] {
-                let edge = NSBezierPath(); edge.move(to: CGPoint(x: p.x + (p.x == rect.minX ? 14 : -14), y: p.y)); edge.line(to: p)
-                edge.line(to: CGPoint(x: p.x, y: p.y + (p.y == rect.minY ? 14 : -14))); edge.lineWidth = 2; edge.stroke()
-            }
+            let lineWidth = convertFromBacking(NSSize(width: 2, height: 2)).width
+            let edge = NSBezierPath(rect: rect.insetBy(dx: lineWidth / 2, dy: lineWidth / 2))
+            edge.lineWidth = lineWidth
+            Style.accent.setStroke()
+            edge.stroke()
             return
         }
         // WindowServer otherwise passes clicks through the fully clear selected area.

@@ -44,6 +44,8 @@ final class PinWindow: NSPanel, NSWindowDelegate {
     private var opacitySlider: NSSlider!
     private var zoomSlider: NSSlider!
     private let controls = NSPanel(contentRect: CGRect(x: 0, y: 0, width: 480, height: 54), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    private static let controlsGap: CGFloat = 8
+    private var updatingPlacement = false
     private var zoomFactor: CGFloat = 1
     private let pointSize: CGSize
     init(image: CGImage, offset: Int, english: Bool = false) {
@@ -95,14 +97,15 @@ final class PinWindow: NSPanel, NSWindowDelegate {
     }
     func zoom(by multiplier: CGFloat) { zoomFactor = min(4, max(0.1, zoomFactor * multiplier)); resize() }
     private func resize() {
-        // A minimum width preserves the controls; image aspect is preserved by its own drawing rect.
-        let anchor = CGPoint(x: frame.midX, y: frame.maxY)
-        let toolbarFrame = controls.frame
-        let size = CGSize(width: max(300, pointSize.width * zoomFactor) + 4, height: max(50, pointSize.height * zoomFactor) + 4)
-        setFrame(CGRect(x: anchor.x - size.width / 2, y: anchor.y - size.height, width: size.width, height: size.height), display: true)
-        // AppKit rounds the resized image frame; keep its child toolbar at the pre-zoom position.
-        if controls.parent != nil { controls.setFrame(toolbarFrame, display: true) }
-        else { positionControls() }
+        let toolbarFrame = controls.parent == nil ? nil : controls.frame
+        let top = toolbarFrame.map { $0.minY - Self.controlsGap } ?? frame.maxY
+        // Round the height before calculating the origin so AppKit does not move the top edge.
+        let width = max(300, pointSize.width * zoomFactor) + 4
+        let height = ceil(max(50, pointSize.height * zoomFactor) + 4)
+        updatingPlacement = true
+        setFrame(CGRect(x: frame.midX - width / 2, y: top - height, width: width, height: height), display: true)
+        updatingPlacement = false
+        if let toolbarFrame { positionControls(keeping: toolbarFrame) }
         updateZoomControls(); picture.needsDisplay = true
     }
     private func updateZoomControls() {
@@ -112,10 +115,24 @@ final class PinWindow: NSPanel, NSWindowDelegate {
     @objc private func changeZoom(_ slider: NSSlider) {
         zoomFactor = CGFloat(slider.doubleValue.rounded()) / 100; resize()
     }
-    private func positionControls() {
-        let screen = screen ?? NSScreen.main!
-        let x = max(screen.visibleFrame.minX, min(frame.midX - controls.frame.width / 2, screen.visibleFrame.maxX - controls.frame.width))
-        controls.setFrameOrigin(CGPoint(x: x, y: min(frame.maxY + 8, screen.visibleFrame.maxY - controls.frame.height)))
+    private func positionControls(keeping previousFrame: CGRect? = nil) {
+        guard !updatingPlacement, let screen = screen ?? NSScreen.main else { return }
+        let work = screen.visibleFrame
+        let gap = Self.controlsGap
+        // AppKit rounds the resized image frame. Keep the sliders and buttons steady while zooming.
+        if let previousFrame, work.contains(previousFrame), previousFrame.minY > frame.maxY {
+            controls.setFrame(previousFrame, display: true)
+            return
+        }
+
+        let highestImageTop = work.maxY - controls.frame.height - gap
+        if frame.maxY > highestImageTop {
+            updatingPlacement = true
+            setFrameOrigin(CGPoint(x: frame.minX, y: frame.minY - ceil(frame.maxY - highestImageTop)))
+            updatingPlacement = false
+        }
+        let x = max(work.minX, min(frame.midX - controls.frame.width / 2, work.maxX - controls.frame.width))
+        controls.setFrameOrigin(CGPoint(x: x, y: frame.maxY + gap))
     }
     func setOpacity(_ value: Double) { alphaValue = min(1, max(0.15, value)); opacitySlider.doubleValue = alphaValue; opacityLabel.stringValue = "\(Int(alphaValue * 100))%" }
     func updateSettingsLabel(english: Bool) {
@@ -125,6 +142,9 @@ final class PinWindow: NSPanel, NSWindowDelegate {
     }
     func setFloating(_ floating: Bool) { level = floating ? .floating : .normal; controls.level = level }
     func windowDidBecomeKey(_ notification: Notification) { onFocus?() }
+    func windowDidMove(_ notification: Notification) { if controls.parent != nil { positionControls() } }
+    func windowDidResize(_ notification: Notification) { if controls.parent != nil { positionControls() } }
+    func windowDidChangeScreen(_ notification: Notification) { if controls.parent != nil { positionControls() } }
     @objc private func changeOpacity(_ slider: NSSlider) { setOpacity(slider.doubleValue) }
     func windowWillClose(_ notification: Notification) { removeChildWindow(controls); controls.close(); onClose?() }
 }

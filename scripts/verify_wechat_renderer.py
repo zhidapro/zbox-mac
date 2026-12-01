@@ -37,7 +37,9 @@ SCRIPT = r'''JSON.stringify((() => {
     if (!expected) return;
     for (const [index, size] of expected.sizes.entries()) {
       const tag = 'h' + (index + 1);
-      const heading = holder.querySelector(tag), prefix = [theme, mode, tag].join(' ');
+      const block = mode === 'preview' ? holder.querySelector(tag) : holder.querySelector('[aria-level="' + (index + 1) + '"]');
+      const heading = block?.querySelector(':scope > span[style*="inline-block"]') || block;
+      const prefix = [theme, mode, tag].join(' ');
       check(!!heading, prefix + ' missing');
       if (!heading) continue;
       const style = getComputedStyle(heading);
@@ -45,7 +47,8 @@ SCRIPT = r'''JSON.stringify((() => {
       for (const [property, value] of Object.entries(expected[tag] || {}))
         check(style[property] === value, prefix + ' ' + property);
     }
-    check(getComputedStyle(holder.querySelector('.wf-heading-wrap')).textAlign === 'center', theme + ' title container alignment');
+    const title = holder.querySelector(mode === 'preview' ? '.wf-heading-wrap' : '[aria-level="1"]');
+    check(getComputedStyle(title).textAlign === 'center', theme + ' title container alignment');
     const business = theme === 'wf-business-blue';
     const quote = getComputedStyle(holder.querySelector('blockquote'));
     const emphasis = getComputedStyle(holder.querySelector('em'));
@@ -64,18 +67,22 @@ SCRIPT = r'''JSON.stringify((() => {
     const builtin = WechatStyles.builtin(theme);
     for (const style of [builtin, {...builtin, values: {headingAlign: 'center', gap: 28}}]) {
       const clipboard = new DOMParser().parseFromString(WechatRenderer.render(headingSource, style), 'text/html');
-      const headings = Array.from(clipboard.querySelectorAll('h1,h2,h3,h4,h5,h6'));
-      const headingHTML = headings.map(heading => heading.outerHTML);
       WechatRenderer.prepareForClipboard(clipboard, !!style.base['.wf-heading-wrap']);
+      holder.innerHTML = clipboard.body.innerHTML;
+      const headings = Array.from(holder.querySelectorAll('[role="heading"]'));
       check(headings.length === 6, theme + ': clipboard heading count');
       headings.forEach((heading, i) => {
-        const block = heading.closest('.wf-heading-wrap') || heading;
-        const paragraph = block.nextSibling;
-        check(paragraph?.tagName === 'P' && paragraph.textContent === `正文 ${i + 1}。`,
-          theme + ': clipboard paragraph immediately follows ' + heading.tagName);
-        check(heading.outerHTML === headingHTML[i], theme + ': clipboard preserves ' + heading.tagName);
+        const body = `正文 ${i + 1}。`;
+        check(heading.nextSibling?.textContent === body && heading.getAttribute('aria-level') === String(i + 1),
+          theme + ': heading level and following paragraph ' + (i + 1));
+        check(heading.querySelector('strong')?.textContent === '强调' &&
+          holder.innerText.includes(`标题 ${i + 1} 强调\n${body}`), theme + ': one visible line break after heading ' + (i + 1));
       });
     }
+    holder.innerHTML = WechatRenderer.render('# 开头\n\n## 章节\n\n> 引用  \n> 手动换行\n\n###### 结尾', theme);
+    WechatRenderer.prepareForClipboard(holder);
+    check(holder.innerText.includes('章节\n引用\n手动换行'), theme + ': quote after heading keeps its hard break');
+    check(holder.lastElementChild.lastElementChild.getAttribute('aria-level') === '6', theme + ': final heading');
     holder.innerHTML = WechatRenderer.render(source, theme);
     const frame = holder.querySelector('pre'), code = frame?.querySelector('code');
     check(!!frame && !!code, theme + ': missing code block');

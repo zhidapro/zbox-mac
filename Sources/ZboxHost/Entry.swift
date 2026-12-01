@@ -370,9 +370,13 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         else if id == "official.pin" { pinClipboard() }
         else if id.hasPrefix("official.switch:"), let path = preferences.appPaths?[id] { invoke("official.switch", action: "activate", values: ["path": path]) }
         else if id.hasPrefix("official.recorder:") { invokeRecorderAction(String(id.dropFirst("official.recorder:".count))) }
-        else if id.hasPrefix("official.layout:") { invoke("official.layout", action: "layout", values: ["action": String(id.split(separator: ":").last!), "targetPID": String(externalPID)]) }
+        else if id.hasPrefix("official.layout:") {
+            let action = String(id.dropFirst("official.layout:".count))
+            invoke("official.layout", action: "layout", values: ["action": action, "targetPID": String(layoutTargetPID)])
+        }
         else { openTool(id, fromShortcut: true) }
     }
+    private var layoutTargetPID: pid_t { NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0 }
     var externalPID: pid_t {
         let front = NSWorkspace.shared.frontmostApplication
         if let front, front.processIdentifier != getpid(), !(front.bundleIdentifier?.hasPrefix("com.zhida.prototype.") ?? false) { return front.processIdentifier }
@@ -383,7 +387,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         // Web apps use the declared action route without native pointer/paste arguments.
         // Screen tools dispatch business actions here; their home routes remain independent.
         if runtime.manifests[id]?.runtime == "web" || runtime.manifests[id]?.background != nil || ["official.recording", "official.colorpicker", "official.capture-pin", "official.calendar", "official.recorder", "official.notes-export"].contains(id) || (!HostTools.ids.contains(id) && runtime.states[id]?.packagePath != nil) {
-            if ["official.recording", "official.colorpicker"].contains(id), runtime.states[id]?.enabled == true { window?.orderOut(nil) }
+            if id == "official.colorpicker", runtime.states[id]?.enabled == true { window?.orderOut(nil) }
             runtime.invokeAction(PluginInvocation(pluginID: id, action: "open"), forAgent: false, userInitiated: true) { [weak self] result in
                 guard let self, !result.ok, result.code != "updating" else { return }
                 lastStatus = result.message ?? "打开失败"
@@ -416,7 +420,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         } else if id == "official.clipboard" || id == "official.reply" {
             pasteTargets[id] = pasteAccessibilityGranted ? (fromShortcut ? PasteTarget.capture(trackInput: id == "official.reply") : PasteTarget.capture(pid: externalPID)) : nil
         }
-        let pid = id == "official.layout" ? externalPID : pasteTargets[id]?.pid ?? 0
+        let pid = id == "official.layout" ? layoutTargetPID : pasteTargets[id]?.pid ?? 0
         let mouse = NSEvent.mouseLocation
         let values = ["targetPID": String(pid), "mouseX": String(Double(mouse.x)), "mouseY": String(Double(mouse.y))]
         if id == "official.clipboard", runtime.states[id]?.enabled == true, !runtime.clipboardCollectionApproved {

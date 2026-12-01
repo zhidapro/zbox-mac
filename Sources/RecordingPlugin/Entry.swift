@@ -206,6 +206,7 @@ final class RecordingApp: NSObject, NSApplicationDelegate, NSWindowDelegate, SCR
     func stopRecording() {
         guard state == "recording", let stream else { return }
         state = "finishing"; timer?.invalidate(); timer = nil; timeLabel?.stringValue = t("正在保存…", "Saving…")
+        selection?.window?.orderOut(nil)
         overlays.close()
         Task { @MainActor in do { try await stream.stopCapture() } catch { fail(error) } }
     }
@@ -213,6 +214,7 @@ final class RecordingApp: NSObject, NSApplicationDelegate, NSWindowDelegate, SCR
         DispatchQueue.main.async { [weak self] in
             guard let self, self.output === recordingOutput else { return }
             self.stream = nil; self.output = nil; self.timer?.invalidate(); self.timer = nil; self.overlays.close()
+            self.selection?.window?.orderOut(nil)
             guard let source = self.outputURL, let destination = self.finalURL else { return }
             if self.activeSettings.format == "gif" {
                 self.state = "exporting"; self.timeLabel?.stringValue = self.t("正在生成 GIF…", "Exporting GIF…")

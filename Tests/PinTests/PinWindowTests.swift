@@ -3,6 +3,45 @@ import XCTest
 @testable import PinPlugin
 
 final class PinWindowTests: XCTestCase {
+    @MainActor func testToolbarStaysAbovePinAtTopOfDisplay() throws {
+        _ = NSApplication.shared
+        let work = try XCTUnwrap(NSScreen.main).visibleFrame
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let key = "TOOLBOX_WINDOW_STATE_DIRECTORY"
+        let previousDirectory = getenv(key).map { String(cString: $0) }
+        setenv(key, directory.path, 1)
+        defer {
+            if let previousDirectory { setenv(key, previousDirectory, 1) } else { unsetenv(key) }
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let savedFrame = CGRect(x: work.midX - 170, y: work.maxY - 184, width: 340, height: 184)
+        let state = try JSONSerialization.data(withJSONObject: ["x": savedFrame.minX, "y": savedFrame.minY,
+                                                                "width": savedFrame.width, "height": savedFrame.height])
+        try state.write(to: directory.appendingPathComponent("pin-0.json"))
+        let context = try XCTUnwrap(CGContext(data: nil, width: 680, height: 360, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let window = PinWindow(image: try XCTUnwrap(context.makeImage()), offset: 0)
+        defer { window.close() }
+        let toolbar = try XCTUnwrap(window.childWindows?.first)
+        func checkLayout(line: UInt = #line) {
+            XCTAssertGreaterThan(toolbar.frame.minY, window.frame.maxY, line: line)
+            XCTAssertTrue(work.contains(toolbar.frame), line: line)
+        }
+        XCTAssertEqual(window.frame.size, savedFrame.size)
+        checkLayout()
+
+        window.makeKeyAndOrderFront(nil)
+        window.setFrameTopLeftPoint(CGPoint(x: work.maxX - window.frame.width, y: work.maxY))
+        checkLayout()
+        var largerFrame = window.frame
+        largerFrame.size.height += 80
+        window.setFrame(largerFrame, display: true)
+        checkLayout()
+        window.zoom(by: 4)
+        checkLayout()
+    }
+
     @MainActor func testCommandWClosesPinAndToolbar() throws {
         _ = NSApplication.shared
         let context = try XCTUnwrap(CGContext(data: nil, width: 200, height: 160, bitsPerComponent: 8, bytesPerRow: 0,

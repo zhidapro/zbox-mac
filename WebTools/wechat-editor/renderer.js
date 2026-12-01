@@ -87,15 +87,45 @@ window.WechatRenderer = (() => {
     doc.querySelectorAll('a').forEach(link => link.removeAttribute('href'));
     return doc.body.innerHTML;
   }
+  function replaceTag(element, tag) {
+    const replacement = element.ownerDocument.createElement(tag);
+    for (const {name, value} of element.attributes) replacement.setAttribute(name, value);
+    replacement.append(...element.childNodes);
+    element.replaceWith(replacement);
+    return replacement;
+  }
+
   function prepareForClipboard(root, styledImages = false) {
-    // The heading block already separates it from the following content.
-    root.querySelectorAll('h1,h2,h3,h4,h5,h6,.wf-heading-wrap').forEach(block => {
-      let next = block.nextSibling;
-      while (next?.nodeType === Node.TEXT_NODE && /^[\t\n\f\r ]*$/.test(next.data)) {
-        next.remove();
-        next = block.nextSibling;
+    prepareForExport(root, styledImages);
+    root.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach(heading => {
+      const frame = heading.closest('.wf-heading-wrap');
+      let block;
+      if (frame && heading.style.display === 'inline-block') {
+        // The colored badge takes the width of its text. Its frame owns alignment.
+        replaceTag(heading, 'span');
+        block = frame;
+      } else {
+        block = replaceTag(heading, 'section');
+        if (frame) {
+          block.style.removeProperty('margin');
+          block.style.cssText = frame.style.cssText + ';' + block.style.cssText;
+          frame.replaceWith(block);
+        }
+      }
+      block.setAttribute('role', 'heading');
+      block.setAttribute('aria-level', heading.tagName.slice(1));
+      // P contributes two line breaks when rich text is converted to visible text.
+      // Adjacent sections keep the title and body independently editable on successive lines.
+      let following = block.nextElementSibling;
+      while (following?.matches('blockquote,ul,ol,li')) following = following.firstElementChild;
+      if (following?.tagName === 'P') replaceTag(following, 'section');
+      while (block.nextSibling?.nodeType === Node.TEXT_NODE && /^[\t\n\f\r ]*$/.test(block.nextSibling.data)) {
+        block.nextSibling.remove();
       }
     });
+  }
+
+  function prepareForExport(root, styledImages = false) {
     if (styledImages) root.querySelectorAll('.image-grid').forEach(grid => {
       const table = root.createElement('table'), images = [...grid.querySelectorAll('img')];
       const columns = Number(grid.dataset.columns) || 2;
@@ -301,5 +331,5 @@ window.WechatRenderer = (() => {
     const wrapper = doc.createElement('div'); wrapper.setAttribute('style',style.container); wrapper.innerHTML = doc.body.innerHTML;
     return wrapper.outerHTML;
   }
-  return Object.freeze({render, renderMarkdown, inferTitle, isMisidentifiedCodeTitle, prepareForClipboard, themes: STYLES});
+  return Object.freeze({render, renderMarkdown, inferTitle, isMisidentifiedCodeTitle, prepareForClipboard, prepareForExport, themes: STYLES});
 })();

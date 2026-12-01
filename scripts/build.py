@@ -13,10 +13,10 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "assets/visual-identity"
-HOST_VERSION = "1.0.1"
+HOST_VERSION = "1.0.2"
 MINIMUM_BUNDLED_HOST_VERSION = "0.11.37"
 PLUGIN_VERSIONS = {
-    "official.wechat-editor": "2.0.7",
+    "official.wechat-editor": "2.0.8",
     "official.image-workbench": "1.6.6",
     "official.notes-export": "1.5.10",
     "official.input-source": "1.4.10",
@@ -24,10 +24,10 @@ PLUGIN_VERSIONS = {
     "official.translator": "2.4.6",
     "official.recorder": "1.8.10",
     "official.calendar": "1.8.5",
-    "official.screenshot": "1.15.4", "official.recording": "1.6.10",
-    "official.colorpicker": "1.6.10", "official.pin": "1.8.10",
+    "official.screenshot": "1.15.4", "official.recording": "1.6.12",
+    "official.colorpicker": "1.6.10", "official.pin": "1.8.11",
     "official.capture-pin": "3.5.10", "official.switch": "3.4.14",
-    "official.layout": "3.4.15", "official.clipboard": "3.4.14",
+    "official.layout": "3.4.16", "official.clipboard": "3.4.14",
     "official.reply": "3.5.7", "official.diff": "1.7.7", "official.json": "1.7.8",
 }
 
@@ -76,7 +76,7 @@ def bundle(name, display, identifier, parent, build, configuration, plugin_id=No
     (contents / "Resources").mkdir()
     # Keep the reviewed artwork as vectors and 2x PNGs in every native process.
     artwork = contents / "Resources/VisualIdentity"
-    shutil.copytree(ART / "ui", artwork / "ui", ignore=shutil.ignore_patterns("sprite.svg", *(["calendar.svg", "translator.svg", "daily-reminder.svg", "wechat-editor.svg", "wechat.svg", "settings-groups"] if name != "zBox" else []), *(["capture-translate.svg", "capture-scroll.svg", "capture-effects.svg"] if name != "ScreenshotPlugin" else [])))
+    shutil.copytree(ART / "ui", artwork / "ui", ignore=shutil.ignore_patterns("sprite.svg", *(["calendar.svg", "translator.svg", "daily-reminder.svg", "wechat-editor.svg", "wechat.svg", "gitee.svg", "github.svg", "settings-groups"] if name != "zBox" else []), *(["capture-translate.svg", "capture-scroll.svg", "capture-effects.svg"] if name != "ScreenshotPlugin" else [])))
     if name == "zBox":
         (artwork / "brand").mkdir()
         for file in ["logo-128.png", "warm-white-128.png", "rose-white-128.png", "lavender-128.png", "minimal-128.png", "minimal-dark-128.png", "menubar-16.png", "menubar-32.png", "menubar-44.png", "about-wechat.png"]:

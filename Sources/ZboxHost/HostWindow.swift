@@ -282,12 +282,13 @@ final class HostWindow: NSWindow {
     var selectedSection: String?
     private var renderedPage = ""
     var pluginGroups: [String: NSStackView] = [:]
+    private static let productName = "zbox"
     func t(_ zh: String, _ en: String) -> String { host.context["language"] == "en" ? en : zh }
     init(host: HostApp, loadHomeIcon: @escaping (URL) -> NSImage? = HostWindow.readHomeIcon) {
         self.host = host; self.loadHomeIcon = loadHomeIcon
         super.init(contentRect: CGRect(x: 0, y: 0, width: 1040, height: 700), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         homeIcons.countLimit = 128
-        title = "zbox"; titleVisibility = .hidden; titlebarAppearsTransparent = true
+        title = Self.productName; titleVisibility = .hidden; titlebarAppearsTransparent = true
         minSize = CGSize(width: 900, height: 600); isReleasedWhenClosed = false
         collectionBehavior = .fullScreenNone
         center(); render()
@@ -333,7 +334,7 @@ final class HostWindow: NSWindow {
         search = nil; homeResults = nil; marketResults = nil; replyResults = nil
         let root = HostBackdrop(Style.workspace); root.wantsLayer = true; contentView = root
         let header = WindowHeader(Style.surface); header.region = .header; windowHeader = header; header.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(header)
-        let caption = label(t("zbox", "zbox"), size: 12, secondary: true)
+        let caption = label(Self.productName, size: 12, secondary: true)
         caption.translatesAutoresizingMaskIntoConstraints = false; header.addSubview(caption)
         let aboutButton = ActionButton("", symbol: "info") { [weak self] in self?.navigate("about") }
         aboutButton.iconOnly = true; aboutButton.glyphSize = 16
@@ -353,7 +354,7 @@ final class HostWindow: NSWindow {
             headerActions.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -12), headerActions.centerYAnchor.constraint(equalTo: header.centerYAnchor),
             sidebar.leadingAnchor.constraint(equalTo: root.leadingAnchor), sidebar.topAnchor.constraint(equalTo: header.bottomAnchor), sidebar.bottomAnchor.constraint(equalTo: root.bottomAnchor), sidebar.widthAnchor.constraint(equalToConstant: 208)
         ])
-        let brand = stack([Assets.brand(size: 38), label(t("zbox", "zbox"), size: 18, weight: .semibold)], vertical: false, spacing: 10)
+        let brand = stack([Assets.brand(size: 38), label(Self.productName, size: 18, weight: .semibold)], vertical: false, spacing: 10)
         brand.translatesAutoresizingMaskIntoConstraints = false; sidebar.addSubview(brand)
         let nav = stack([], spacing: 5); nav.translatesAutoresizingMaskIntoConstraints = false; sidebar.addSubview(nav)
         let active = page.hasPrefix("details:") ? "discover" : ["home", "discover", "statistics"].contains(page) ? page : "my"
@@ -363,38 +364,54 @@ final class HostWindow: NSWindow {
             button.heightAnchor.constraint(equalToConstant: 44).isActive = true; nav.addArrangedSubview(button)
             button.widthAnchor.constraint(equalTo: nav.widthAnchor).isActive = true
         }
-        let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "zbox"
+        let footerRowHeight: CGFloat = 32
+        let footerIconSize: CGFloat = 15
+        let footerLabelSpacing: CGFloat = 4
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? t("开发版", "Development")
-        let appInfo = stack([IconView("box", size: 15, color: Style.muted), label("\(appName) \(version)", size: 12, secondary: true)], vertical: false, spacing: 8)
+        let appInfo = stack([
+            IconView("box", size: footerIconSize, color: Style.muted),
+            label("\(Self.productName) \(version)", size: 12, secondary: true)
+        ], vertical: false, spacing: footerLabelSpacing)
         let followButton = NSButton(title: t("公众号：AI造物说", "WeChat: AI造物说"), target: self, action: #selector(showWechatQRCode(_:)))
         followButton.isBordered = false
         followButton.attributedTitle = NSAttributedString(string: followButton.title, attributes: [
             .font: NSFont(name: "PingFangSC-Regular", size: 12) ?? .systemFont(ofSize: 12), .foregroundColor: Style.secondary
         ])
-        followButton.image = NSImage(size: NSSize(width: 15, height: 15), flipped: false) { rect in
+        followButton.image = NSImage(size: NSSize(width: footerIconSize, height: footerIconSize), flipped: false) { rect in
             Assets.draw("wechat", in: rect, color: Style.muted)
             return true
         }
         followButton.image?.cacheMode = .never
         followButton.imagePosition = .imageLeading
         followButton.toolTip = t("显示公众号二维码", "Show the WeChat QR code")
+        let repositoryLabel = stack([
+            IconView("folder", size: footerIconSize, color: Style.muted),
+            label(t("代码仓库：", "Repositories:"), size: 12, secondary: true)
+        ], vertical: false, spacing: footerLabelSpacing)
+        let repositories = stack([
+            repositoryLabel,
+            repositoryButton("Gitee", url: URL(string: "https://gitee.com/zhidapro/zbox-mac")!, tint: Style.adaptive(0xC71D23, 0xFF686E)),
+            repositoryButton("GitHub", url: URL(string: "https://github.com/zhidapro/zbox-mac")!, tint: Style.adaptive(0x0969DA, 0x58A6FF))
+        ], vertical: false, spacing: 4)
         let update = ActionButton(t("下载并安装更新", "Download and install update"), symbol: "download", primary: true) { [weak self] in self?.host.updater.start() }
         update.backgroundInset = 4; update.glyphSize = 14
         update.iconOnly = true; update.identifier = NSUserInterfaceItemIdentifier("app.update")
-        update.widthAnchor.constraint(equalToConstant: 32).isActive = true; update.heightAnchor.constraint(equalToConstant: 32).isActive = true
+        update.widthAnchor.constraint(equalToConstant: footerRowHeight).isActive = true; update.heightAnchor.constraint(equalToConstant: footerRowHeight).isActive = true
         updateButton = update; refreshUpdate()
         let versionRow = stack([appInfo, NSView(), update], vertical: false, spacing: 6)
-        let privacy = stack([followButton, versionRow], spacing: 8)
-        versionRow.widthAnchor.constraint(equalTo: privacy.widthAnchor).isActive = true
-        privacy.translatesAutoresizingMaskIntoConstraints = false; sidebar.addSubview(privacy)
+        let footerRows = [followButton, repositories, versionRow] as [NSView]
+        let sidebarFooter = stack(footerRows, spacing: 0)
+        NSLayoutConstraint.activate(footerRows.map { $0.heightAnchor.constraint(equalToConstant: footerRowHeight) })
+        versionRow.widthAnchor.constraint(equalTo: sidebarFooter.widthAnchor).isActive = true
+        sidebarFooter.translatesAutoresizingMaskIntoConstraints = false; sidebar.addSubview(sidebarFooter)
         NSLayoutConstraint.activate([
             brand.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 24), brand.topAnchor.constraint(equalTo: sidebar.topAnchor, constant: 29),
             nav.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 15), nav.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -15), nav.topAnchor.constraint(equalTo: brand.bottomAnchor, constant: 30),
-            privacy.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 16), privacy.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -12), privacy.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor, constant: -23)
+            sidebarFooter.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 16), sidebarFooter.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -12), sidebarFooter.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor, constant: -23)
         ])
         line(in: sidebar, horizontal: false)
-        let privacyLine = Surface(Style.line); privacyLine.translatesAutoresizingMaskIntoConstraints = false; sidebar.addSubview(privacyLine)
-        NSLayoutConstraint.activate([privacyLine.heightAnchor.constraint(equalToConstant: 1), privacyLine.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 15), privacyLine.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -15), privacyLine.bottomAnchor.constraint(equalTo: privacy.topAnchor, constant: -16)])
+        let footerDivider = Surface(Style.line); footerDivider.translatesAutoresizingMaskIntoConstraints = false; sidebar.addSubview(footerDivider)
+        NSLayoutConstraint.activate([footerDivider.heightAnchor.constraint(equalToConstant: 1), footerDivider.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 15), footerDivider.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -15), footerDivider.bottomAnchor.constraint(equalTo: sidebarFooter.topAnchor, constant: -16)])
         line(in: header)
 
         let body = stack([], spacing: 23); body.translatesAutoresizingMaskIntoConstraints = false
@@ -665,7 +682,7 @@ final class HostWindow: NSWindow {
         body.addArrangedSubview(preferences); body.setCustomSpacing(12, after: preferences)
         let settingsCards = [
             menuCard(t("通用设置", "General settings"), subtitle: t("启动、后台运行、外观与语言", "Startup, background, appearance and language"), icon: "settings", neutral: true) { [weak self] in self?.navigate("general") },
-            menuCard(t("关于我们", "About us"), subtitle: t("了解zbox", "Meet zbox"), icon: "info", neutral: true) { [weak self] in self?.navigate("about") }
+            menuCard(t("关于我们", "About us"), subtitle: t("了解 zbox", "Meet zbox"), icon: "info", neutral: true) { [weak self] in self?.navigate("about") }
         ]
         add(grid(settingsCards, columns: 2), to: body)
         settingsCards[1].heightAnchor.constraint(equalTo: settingsCards[0].heightAnchor).isActive = true
@@ -1113,6 +1130,20 @@ final class HostWindow: NSWindow {
         let view = Surface(Style.soft, border: Style.adaptive(0xD7E5FF, 0x344B73), radius: 8)
         fill(stack([IconView("info", size: 16, color: Style.link), label(text, size: 12, secondary: true)], vertical: false, spacing: 10), in: view, inset: 16); return view
     }
+    private func repositoryButton(_ name: String, url: URL, tint: NSColor) -> ActionButton {
+        let title = t("在 \(name) 查看源码", "View source on \(name)")
+        let icon = name.lowercased()
+        let button = ActionButton(title, symbol: icon) { NSWorkspace.shared.open(url) }
+        button.identifier = NSUserInterfaceItemIdentifier("host.repository.\(icon)")
+        button.toolTip = title
+        button.tone = .ghost
+        button.iconOnly = true
+        button.glyphSize = 16
+        button.glyphTint = tint
+        button.widthAnchor.constraint(equalToConstant: 28).isActive = true
+        button.heightAnchor.constraint(equalToConstant: 28).isActive = true
+        return button
+    }
     private var wechatBannerImage: NSImage? { Assets.image("brand/about-wechat.png") }
     @objc private func showWechatQRCode(_ sender: NSButton) {
         if wechatPopover.isShown { wechatPopover.performClose(sender); return }
@@ -1137,7 +1168,7 @@ final class HostWindow: NSWindow {
         let content = stack([], spacing: 8); content.alignment = .centerX
         let brand = Assets.brand(size: 56)
         content.addArrangedSubview(brand)
-        content.addArrangedSubview(label("zbox", size: 30, weight: .semibold))
+        content.addArrangedSubview(label(Self.productName, size: 30, weight: .semibold))
         let tagline = label(t("把常用工具，放进一个轻巧的盒子里。", "Your everyday tools in one lightweight box."), size: 13, secondary: true)
         tagline.alignment = .center
         content.addArrangedSubview(tagline); content.setCustomSpacing(12, after: tagline)
@@ -1201,7 +1232,7 @@ final class HostWindow: NSWindow {
             guard !editor.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 _ = presentReminder(title: t("请填写问题描述", "Add a description"), message: t("写下遇到的问题或建议，再保存反馈草稿。", "Describe the issue or suggestion before saving your draft."), primary: t("返回编辑", "Keep editing")); return
             }
-            let panel = NSSavePanel(); panel.allowedContentTypes = [.plainText]; panel.nameFieldStringValue = "zbox-反馈.txt"
+            let panel = NSSavePanel(); panel.allowedContentTypes = [.plainText]; panel.nameFieldStringValue = "\(Self.productName)-反馈.txt"
             do { panel.directoryURL = try OutputDirectory.file.prepare() }
             catch {
                 _ = presentReminder(title: t("无法保存反馈", "Unable to save feedback"), message: error.localizedDescription, primary: t("返回编辑", "Keep editing")); return
