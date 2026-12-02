@@ -8,9 +8,9 @@ zbox 是一个免费的桌面工具箱，把截图、录屏、剪切板、翻译
 
 我们把 zbox 开源，是希望大家用上更好用的办公工具，让日常工作更高效。也希望在 AI 时代，每个人都能借助 AI，基于 zbox 源码亲手开发适合自己工作习惯的轻应用，把每天的办公流程做得更顺手。
 
-[Windows版Gitee仓库](https://gitee.com/zhidapro/zbox-win) · [MacOS版Gitee仓库](https://gitee.com/zhidapro/zbox-mac)
+[ZBox官方网站](https://zbox.zhida.pro/) . [ZBox帮助文档](https://zbox.zhida.pro/help.html)
 
-[Windows版Github仓库](https://gitee.com/zhidapro/zbox-win) · [MacOS版Github仓库](https://gitee.com/zhidapro/zbox-mac)
+[Windows版Gitee仓库](https://gitee.com/zhidapro/zbox-win) · [MacOS版Gitee仓库](https://gitee.com/zhidapro/zbox-mac) · [Windows版Github仓库](https://github.com/zhidapro/zbox-win) · [MacOS版Github仓库](https://github.com/zhidapro/zbox-mac)
 
 ![zbox macOS 首页](assets/screenshots/home.png)
 
@@ -44,8 +44,8 @@ macOS 版内置 19 款轻应用。点击截图可查看大图。 [Windows 版轻
 
 | 安装包 | 系统要求 | 安装方法 |
 | --- | --- | --- |
-| [下载 macOS 版 1.0.1（DMG）](https://gitee.com/zhidapro/zbox-mac/releases/download/1.0.1/zBox-1.0.1-macos-universal.dmg) | macOS 15 或更新版本，支持 Apple 芯片和 Intel Mac | 打开 DMG，把 zbox 拖入「应用程序」后打开。 |
-| [下载 Windows 版 1.0.0（MSI）](https://gitee.com/zhidapro/zbox-win/releases/download/1.0.0/zBox-1.0.0-windows-x64.msi) | Windows 10 22H2 或 Windows 11，x64 | 双击 MSI，按向导安装，从「开始」菜单打开并完成首次设置。 |
+| [下载 macOS 版](https://zbox.zhida.pro/) | macOS 15 或更新版本，支持 Apple 芯片和 Intel Mac | 打开 DMG，把 zbox 拖入「应用程序」后打开。 |
+| [下载 Windows 版](https://zbox.zhida.pro/) | Windows 10 22H2 或 Windows 11，x64 | 双击 MSI，按向导安装，从「开始」菜单打开并完成首次设置。 |
 
 在 macOS 按 `⌥ Space`，在 Windows 按 `Ctrl+Alt+Space`，即可唤出首页。点击轻应用卡片开始使用。在「发现」启停轻应用，在「我的」调整设置和快捷键。截图、录屏等功能按系统提示授权。
 
@@ -59,7 +59,7 @@ macOS 版内置 19 款轻应用。点击截图可查看大图。 [Windows 版轻
 
 **打包提示词**
 
-> 使用 `$zbox-package` 打包，新的版本号为 1.0.1
+> 使用 `$zbox-package` 打包，新的版本号为 1.0.2
 
 ## 联系我们
 
