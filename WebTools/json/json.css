@@ -1,6 +1,8 @@
 main{display:flex;flex-direction:column;height:100vh;min-height:540px}
 header,.toolbar,.status,footer{flex-shrink:0}
 .toolbar{margin:0 0 16px}
+#format{white-space:nowrap}
+#format kbd{margin-left:15px;font-size:11px;opacity:.8}
 .format-options{display:flex;align-items:center;gap:8px}
 #compact{height:36px;padding:0 14px;border-radius:8px}
 .indent-control{position:relative;height:36px;gap:10px;padding-left:12px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}

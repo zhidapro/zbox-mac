@@ -71,6 +71,11 @@
     status(t('点击格式化或压缩处理当前输入。', 'Click Format or Minify to process the input.'));
   });
   $('format').onclick = () => run(false); $('compact').onclick = () => run(true); $('indent').onchange = () => { if (parsed) run(compact); };
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || !event.metaKey || event.altKey || event.ctrlKey || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    if (!event.repeat) $('format').click();
+  });
   function expandAll(value) {
     expanded = value;
     $('result').querySelectorAll('details').forEach(node => { node.open = value; });

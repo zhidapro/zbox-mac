@@ -28,7 +28,7 @@ PLUGIN_VERSIONS = {
     "official.colorpicker": "1.6.10", "official.pin": "1.8.11",
     "official.capture-pin": "3.5.12", "official.switch": "3.4.14",
     "official.layout": "3.4.16", "official.clipboard": "3.4.14",
-    "official.reply": "3.5.7", "official.diff": "1.7.7", "official.json": "1.7.8",
+    "official.reply": "3.5.7", "official.diff": "1.7.7", "official.json": "1.7.10",
 }
 
 
