@@ -115,6 +115,40 @@ final class CompositionTests: XCTestCase {
         XCTAssertNil(editor.compositionPreview())
     }
 
+    @MainActor
+    func testSolidColorPreviewAndExportWithAnInactiveImage() throws {
+        _ = NSApplication.shared
+        let url = try temporary().appendingPathComponent("preferences.json")
+        let settings = ScreenshotSettings(["backgroundMode": "color", "backgroundColor": "2468AC", "backgroundFile": "missing.png",
+                                           "paddingLeft": "13", "paddingRight": "7", "paddingTop": "5", "paddingBottom": "9", "cornerRadius": "10"])
+        let initial = CaptureEffectsState(preferencesURL: url)
+        try initial.updateSettings(settings)
+        try initial.setBackground(true)
+        let state = CaptureEffectsState(preferencesURL: url)
+        try state.updateSettings(settings)
+        XCTAssertTrue(state.composeBackground)
+        let display = CapturedDisplay(screen: try XCTUnwrap(NSScreen.main), image: try image(800, 600), windows: [])
+        let editor = CaptureEditor(display: display, effects: state, stylesURL: nil)
+        editor.frame.size = CGSize(width: 800, height: 600)
+        editor.selection = CGRect(x: 0, y: 0, width: 180, height: 100)
+        let preview = try XCTUnwrap(editor.compositionPreview())
+        let source = try XCTUnwrap(editor.rendered())
+        XCTAssertEqual(preview.placement.outputSize, CGSize(width: 200, height: 114))
+        XCTAssertEqual(try pixel(preview.image, 13, 5), [36, 104, 172, 255]) // Outside the rounded corner.
+        XCTAssertEqual(try pixel(preview.image, 12, 50), [36, 104, 172, 255])
+        XCTAssertEqual(try pixel(preview.image, 13, 50), [255, 0, 0, 255])
+        for action in ["copy", "save"] {
+            let output = try ScreenshotExport.prepare(source, action: action, settings: state.effectiveSettings)
+            XCTAssertEqual(pngData(output.image), pngData(preview.image))
+            let long = try ScreenshotExport.prepare(source, action: action, settings: state.effectiveSettings, isLongCapture: true)
+            XCTAssertEqual(long.image.width, source.width)
+            XCTAssertEqual(try pixel(long.image, 0, 0)[3], 0)
+        }
+        try state.setBackground(false)
+        XCTAssertNil(state.effectiveSettings.background)
+        XCTAssertNil(editor.compositionPreview())
+    }
+
     func testFullDisplayCompositionFitsAndAlignsToBackingPixels() throws {
         let selection = CGRect(x: 0, y: 0, width: 1440, height: 900)
         let available = CGRect(x: 0, y: 170, width: 1440, height: 692)
@@ -183,6 +217,19 @@ final class CompositionTests: XCTestCase {
         XCTAssertEqual(Int(corner[0]), 80, accuracy: 1); XCTAssertEqual(corner[1], 0)
         XCTAssertEqual(Int(corner[2]), 175, accuracy: 1); XCTAssertEqual(corner[3], 255)
     }
+    func testRoundingTranslucentWindowsPreservesOpacityAndDoesNotErodeExistingEdges() throws {
+        let translucent = try image(32, 32, color: CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 0.5))
+        let settings = ScreenshotSettings(["cornerRadius": "8"])
+        let once = try ScreenshotComposition.render(translucent, settings: settings)
+        let twice = try ScreenshotComposition.render(once, settings: settings)
+        let opaque = try ScreenshotComposition.render(image(32, 32), settings: settings)
+        for y in 0..<8 { for x in 0..<8 {
+            let alpha = Int(try pixel(opaque, x, y)[3])
+            XCTAssertEqual(Int(try pixel(once, x, y)[3]), Int((Double(alpha) * 0.5).rounded()), accuracy: 1)
+            XCTAssertEqual(try pixel(once, x, y), try pixel(twice, x, y))
+        } }
+    }
+
     func testClampedFractionalRadiusAndSmallPreviewRemainSymmetric() throws {
         for size in [1, 3, 5] {
             let output = try ScreenshotComposition.render(image(size, size), settings: ScreenshotSettings(["cornerRadius": "999"]))
@@ -207,11 +254,11 @@ final class CompositionTests: XCTestCase {
         XCTAssertEqual(layout.width, 1464); XCTAssertEqual(layout.height, 864)
         XCTAssertEqual(layout.captureRect, CGRect(x: 64, y: 64, width: 1280, height: 720))
         let large = try ScreenshotLayout(width: 3840, height: 2160, background: CGSize(width: 2560, height: 1440), settings: ScreenshotSettings())
-        XCTAssertEqual(large.width, 2460); XCTAssertEqual(large.height, 1440)
-        XCTAssertEqual(large.captureRect.width, 2332); XCTAssertEqual(large.captureRect.height, 1312)
+        XCTAssertEqual(large.width, 3968); XCTAssertEqual(large.height, 2288)
+        XCTAssertEqual(large.captureRect.width, 3840); XCTAssertEqual(large.captureRect.height, 2160)
         let long = try ScreenshotLayout(width: 100, height: 100_000, background: CGSize(width: 1920, height: 1080), settings: ScreenshotSettings())
-        XCTAssertLessThanOrEqual(long.width, 1920); XCTAssertEqual(long.height, 1080)
-        XCTAssertGreaterThanOrEqual(long.captureRect.width, 1)
+        XCTAssertEqual(long.width, 228); XCTAssertEqual(long.height, 100_128)
+        XCTAssertEqual(long.captureRect.width, 100)
     }
     func testScrollingExportSkipsBackgroundAndPaddingWithoutResizing() throws {
         let source = try image(200, 4000)
@@ -225,7 +272,7 @@ final class CompositionTests: XCTestCase {
     }
     func testInvalidInsetsAndMissingBackgroundNeverSilentlyDropDecoration() throws {
         let size = CGSize(width: 1920, height: 1080)
-        for values in [["paddingLeft": "-1"], ["paddingLeft": "1856"], ["paddingRight": String(Int.max)], ["paddingTop": "1016"]] {
+        for values in [["paddingLeft": "-1"], ["paddingBottom": "-5"], ["paddingRight": String(Int.max)], ["paddingTop": String(Int32.max)]] {
             XCTAssertThrowsError(try ScreenshotLayout(width: 200, height: 100, background: size, settings: ScreenshotSettings(values)))
         }
         XCTAssertThrowsError(try ScreenshotComposition.render(image(10, 10), settings: ScreenshotSettings(["backgroundFile": "missing.png"])))
@@ -250,6 +297,66 @@ final class CompositionTests: XCTestCase {
         let exported = try XCTUnwrap(CGImageSourceCreateImageAtIndex(decoded, 0, nil))
         XCTAssertEqual(pngData(preview), pngData(exported))
     }
+    @MainActor
+    func testDecoratedPNGsMatchNativeP3WindowPixelsOnBothBackgrounds() throws {
+        _ = NSApplication.shared
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3))
+        func bitmap(_ width: Int, _ height: Int) throws -> CGContext {
+            try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                    space: space, bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue))
+        }
+        let width = 2048, height = 96, pad = 24
+        let body = CGRect(x: 0, y: 0, width: width, height: height)
+        let window = try bitmap(width, height)
+        window.addPath(CGPath(roundedRect: body, cornerWidth: 16, cornerHeight: 16, transform: nil))
+        window.clip()
+        window.setFillColor(CGColor(colorSpace: space, components: [1, 0.1, 0.1, 1])!)
+        window.fill(body)
+        window.setFillColor(CGColor(gray: 1, alpha: 1))
+        for x in stride(from: 64, to: 512, by: 2) { window.fill(CGRect(x: x, y: 30, width: 1, height: 40)) }
+        let source = try XCTUnwrap(window.makeImage())
+        let editor = CaptureEditor(display: CapturedDisplay(screen: try XCTUnwrap(NSScreen.main), image: source, windows: []), stylesURL: nil)
+        editor.frame.size = body.size; editor.selection = body; editor.windowImage = source
+        // Exercise the annotated export path as well as a pass-through of the unedited window.
+        XCTAssertTrue(editor.rendered() === source)
+        editor.append(Annotation(tool: "line", start: CGPoint(x: 600, y: 20), end: CGPoint(x: 650, y: 20)))
+        let annotated = try XCTUnwrap(editor.rendered())
+        XCTAssertEqual(annotated.colorSpace?.name, space.name)
+        let store = ScreenshotBackgroundStore(directory: try temporary())
+        let file = UUID().uuidString + ".png"
+        let fill = CGColor(srgbRed: 38 / 255, green: 56 / 255, blue: 88 / 255, alpha: 1)
+        let background = try image(1920, 1080, color: fill)
+        try XCTUnwrap(pngData(background)).write(to: store.directory.appendingPathComponent(file))
+        let canvas = CGRect(x: 0, y: 0, width: width + 2 * pad, height: height + 2 * pad)
+
+        for mode in ["color", "image"] {
+            let settings = ScreenshotSettings(["backgroundMode": mode, "backgroundColor": "263858", "backgroundFile": file,
+                                               "paddingLeft": "24", "paddingRight": "24", "paddingTop": "24", "paddingBottom": "24", "cornerRadius": "16"])
+            let expected = try bitmap(Int(canvas.width), Int(canvas.height))
+            if mode == "color" {
+                expected.setFillColor(fill); expected.fill(canvas)
+            } else {
+                let scaledHeight = canvas.width * CGFloat(background.height) / CGFloat(background.width)
+                expected.draw(background, in: CGRect(x: 0, y: (canvas.height - scaledHeight) / 2, width: canvas.width, height: scaledHeight))
+            }
+            expected.draw(annotated, in: body.offsetBy(dx: CGFloat(pad), dy: CGFloat(pad)))
+            let expectedBytes = Data(bytes: expected.data!, count: expected.bytesPerRow * expected.height)
+            for action in ["save", "copy"] {
+                let result = try ScreenshotExport.prepare(annotated, action: action, settings: settings, store: store)
+                let reader = try XCTUnwrap(CGImageSourceCreateWithData(result.png as CFData, nil))
+                let decoded = try XCTUnwrap(CGImageSourceCreateImageAtIndex(reader, 0, nil))
+                XCTAssertEqual(decoded.width, expected.width); XCTAssertEqual(decoded.height, expected.height)
+                XCTAssertEqual(decoded.colorSpace?.copyICCData() as Data?, space.copyICCData() as Data?)
+                let actual = try bitmap(decoded.width, decoded.height)
+                actual.draw(decoded, in: canvas)
+                let bytes = Data(bytes: actual.data!, count: actual.bytesPerRow * actual.height)
+                XCTAssertEqual(bytes, expectedBytes, "\(mode) / \(action): all rounded edges, 1 px stripes and P3 pixels")
+                let offset = (pad + 48) * actual.bytesPerRow + (pad + 800) * 4
+                XCTAssertEqual(Array(bytes[offset..<offset + 4]), [255, 26, 26, 255])
+            }
+        }
+    }
+
     func testImportChecksBothDimensionsAndNormalizesEXIF() throws {
         let root = try temporary()
         for (width, height, accepted) in [(1919, 1080, false), (1920, 1079, false), (1920, 1080, true)] {

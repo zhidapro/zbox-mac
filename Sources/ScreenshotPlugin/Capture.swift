@@ -43,6 +43,7 @@ enum CaptureBackend {
         config.width = Int(filter.contentRect.width * CGFloat(filter.pointPixelScale))
         config.height = Int(filter.contentRect.height * CGFloat(filter.pointPixelScale))
         config.showsCursor = false; config.ignoreShadowsSingleWindow = true
+        config.shouldBeOpaque = false; config.captureResolution = .best
         return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
     }
 }

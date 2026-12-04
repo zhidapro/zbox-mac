@@ -10,8 +10,8 @@ final class CaptureEffectsState {
     private(set) var composeBackground = false
     private var previewBackground: CGImage?
     private let preferencesURL: URL?
-    private struct Preference: Codable { var composeBackground: Bool; var backgroundFile: String?; var radius: Int?; var lastSaveDirectory: String? }
-    private var backgroundFile: String?
+    private struct Preference: Codable { var composeBackground: Bool; var backgroundFile: String?; var backgroundColor: UInt32?; var radius: Int?; var lastSaveDirectory: String? }
+    private var rememberedBackground: ScreenshotBackground?
     private(set) var lastSaveDirectory: String?
     var changed: (() -> Void)?
 
@@ -19,7 +19,8 @@ final class CaptureEffectsState {
         self.preferencesURL = preferencesURL
         if let preferencesURL, let data = try? Data(contentsOf: preferencesURL),
            let value = try? JSONDecoder().decode(Preference.self, from: data) {
-            composeBackground = value.composeBackground; backgroundFile = value.backgroundFile
+            composeBackground = value.composeBackground
+            rememberedBackground = value.backgroundColor.map(ScreenshotBackground.color) ?? value.backgroundFile.map(ScreenshotBackground.image)
             radiusOverride = value.radius.map { max(0, $0) }
             lastSaveDirectory = value.lastSaveDirectory
         }
@@ -27,18 +28,16 @@ final class CaptureEffectsState {
     var effectiveSettings: ScreenshotSettings {
         var result = settings
         result.cornerRadius = radiusOverride ?? settings.cornerRadius
-        if !composeBackground { result.backgroundFile = nil }
+        if !composeBackground { result.background = nil }
         return result
     }
     func setBackground(_ enabled: Bool, store: ScreenshotBackgroundStore = ScreenshotBackgroundStore()) throws {
-        let image: CGImage?
-        if enabled {
-            guard let file = settings.backgroundFile else { throw CaptureEffectsError.missingBackground }
-            image = try store.load(file)
-        } else { image = nil }
-        try save(radius: radiusOverride, background: enabled, file: enabled ? settings.backgroundFile : nil, directory: lastSaveDirectory)
+        let selected = enabled ? settings.background : nil
+        if enabled, selected == nil { throw CaptureEffectsError.missingBackground }
+        let image = try selected?.file.map { try store.load($0) }
+        try save(radius: radiusOverride, background: selected, directory: lastSaveDirectory)
         previewBackground = image
-        composeBackground = enabled; backgroundFile = enabled ? settings.backgroundFile : nil; changed?()
+        composeBackground = enabled; rememberedBackground = selected; changed?()
     }
     func backgroundForPreview() throws -> CGImage? {
         guard let file = effectiveSettings.backgroundFile else { return nil }
@@ -50,14 +49,16 @@ final class CaptureEffectsState {
     func updateSettings(_ settings: ScreenshotSettings) throws {
         self.settings = settings
         defer { changed?() }
-        if composeBackground, settings.backgroundFile == nil || settings.backgroundFile != backgroundFile {
+        if composeBackground, settings.background == nil || settings.background != rememberedBackground {
             // A removed background must never stay effective, even if saving the preference fails.
             composeBackground = false
-            try setBackground(false)
+            rememberedBackground = nil
+            previewBackground = nil
+            try save(radius: radiusOverride, background: nil, directory: lastSaveDirectory)
         }
     }
     func setRadius(_ value: Int?) throws {
-        try save(radius: value, background: composeBackground, file: backgroundFile, directory: lastSaveDirectory)
+        try save(radius: value, background: rememberedBackground, directory: lastSaveDirectory)
         radiusOverride = value; changed?()
     }
     func preferredSaveDirectory(fallback: String?) throws -> URL {
@@ -70,13 +71,13 @@ final class CaptureEffectsState {
     }
     func rememberSavedFile(_ file: URL) throws {
         let directory = file.deletingLastPathComponent().path
-        try save(radius: radiusOverride, background: composeBackground, file: backgroundFile, directory: directory)
+        try save(radius: radiusOverride, background: rememberedBackground, directory: directory)
         lastSaveDirectory = directory
     }
-    private func save(radius: Int?, background: Bool, file: String?, directory: String?) throws {
+    private func save(radius: Int?, background: ScreenshotBackground?, directory: String?) throws {
         guard let preferencesURL else { return }
         try FileManager.default.createDirectory(at: preferencesURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(Preference(composeBackground: background, backgroundFile: file, radius: radius, lastSaveDirectory: directory)).write(to: preferencesURL, options: .atomic)
+        try JSONEncoder().encode(Preference(composeBackground: background != nil, backgroundFile: background?.file, backgroundColor: background?.rgb, radius: radius, lastSaveDirectory: directory)).write(to: preferencesURL, options: .atomic)
     }
 }
 
@@ -126,8 +127,8 @@ final class CaptureEffectsBar: NSStackView {
         slider.maxValue = max(slider.maxValue, Double(value)); slider.doubleValue = Double(value)
         restore.title = english ? "Use default" : "使用默认"; restore.toolTip = restore.title
         restore.setAccessibilityLabel(restore.title); restore.isEnabled = state.radiusOverride != nil
-        background.setAccessibilityLabel(english ? "Compose background" : "合成背景图")
-        background.toolTip = english ? "Remembered for future captures. Configure the image in light app settings." : "记住上次开关状态；背景图片在轻应用设置中配置。"
+        background.setAccessibilityLabel(english ? "Compose background" : "合成背景")
+        background.toolTip = english ? "Remembered for future captures. Choose an image or a solid color in light app settings." : "记住上次开关状态；可在轻应用设置中选择背景图片或纯色。"
         background.state = state.composeBackground ? .on : .off
         needsLayout = true; superview?.needsLayout = true
     }

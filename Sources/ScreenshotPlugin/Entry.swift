@@ -9,7 +9,7 @@ enum ScreenshotExport {
         let result: CGImage
         if action == "copy" || action == "save" {
             var settings = settings
-            if isLongCapture { settings.backgroundFile = nil }
+            if isLongCapture { settings.background = nil }
             let background = try settings.backgroundFile.map { try store.load($0) }
             result = try ScreenshotComposition.render(image, settings: settings, background: background)
         } else { result = image }
@@ -248,8 +248,8 @@ final class ScreenshotApp: NSObject, NSApplicationDelegate {
     private func effectsFailed(_ error: Error) {
         session.setVisible(false)
         let missing = error is CaptureEffectsError
-        _ = presentReminder(title: missing ? (english ? "Set a background first" : "请先设置背景图片") : (english ? "Unable to apply effects" : "无法应用特效"),
-                            message: missing ? (english ? "Choose a background in Screen Capture → Appearance in light app settings, then enable this option." : "请先到轻应用设置中的“屏幕截图 → 外观界面”设置背景图片，再开启合成。") : ((error as? ScreenshotCompositionError)?.message(english: english) ?? error.localizedDescription),
+        _ = presentReminder(title: missing ? (english ? "Set a background first" : "请先设置背景") : (english ? "Unable to apply effects" : "无法应用特效"),
+                            message: missing ? (english ? "Choose a background in Screen Capture → Appearance in light app settings, then enable this option." : "请先到轻应用设置中的“屏幕截图 → 外观界面”选择背景图片或纯色，再开启合成。") : ((error as? ScreenshotCompositionError)?.message(english: english) ?? error.localizedDescription),
                             primary: english ? "Back to capture" : "返回截图")
         session.setVisible(true)
     }

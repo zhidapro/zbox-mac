@@ -6,7 +6,12 @@ import ScreenshotSupport
 
 final class CaptureEditor: NSView, NSTextViewDelegate {
     let display: CapturedDisplay
-    var selection: CGRect = .zero { didSet { cachedPreview = nil } }
+    var selection: CGRect = .zero {
+        didSet {
+            cachedPreview = nil
+            if oldValue != selection { clearCompositionWindow() }
+        }
+    }
     var annotations: [Annotation] = [] { didSet { cachedPreview = nil } }
     var redoStack: [Annotation] = []
     private(set) var selectedAnnotation: Int? { didSet { needsLayout = true } }
@@ -36,6 +41,10 @@ final class CaptureEditor: NSView, NSTextViewDelegate {
     private var dragOrigin: CGPoint?
     private var originBeforeDrag: CGPoint?
     var windowImage: CGImage? { didSet { cachedPreview = nil } }
+    private var compositionWindow: SCWindow?
+    private var compositionWindowImage: CGImage?
+    private var windowCapture: Task<Void, Never>?
+    private var pendingWindowOutput: String?
     private var candidate: SCWindow?
     private var hoverSelection = CGRect.zero
     private var choosing = false
@@ -207,25 +216,27 @@ final class CaptureEditor: NSView, NSTextViewDelegate {
     }
     func refreshEffects() {
         cachedPreview = nil; previewFailed = false
+        if effects.composeBackground { loadCompositionWindow() }
+        else { pendingWindowOutput = nil }
         effectsBar.refresh(); needsLayout = true; needsDisplay = true
     }
 
     func compositionPreview() -> (placement: CaptureCompositionPreview, image: CGImage)? {
         guard effects.composeBackground, !pinOnSelection, longCapture == nil, !choosing,
-              !adjustingPreviewSelection, !previewFailed, selection.width >= 2, selection.height >= 2 else { return nil }
+              !adjustingPreviewSelection, !previewFailed, compositionWindow == nil || compositionWindowImage != nil, selection.width >= 2, selection.height >= 2 else { return nil }
         let scale = window?.backingScaleFactor ?? display.screen.backingScaleFactor
         if let cachedPreview, cachedPreview.bounds == bounds, cachedPreview.scale == scale {
             return (cachedPreview.placement, cachedPreview.image)
         }
         do {
-            guard let background = try effects.backgroundForPreview() else { return nil }
+            let background = try effects.backgroundForPreview()
             var marks = annotations
             if let editingStep, marks.indices.contains(editingStep) { marks[editingStep].text = "" }
             if let draft { marks.append(draft) }
-            guard let source = rendered(marks: marks) else { throw ScreenshotCompositionError.allocationFailed }
+            guard let source = rendered(marks: marks, composedWindow: compositionWindowImage) else { throw ScreenshotCompositionError.allocationFailed }
             let settings = effects.effectiveSettings
             let layout = try ScreenshotLayout(width: source.width, height: source.height,
-                                              background: CGSize(width: background.width, height: background.height), settings: settings)
+                                              background: background.map { CGSize(width: $0.width, height: $0.height) }, settings: settings)
             // Leave room for the toolbar, effects row, hints and the size label even for full-display captures.
             let bottom = min(170, bounds.height / 3), top = min(38, bounds.height / 8)
             let available = CGRect(x: bounds.minX, y: bounds.minY + bottom, width: bounds.width, height: bounds.height - bottom - top)
@@ -440,11 +451,43 @@ final class CaptureEditor: NSView, NSTextViewDelegate {
     }
     private func confirmHover() {
         guard !hoverSelection.isEmpty else { return }
-        // Use the frozen screen for both automatic window selection and manual regions.
-        // A window crossing displays is clipped to this display without stretching its image.
         selection = hoverSelection
         mode = selection == bounds ? "display" : "window"
+        if !pinOnSelection, let candidate {
+            compositionWindow = candidate
+            if effects.composeBackground { loadCompositionWindow() }
+        }
         refreshHistory(); needsDisplay = true; needsLayout = true
+    }
+    private func clearCompositionWindow() {
+        windowCapture?.cancel(); windowCapture = nil
+        compositionWindow = nil; compositionWindowImage = nil; pendingWindowOutput = nil
+    }
+
+    private func loadCompositionWindow() {
+        guard let target = compositionWindow, windowCapture == nil, compositionWindowImage == nil else { return }
+        // The frozen display has wallpaper baked into window corners. Only window composition
+        // needs an isolated image; keep the selected portion when the window spans displays.
+        let frame = Geometry.appKitRect(target.frame, mainHeight: NSScreen.screens.first?.frame.height ?? 0)
+        let local = selection.offsetBy(dx: display.screen.frame.minX - frame.minX, dy: display.screen.frame.minY - frame.minY)
+        windowCapture = Task { @MainActor [weak self] in
+            do {
+                let image = try await CaptureBackend.window(target)
+                guard !Task.isCancelled, let self else { return }
+                let pixels = Geometry.pixelRect(local, points: frame.size, pixels: CGSize(width: image.width, height: image.height))
+                guard let visible = image.cropping(to: pixels) else { throw ScreenshotCompositionError.allocationFailed }
+                compositionWindowImage = visible; windowCapture = nil
+                cachedPreview = nil; needsDisplay = true; needsLayout = true
+                if let action = pendingWindowOutput {
+                    pendingWindowOutput = nil
+                    finish(action)
+                }
+            } catch {
+                guard !Task.isCancelled, let self else { return }
+                windowCapture = nil; pendingWindowOutput = nil
+                if effects.composeBackground { onEffectsError?(error) }
+            }
+        }
     }
     override func rightMouseDown(with event: NSEvent) {
         guard longCapture == nil, ocr == nil, translation == nil else { return }
@@ -870,6 +913,7 @@ final class CaptureEditor: NSView, NSTextViewDelegate {
         if visible, longCapture == nil { window?.makeKey(); window?.makeFirstResponder(self) }
     }
     func closeAuxiliaryPanels() {
+        clearCompositionWindow()
         colorFeedback.hide()
         clearRangeFeedback()
         translation?.onClose = nil; translation?.close(); translation = nil
@@ -882,17 +926,19 @@ final class CaptureEditor: NSView, NSTextViewDelegate {
         needsLayout = true; needsDisplay = true
     }
     func rendered() -> CGImage? { rendered(marks: annotations) }
-    private func rendered(marks: [Annotation]) -> CGImage? {
+    private func rendered(marks: [Annotation], composedWindow: CGImage? = nil) -> CGImage? {
         guard selection.width >= 2, selection.height >= 2 else { return nil }
         let pixels = Geometry.pixelRect(selection, points: bounds.size, pixels: CGSize(width: display.image.width, height: display.image.height))
-        guard let base = windowImage ?? display.image.cropping(to: pixels),
-              let context = CGContext(data: nil, width: base.width, height: base.height, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let windowSource = composedWindow ?? windowImage
+        guard let base = windowSource ?? display.image.cropping(to: pixels) else { return nil }
+        if marks.isEmpty { return base }
+        guard let context = ScreenshotComposition.bitmapContext(for: base, width: base.width, height: base.height) else { return nil }
+        context.interpolationQuality = .none
         context.draw(base, in: CGRect(x: 0, y: 0, width: base.width, height: base.height))
         context.scaleBy(x: CGFloat(base.width) / selection.width, y: CGFloat(base.height) / selection.height)
         context.translateBy(x: -selection.minX, y: -selection.minY)
         NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
-        selection.clip(); renderer.draw(marks, base: windowImage ?? display.image, in: windowImage == nil ? bounds : selection); NSGraphicsContext.restoreGraphicsState()
+        selection.clip(); renderer.draw(marks, base: windowSource ?? display.image, in: windowSource == nil ? bounds : selection); NSGraphicsContext.restoreGraphicsState()
         return context.makeImage()
     }
     func testingState() -> [String: String] {
@@ -976,6 +1022,12 @@ final class CaptureEditor: NSView, NSTextViewDelegate {
         commitText()
         if let longCapture { longCapture.finish(action); return }
         if selection.isEmpty { confirmHover() }
-        if let image = rendered() { onOutput?(image, action) }
+        let compose = effects.composeBackground && (action == "save" || action == "copy")
+        if compose, compositionWindow != nil, compositionWindowImage == nil {
+            pendingWindowOutput = action
+            loadCompositionWindow()
+            return
+        }
+        if let image = rendered(marks: annotations, composedWindow: compose ? compositionWindowImage : nil) { onOutput?(image, action) }
     }
 }

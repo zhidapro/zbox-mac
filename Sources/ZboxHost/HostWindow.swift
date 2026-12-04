@@ -384,9 +384,16 @@ final class HostWindow: NSWindow {
         followButton.image?.cacheMode = .never
         followButton.imagePosition = .imageLeading
         followButton.toolTip = t("显示公众号二维码", "Show the WeChat QR code")
+        let branchIcon = NSImageView()
+        branchIcon.image = NSImage(systemSymbolName: "arrow.triangle.branch", accessibilityDescription: nil)
+        branchIcon.contentTintColor = Style.muted
+        NSLayoutConstraint.activate([
+            branchIcon.widthAnchor.constraint(equalToConstant: footerIconSize),
+            branchIcon.heightAnchor.constraint(equalToConstant: footerIconSize)
+        ])
         let repositoryLabel = stack([
-            IconView("folder", size: footerIconSize, color: Style.muted),
-            label(t("代码仓库：", "Repositories:"), size: 12, secondary: true)
+            branchIcon,
+            label(t("开源仓库：", "Open source:"), size: 12, secondary: true)
         ], vertical: false, spacing: footerLabelSpacing)
         let repositories = stack([
             repositoryLabel,

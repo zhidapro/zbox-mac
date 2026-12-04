@@ -2,13 +2,28 @@ import Foundation
 import CoreGraphics
 import ImageIO
 
+public enum ScreenshotBackground: Equatable, Sendable {
+    case image(String)
+    case color(UInt32)
+
+    public var file: String? {
+        if case let .image(file) = self { return file }
+        return nil
+    }
+    public var rgb: UInt32? {
+        if case let .color(rgb) = self { return rgb }
+        return nil
+    }
+}
+
 public struct ScreenshotSettings: Sendable {
     public var cornerRadius: Int
     public var top: Int
     public var right: Int
     public var bottom: Int
     public var left: Int
-    public var backgroundFile: String?
+    public var background: ScreenshotBackground?
+    public var backgroundFile: String? { background?.file }
     public var showToolbarHint: Bool
     public var translationProvider: String
 
@@ -19,7 +34,12 @@ public struct ScreenshotSettings: Sendable {
         right = Int(values["paddingRight"] ?? "64") ?? 64
         bottom = Int(values["paddingBottom"] ?? "64") ?? 64
         left = Int(values["paddingLeft"] ?? "64") ?? 64
-        backgroundFile = values["backgroundFile"].flatMap { $0.isEmpty ? nil : $0 }
+        if values["backgroundMode"] == "color" {
+            let hex = values["backgroundColor"] ?? ""
+            background = .color(hex.count == 6 ? UInt32(hex, radix: 16) ?? 0xFFFFFF : 0xFFFFFF)
+        } else if let file = values["backgroundFile"], !file.isEmpty {
+            background = .image(file)
+        }
         translationProvider = values["translationProvider"] == "bing" ? "bing" : "youdao"
     }
 }
@@ -30,7 +50,7 @@ public enum ScreenshotCompositionError: Error {
     public func message(english: Bool) -> String {
         switch self {
         case .invalidRadius: return english ? "Enter a non-negative whole number for the corner radius." : "圆角大小必须是非负整数。"
-        case .invalidPadding: return english ? "Padding must be non-negative and leave at least 1 × 1 px for the capture." : "间距必须为非负整数，并为截图至少保留 1 × 1 px 空间。"
+        case .invalidPadding: return english ? "Use non-negative padding that fits within the supported output dimensions." : "间距必须为非负整数，且合成尺寸不能超出支持范围。"
         case .unreadableBackground: return english ? "The background copy is missing or unreadable. Choose a background again in Settings." : "背景副本已丢失或无法读取，请在设置中重新选择背景图片。"
         case .backgroundTooSmall(let w, let h): return english ? "This image is \(w) × \(h) px. Choose an image at least 1920 px wide and 1080 px high." : "所选图片为 \(w) × \(h) px，请选择宽度至少 1920 px、高度至少 1080 px 的图片。"
         case .allocationFailed: return english ? "There is not enough memory to compose this image. Try a smaller capture or background." : "内存不足，无法合成图片，请缩小截图范围或更换较小的背景图片。"
@@ -48,17 +68,19 @@ public struct ScreenshotLayout {
     public init(width: Int, height: Int, background: CGSize? = nil, settings: ScreenshotSettings) throws {
         guard width > 0, height > 0 else { throw ScreenshotCompositionError.allocationFailed }
         guard settings.cornerRadius >= 0 else { throw ScreenshotCompositionError.invalidRadius }
-        if let background {
-            let bw = Int(background.width), bh = Int(background.height)
+        scale = 1
+        if background != nil || settings.background != nil {
+            let limit = Int(Int32.max)
             guard settings.left >= 0, settings.right >= 0, settings.top >= 0, settings.bottom >= 0,
-                  settings.right < bw, settings.left < bw - settings.right,
-                  settings.bottom < bh, settings.top < bh - settings.bottom else { throw ScreenshotCompositionError.invalidPadding }
-            scale = min(1, Double(bw - settings.left - settings.right) / Double(width), Double(bh - settings.top - settings.bottom) / Double(height))
-            let w = max(1, Int(floor(Double(width) * scale))), h = max(1, Int(floor(Double(height) * scale)))
-            self.width = w + settings.left + settings.right; self.height = h + settings.top + settings.bottom
-            captureRect = CGRect(x: settings.left, y: settings.bottom, width: w, height: h)
+                  width <= limit, settings.left <= limit - width, settings.right <= limit - width - settings.left,
+                  height <= limit, settings.top <= limit - height, settings.bottom <= limit - height - settings.top else {
+                throw ScreenshotCompositionError.invalidPadding
+            }
+            self.width = width + settings.left + settings.right
+            self.height = height + settings.top + settings.bottom
+            captureRect = CGRect(x: settings.left, y: settings.bottom, width: width, height: height)
         } else {
-            self.width = width; self.height = height; scale = 1
+            self.width = width; self.height = height
             captureRect = CGRect(x: 0, y: 0, width: width, height: height)
         }
         radius = min(CGFloat(settings.cornerRadius), captureRect.width / 2, captureRect.height / 2)
@@ -77,27 +99,39 @@ public struct ScreenshotLayout {
 }
 
 public enum ScreenshotComposition {
+    public static func bitmapContext(for source: CGImage, width: Int, height: Int) -> CGContext? {
+        let rgb = source.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil }
+        return CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                         space: rgb ?? CGColorSpace(name: CGColorSpace.sRGB)!,
+                         bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue)
+    }
+
     /// Preview uses the same pixel-space layout and drawing, downsampled only for display.
     public static func render(_ source: CGImage, settings: ScreenshotSettings, background: CGImage? = nil,
                               maximumPreviewDimension: Int? = nil) throws -> CGImage {
         if settings.backgroundFile != nil, background == nil { throw ScreenshotCompositionError.unreadableBackground }
         let layout = try ScreenshotLayout(width: source.width, height: source.height,
                                           background: background.map { CGSize(width: $0.width, height: $0.height) }, settings: settings)
-        if background == nil, layout.radius == 0, maximumPreviewDimension == nil { return source }
+        let rgb = settings.background?.rgb
+        if rgb == nil, background == nil, layout.radius == 0, maximumPreviewDimension == nil { return source }
         let (width, height, rect) = layout.raster(maximumDimension: maximumPreviewDimension)
         let sx = CGFloat(width) / CGFloat(layout.width), sy = CGFloat(height) / CGFloat(layout.height)
         let capture = try rounded(source, width: Int(rect.width), height: Int(rect.height), radius: layout.radius * min(sx, sy))
-        if background == nil { return capture }
-        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+        if rgb == nil, background == nil { return capture }
+        guard let context = bitmapContext(for: source, width: width, height: height) else {
             throw ScreenshotCompositionError.allocationFailed
         }
         context.interpolationQuality = .high
-        if let background {
+        if let rgb {
+            context.setFillColor(CGColor(srgbRed: CGFloat((rgb >> 16) & 255) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
+                                         blue: CGFloat(rgb & 255) / 255, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        } else if let background {
             let scale = max(CGFloat(width) / CGFloat(background.width), CGFloat(height) / CGFloat(background.height))
             let w = CGFloat(background.width) * scale, h = CGFloat(background.height) * scale
             context.draw(background, in: CGRect(x: (CGFloat(width) - w) / 2, y: (CGFloat(height) - h) / 2, width: w, height: h))
         }
+        context.interpolationQuality = .none
         context.draw(capture, in: rect)
         guard let image = context.makeImage() else { throw ScreenshotCompositionError.allocationFailed }
         return image
@@ -106,13 +140,17 @@ public enum ScreenshotComposition {
     /// Round at the final pixel size. Only corner coverage changes; the image is never supersampled or blurred.
     private static func rounded(_ source: CGImage, width: Int, height: Int, radius: CGFloat) throws -> CGImage {
         if radius == 0, width == source.width, height == source.height { return source }
-        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+        guard let context = bitmapContext(for: source, width: width, height: height),
               let data = context.data else { throw ScreenshotCompositionError.allocationFailed }
         context.interpolationQuality = .high
         context.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
         let r = min(Double(radius), Double(width) / 2, Double(height) / 2), squared = r * r
         let bytes = data.assumingMemoryBound(to: UInt8.self)
+        // Read the opacity inside each arc before masking. This also preserves the opacity of translucent windows.
+        let insetX = min(Int(ceil(r)), (width - 1) / 2), insetY = min(Int(ceil(r)), (height - 1) / 2)
+        func opacity(_ x: Int, _ y: Int) -> Int { Int(bytes[y * context.bytesPerRow + x * 4 + 3]) }
+        let upperLeft = opacity(insetX, insetY), upperRight = opacity(width - 1 - insetX, insetY)
+        let lowerLeft = opacity(insetX, height - 1 - insetY), lowerRight = opacity(width - 1 - insetX, height - 1 - insetY)
         // Integral of the quarter-circle boundary. Integrating the covered pixel area avoids the
         // small-radius approximation and asymmetric coverage of a rasterized Bezier clip path.
         func integral(_ x: Double) -> Double { (x * sqrt(max(0, squared - x * x)) + squared * asin(min(1, x / r))) / 2 }
@@ -132,13 +170,20 @@ public enum ScreenshotComposition {
                 let mirrorX = width - 1 - x, mirrorY = height - 1 - y
                 coverage = 1 - (1 - coverage) * (mirrorX == x ? 2 : 1) * (mirrorY == y ? 2 : 1)
                 let alpha = min(1, max(0, coverage))
-                func mask(_ px: Int, _ py: Int) {
+                func mask(_ px: Int, _ py: Int, interiorAlpha: Int) {
                     let offset = py * context.bytesPerRow + px * 4
-                    for channel in 0..<4 { bytes[offset + channel] = UInt8((Double(bytes[offset + channel]) * alpha).rounded()) }
+                    // Intersect the two silhouettes. Applying coverage a second time erodes native antialiased corners.
+                    let oldAlpha = Int(bytes[offset + 3])
+                    let newAlpha = Int((alpha * Double(max(oldAlpha, interiorAlpha))).rounded())
+                    guard oldAlpha > newAlpha else { return }
+                    for channel in 0..<3 {
+                        bytes[offset + channel] = UInt8((Int(bytes[offset + channel]) * newAlpha + oldAlpha / 2) / oldAlpha)
+                    }
+                    bytes[offset + 3] = UInt8(newAlpha)
                 }
-                mask(x, y)
-                if mirrorX != x { mask(mirrorX, y) }
-                if mirrorY != y { mask(x, mirrorY); if mirrorX != x { mask(mirrorX, mirrorY) } }
+                mask(x, y, interiorAlpha: upperLeft)
+                if mirrorX != x { mask(mirrorX, y, interiorAlpha: upperRight) }
+                if mirrorY != y { mask(x, mirrorY, interiorAlpha: lowerLeft); if mirrorX != x { mask(mirrorX, mirrorY, interiorAlpha: lowerRight) } }
             }
         }
         guard let image = context.makeImage() else { throw ScreenshotCompositionError.allocationFailed }

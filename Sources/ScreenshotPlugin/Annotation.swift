@@ -193,7 +193,8 @@ struct Annotation {
 final class AnnotationRenderer {
     private let context = CIContext(options: [.cacheIntermediates: false])
     private var effects: [String: CGImage] = [:]
-    func reset() { effects.removeAll() }
+    private var effectSource: CGImage?
+    func reset() { effects.removeAll(); effectSource = nil }
 
     func draw(_ values: [Annotation], base: CGImage, in baseRect: CGRect) {
         // Clip outside every hole, so overlapping highlights remain bright rather than cancelling out.
@@ -226,6 +227,7 @@ final class AnnotationRenderer {
                 a.arrowHead?.fill()
             case "pencil" where a.style.effect == "plain": a.brushPath.stroke()
             case "mosaic", "pencil":
+                if effectSource !== base { effects.removeAll(); effectSource = base }
                 let key = "\(a.style.effect)-\(a.style.strength)"
                 if effects[key] == nil {
                     let input = CIImage(cgImage: base)
@@ -233,7 +235,8 @@ final class AnnotationRenderer {
                     let filtered = a.style.effect == "pixel"
                         ? input.applyingFilter("CIPixellate", parameters: [kCIInputScaleKey: a.style.strength * scale])
                         : input.clampedToExtent().applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: a.style.strength * scale])
-                    effects[key] = context.createCGImage(filtered, from: input.extent)
+                    effects[key] = context.createCGImage(filtered, from: input.extent, format: .RGBA8,
+                                                         colorSpace: base.colorSpace?.model == .rgb ? base.colorSpace : nil)
                     // Keep a bounded cache when the strength slider changes repeatedly.
                     if effects.count > 12 { let current = effects[key]; effects.removeAll(); effects[key] = current }
                 }

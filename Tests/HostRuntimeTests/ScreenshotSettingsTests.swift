@@ -82,6 +82,26 @@ final class ScreenshotSettingsTests: XCTestCase {
                 XCTAssertTrue(view.bounds.insetBy(dx: -1, dy: -1).contains(visible), "\(type(of: control)) \((control as? NSTextField)?.stringValue ?? control.identifier?.rawValue ?? "") \(visible) outside \(view.bounds)")
             }
             try snapshot(canvas, name: "settings-\(english ? "en" : "zh")-\(Int(width))-\(background ? "background" : "default")")
+            let mode = try XCTUnwrap(descendants(view).compactMap { $0 as? NSSegmentedControl }.first { $0.identifier?.rawValue == "screenshot.backgroundMode" })
+            let well = try XCTUnwrap(descendants(view).compactMap { $0 as? NSColorWell }.first)
+            func selectMode(_ segment: Int) {
+                mode.selectedSegment = segment
+                mode.sendAction(mode.action, to: mode.target)
+            }
+            XCTAssertEqual(mode.selectedSegment, 0)
+            selectMode(1)
+            XCTAssertEqual(commits.last, ["backgroundMode": "color"])
+            XCTAssertFalse(well.isHidden)
+            XCTAssertTrue(padding.isEnabled)
+            well.color = Style.color(0x2468AC)
+            well.sendAction(well.action, to: well.target)
+            XCTAssertEqual(commits.last, ["backgroundColor": "2468AC"])
+            selectMode(0)
+            XCTAssertEqual(commits.last, ["backgroundMode": "image"])
+            XCTAssertTrue(well.isHidden)
+            XCTAssertEqual(padding.isEnabled, background)
+            selectMode(1)
+            XCTAssertEqual(well.color, Style.color(0x2468AC))
             window.close()
         }
     }

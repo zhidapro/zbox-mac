@@ -16,7 +16,7 @@ extension HostWindow {
             (t("屏幕录制权限", "Screen Recording"), t("首次截图时按需请求系统授权。", "Requested when capturing."), ActionButton(t("打开系统设置", "System Settings")) { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!) }),
             (t("辅助功能", "Accessibility"), t("自动滚动长截图时使用。", "Used for automatic scrolling capture."), ActionButton(t("打开系统设置", "System Settings")) { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) })
         ], to: base)
-        if matches(t("外观界面 默认圆角大小 背景图片 四边间距 输出预览 工具栏下方展示提示条", "Appearance Default corner radius Background image Padding Output preview Toolbar hints")) {
+        if matches(t("外观界面 默认圆角大小 背景图片 纯色 背景色 四边间距 输出预览 工具栏下方展示提示条", "Appearance Default corner radius Background image Solid color Padding Output preview Toolbar hints")) {
             let appearance = ScreenshotAppearanceView(values: values, english: host.context["language"] == "en") { [weak self] changes in
                 guard let self else { return }
                 try host.runtime.patchSettings(id, changes: changes)
@@ -66,6 +66,10 @@ final class ScreenshotAppearanceView: NSView {
     private let errorLabel = label("", size: 11)
     private let backgroundLabel = label("", size: 12, secondary: true)
     private var remove: ActionButton!
+    private var backgroundMode: NSSegmentedControl!
+    private var imageControls: NSStackView!
+    private let colorWell = NSColorWell()
+    private let layoutHint = label("", size: 11, secondary: true)
     private weak var hintToggleControl: Toggle?
     private let columns = NSStackView()
     private var horizontal: [NSLayoutConstraint] = [], vertical: [NSLayoutConstraint] = []
@@ -98,9 +102,18 @@ final class ScreenshotAppearanceView: NSView {
             let panel = NSOpenPanel(); panel.allowedContentTypes = [.png, .jpeg]; panel.canChooseDirectories = false
             guard panel.runModal() == .OK, let url = panel.url else { return }; self?.replaceBackground(url)
         }
-        let backgroundBox = card([label(t("背景图片", "Background image"), weight: .semibold), backgroundLabel,
-                                  stack([choose, remove], vertical: false, spacing: 8),
-                                  label(t("至少 1920 × 1080 px。导入后保留独立副本，原图删除不影响使用。长截图不合成背景。", "At least 1920 × 1080 px. The imported copy works independently. Scrolling captures skip the background."), size: 11, secondary: true)])
+        backgroundMode = NSSegmentedControl(labels: [t("背景图片", "Image"), t("纯色", "Solid color")], trackingMode: .selectOne,
+                                            target: self, action: #selector(changeBackgroundMode))
+        backgroundMode.setAccessibilityLabel(t("背景类型", "Background type"))
+        backgroundMode.identifier = .init("screenshot.backgroundMode")
+        colorWell.target = self; colorWell.action = #selector(changeBackgroundColor)
+        colorWell.setAccessibilityLabel(t("背景色", "Background color"))
+        colorWell.identifier = .init("screenshot.backgroundColor")
+        let imageHint = label(t("至少 1920 × 1080 px。导入后保留独立副本。", "At least 1920 × 1080 px. An independent copy is kept."), size: 11, secondary: true)
+        imageControls = stack([backgroundLabel, stack([choose, remove], vertical: false, spacing: 8), imageHint], spacing: 10)
+        imageHint.widthAnchor.constraint(equalTo: imageControls.widthAnchor).isActive = true
+        let backgroundBox = card([label(t("合成背景", "Composition background"), weight: .semibold), backgroundMode, imageControls, colorWell,
+                                  label(t("长截图不合成背景。", "Scrolling captures skip the background."), size: 11, secondary: true)])
         let padKeys = [("paddingTop", settings.top, t("上", "Top")), ("paddingBottom", settings.bottom, t("下", "Bottom")),
                        ("paddingLeft", settings.left, t("左", "Left")), ("paddingRight", settings.right, t("右", "Right"))]
         let padRows = padKeys.map { key, value, title in
@@ -126,8 +139,7 @@ final class ScreenshotAppearanceView: NSView {
         [hintBox, radiusBox, backgroundBox, paddingBox].forEach { $0.widthAnchor.constraint(equalTo: controls.widthAnchor).isActive = true }
         preview.heightAnchor.constraint(equalToConstant: 260).isActive = true
         errorLabel.textColor = Style.adaptive(0xB64B3C, 0xF4A494)
-        let result = stack([label(t("输出预览 · 示例截图", "Output preview · Sample capture"), size: 12, weight: .semibold), preview, info,
-                            label(t("画布 = 截图 + 四边间距。超出背景时等比缩小截图，背景居中裁切。", "Canvas = capture + padding. Oversized captures scale down; the background is cropped centrally."), size: 11, secondary: true), errorLabel], spacing: 12)
+        let result = stack([label(t("输出预览 · 示例截图", "Output preview · Sample capture"), size: 12, weight: .semibold), preview, info, layoutHint, errorLabel], spacing: 12)
         result.arrangedSubviews.forEach { $0.widthAnchor.constraint(equalTo: result.widthAnchor).isActive = true }
         columns.orientation = .horizontal; columns.alignment = .top; columns.spacing = 20
         columns.addArrangedSubview(controls); columns.addArrangedSubview(result); fill(columns, in: self)
@@ -164,6 +176,30 @@ final class ScreenshotAppearanceView: NSView {
             errorLabel.stringValue = message(error)
         }
     }
+    @objc private func changeBackgroundMode() {
+        let color = backgroundMode.selectedSegment == 1
+        let changes = ["backgroundMode": color ? "color" : "image"]
+        do {
+            try save(changes)
+            values.merge(changes) { _, new in new }
+            background = ScreenshotSettings(values).backgroundFile.flatMap { try? store.load($0) }
+            updatePreview()
+        } catch {
+            updatePreview(); errorLabel.stringValue = message(error)
+        }
+    }
+    @objc private func changeBackgroundColor() {
+        guard let color = colorWell.color.usingColorSpace(.sRGB) else { updatePreview(); return }
+        let hex = [color.redComponent, color.greenComponent, color.blueComponent]
+            .map { String(format: "%02X", Int((min(1, max(0, $0)) * 255).rounded())) }.joined()
+        do {
+            try save(["backgroundColor": hex])
+            values["backgroundColor"] = hex
+            updatePreview()
+        } catch {
+            updatePreview(); errorLabel.stringValue = message(error)
+        }
+    }
     private func replaceBackground(_ source: URL?) {
         do {
             try store.replace(with: source, previous: ScreenshotSettings(values).backgroundFile) { asset in
@@ -179,10 +215,18 @@ final class ScreenshotAppearanceView: NSView {
     }
     private func message(_ error: Error) -> String { (error as? ScreenshotCompositionError)?.message(english: english) ?? error.localizedDescription }
     private func updatePreview() {
-        let settings = ScreenshotSettings(values), hasBackground = settings.backgroundFile != nil
-        sliders.filter { $0.key != "cornerRadius" }.forEach { $0.value.isEnabled = hasBackground }
-        remove.isEnabled = hasBackground
-        backgroundLabel.stringValue = hasBackground ? (values["backgroundName"] ?? t("背景图片", "Background image")) : t("未指定背景", "No background")
+        let settings = ScreenshotSettings(values), rgb = settings.background?.rgb
+        backgroundMode.selectedSegment = rgb == nil ? 0 : 1
+        imageControls.isHidden = rgb != nil
+        if rgb == nil, colorWell.isActive { colorWell.deactivate() }
+        colorWell.isHidden = rgb == nil
+        if let rgb { colorWell.color = Style.color(rgb) }
+        sliders.filter { $0.key != "cornerRadius" }.forEach { $0.value.isEnabled = settings.background != nil }
+        remove.isEnabled = settings.backgroundFile != nil
+        backgroundLabel.stringValue = settings.backgroundFile == nil ? t("未指定背景图片", "No background image") : (values["backgroundName"] ?? t("背景图片", "Background image"))
+        layoutHint.stringValue = rgb == nil
+            ? t("画布 = 原尺寸截图 + 四边间距。背景图等比缩放并居中裁切。", "Canvas = full-size capture + padding. The background scales to fill and is cropped centrally.")
+            : t("画布 = 原尺寸截图 + 四边间距。", "Canvas = full-size capture + padding.")
         if let background { backgroundLabel.stringValue += "\n\(background.width) × \(background.height) px" }
         do {
             preview.image = try ScreenshotComposition.render(sample, settings: settings, background: background, maximumPreviewDimension: 1200)
