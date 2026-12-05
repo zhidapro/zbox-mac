@@ -120,7 +120,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
     private func showLaunchWindow() {
         if launchWindow == nil {
             let shell = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 360, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
-            shell.isReleasedWhenClosed = false; shell.title = "zbox"
+            shell.isReleasedWhenClosed = false; shell.title = "ZBox"
             let indicator = NSProgressIndicator()
             indicator.style = .spinning; indicator.startAnimation(nil)
             let title = Locale.preferredLanguages.first?.hasPrefix("zh") == true ? "正在准备轻应用…" : "Preparing light apps…"
@@ -192,7 +192,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
             let errorFile = runtime.dataRoot.appendingPathComponent("update-error.txt")
             if let message = try? String(contentsOf: errorFile, encoding: .utf8) {
                 try? FileManager.default.removeItem(at: errorFile)
-                _ = presentReminder(title: "zbox 更新 / Update", message: message, primary: context["language"] == "en" ? "Back" : "返回")
+                _ = presentReminder(title: "ZBox 更新 / Update", message: message, primary: context["language"] == "en" ? "Back" : "返回")
             }
         }
     }
@@ -259,7 +259,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         root.submenu?.addItem(withTitle: "最小化", action: #selector(NSWindow.miniaturize(_:)), keyEquivalent: "m")
         root.submenu?.addItem(withTitle: "收起窗口", action: #selector(NSWindow.miniaturize(_:)), keyEquivalent: "w")
         root.submenu?.addItem(.separator())
-        let quit = NSMenuItem(title: context["language"] == "en" ? "Quit zbox" : "退出 zbox", action: #selector(quitMenu), keyEquivalent: "q")
+        let quit = NSMenuItem(title: context["language"] == "en" ? "Quit ZBox" : "退出 ZBox", action: #selector(quitMenu), keyEquivalent: "q")
         quit.keyEquivalentModifierMask = .command; quit.target = self
         root.submenu?.addItem(quit)
         appMenu.addItem(root)
@@ -298,10 +298,10 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
             view.autoresizingMask = [.width]
             item.view = view; menu.addItem(item)
         }
-        let website = NSMenuItem(title: english ? "zbox Website" : "zbox官网", action: #selector(openWebsite), keyEquivalent: "")
+        let website = NSMenuItem(title: english ? "ZBox Website" : "ZBox官网", action: #selector(openWebsite), keyEquivalent: "")
         website.target = self; menu.addItem(website)
         separateGroup()
-        let openHostTitle = english ? "Open zbox" : "打开zbox"
+        let openHostTitle = english ? "Open ZBox" : "打开ZBox"
         let toolIDs = preferences.order.filter { runtime?.states[$0]?.installed == true }
         let font = menu.font ?? NSFont.menuFont(ofSize: 0)
         let titleWidth = ([openHostTitle] + toolIDs.map { runtime.names[$0] ?? $0 }).map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
@@ -326,7 +326,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
             item.target = self; item.representedObject = id; menu.addItem(item)
         }
         separateGroup()
-        let quit = NSMenuItem(title: english ? "Quit zbox" : "退出zbox", action: #selector(quitMenu), keyEquivalent: "")
+        let quit = NSMenuItem(title: english ? "Quit ZBox" : "退出ZBox", action: #selector(quitMenu), keyEquivalent: "")
         quit.target = self; menu.addItem(quit)
         // Keep the status menu text-only.
         for item in menu.items { item.image = nil }

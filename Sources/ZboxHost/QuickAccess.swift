@@ -68,7 +68,7 @@ final class FloatingLauncher: NSPanel {
     init(host: HostApp) {
         let screen = NSScreen.main?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1200, height: 800)
         super.init(contentRect: CGRect(x: screen.maxX - 56, y: screen.midY, width: 44, height: 44), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        title = "zbox"; level = .floating; collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        title = "ZBox"; level = .floating; collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         hidesOnDeactivate = false; isReleasedWhenClosed = false; isOpaque = false; backgroundColor = .clear; hasShadow = true
         contentView = FloatingLauncherView(host: host)
         WindowPlacement.remember(self, key: "desktop-float", directory: host.runtime.dataRoot.appendingPathComponent("window-state"), centerOnFirstUse: false)
@@ -79,7 +79,7 @@ private final class FloatingLauncherView: NSView {
     private var origin = CGPoint.zero, anchor = CGPoint.zero
     private var moved = false, held = false
     private var hold: DispatchWorkItem?
-    init(host: HostApp) { self.host = host; super.init(frame: .zero); registerForDraggedTypes([.fileURL]); toolTip = "点击打开 zbox · 拖动移动 · 长按截图 · 拖入文件"; setAccessibilityRole(.button); setAccessibilityLabel("打开 zbox") }
+    init(host: HostApp) { self.host = host; super.init(frame: .zero); registerForDraggedTypes([.fileURL]); toolTip = "点击打开 ZBox · 拖动移动 · 长按截图 · 拖入文件"; setAccessibilityRole(.button); setAccessibilityLabel("打开 ZBox") }
     required init?(coder: NSCoder) { fatalError() }
     deinit { hold?.cancel() }
     override func draw(_ dirtyRect: NSRect) {

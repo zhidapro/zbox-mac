@@ -49,7 +49,7 @@ extension HostWindow {
                 let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.canCreateDirectories = true; panel.directoryURL = settings.saveDirectory
                 if panel.runModal() == .OK, let url = panel.url { self?.saveToolSetting(id, key: "saveDirectory", value: url.path) }
             }),
-            (t("关闭前提醒", "Confirm before closing"), t("录制期间停用轻应用或退出 zbox 时先确认。关闭提醒后自动停止并保存。", "Confirm when disabling the light app or quitting zbox during capture. If off, stop and save automatically."), flag("confirmBeforeClosing", settings.confirmBeforeClosing))
+            (t("关闭前提醒", "Confirm before closing"), t("录制期间停用轻应用或退出 ZBox 时先确认。关闭提醒后自动停止并保存。", "Confirm when disabling the light app or quitting ZBox during capture. If off, stop and save automatically."), flag("confirmBeforeClosing", settings.confirmBeforeClosing))
         ], to: base)
     }
 }

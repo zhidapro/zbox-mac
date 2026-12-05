@@ -113,7 +113,7 @@
     for(const id of ['source','target']){const list=id==='source'?[['auto','自动识别','Auto-detect'],...languages]:[['smart','智能互译','Smart direction'],...languages];$(id).replaceChildren(...list.map(([value,zh,en])=>new Option(t(zh,en),value)));$(id).value=session?.[id] || (id==='source'?'auto':'smart');}
     render();
   }
-  if (!bridge) { context({language:'zh-CN',theme:'light'});$('note').textContent='请从 zbox 打开此轻应用。浏览器预览不连接翻译服务。';$('translate').disabled=true;return; }
+  if (!bridge) { context({language:'zh-CN',theme:'light'});$('note').textContent='请从 ZBox 打开此轻应用。浏览器预览不连接翻译服务。';$('translate').disabled=true;return; }
   session = new window.TranslationSession(bridge,T.createClient(bridge.network,window.CryptoJS),render);
   $('input').addEventListener('compositionstart',()=>{composing=true;session.clipboardRevision++;});
   $('input').addEventListener('compositionend',()=>{composing=false;session.edit($('input').value);render();});

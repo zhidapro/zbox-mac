@@ -89,7 +89,7 @@ final class AppUpdater: NSObject, URLSessionDownloadDelegate {
         guard let release, let host, !host.quitting else { return }
         let app = Bundle.main.bundleURL, parent = app.deletingLastPathComponent()
         guard !app.path.contains("/AppTranslocation/"), !app.path.hasPrefix("/Volumes/"), FileManager.default.isWritableFile(atPath: parent.path) else {
-            showFailure(t("请将 zbox 移到可写入的“应用程序”文件夹，再进行升级。", "Move zbox to a writable Applications folder before updating.")); return
+            showFailure(t("请将 ZBox 移到可写入的“应用程序”文件夹，再进行升级。", "Move ZBox to a writable Applications folder before updating.")); return
         }
         do {
             let directory = parent.appendingPathComponent(".zbox-update-" + UUID().uuidString, isDirectory: true)
@@ -99,18 +99,18 @@ final class AppUpdater: NSObject, URLSessionDownloadDelegate {
             let config = URLSessionConfiguration.ephemeral; config.timeoutIntervalForRequest = 30; config.timeoutIntervalForResource = 1800
             let session = URLSession(configuration: config, delegate: self, delegateQueue: .main); self.session = session
             task = session.downloadTask(with: release.url); task?.resume()
-            host.lastStatus = "Downloading zbox \(release.version)"
+            host.lastStatus = "Downloading ZBox \(release.version)"
         } catch { fail(error) }
     }
     private func showProgress(version: String) {
         let panel = NSPanel(contentRect: CGRect(x: 0, y: 0, width: 400, height: 190), styleMask: [.titled], backing: .buffered, defer: false)
-        panel.title = t("升级 zbox", "Update zbox"); panel.isReleasedWhenClosed = false
+        panel.title = t("升级 ZBox", "Update ZBox"); panel.isReleasedWhenClosed = false
         let root = Surface(Style.surface); panel.contentView = root
         let detail = label(t("正在下载 \(version)…", "Downloading \(version)…"), size: 13, secondary: true); self.detail = detail
         let progress = NSProgressIndicator(); progress.style = .bar; progress.isIndeterminate = false; progress.maxValue = 1; self.progress = progress
         let cancel = ActionButton(t("取消", "Cancel"), primary: true) { [weak self] in self?.cancelDownload() }; self.cancel = cancel
         cancel.keyEquivalent = "\u{1b}"; cancel.widthAnchor.constraint(equalToConstant: 112).isActive = true; cancel.heightAnchor.constraint(equalToConstant: 32).isActive = true
-        let content = stack([label(t("升级到 zbox \(version)", "Update to zbox \(version)"), size: 17, weight: .semibold), detail, progress, stack([NSView(), cancel], vertical: false)], spacing: 8)
+        let content = stack([label(t("升级到 ZBox \(version)", "Update to ZBox \(version)"), size: 17, weight: .semibold), detail, progress, stack([NSView(), cancel], vertical: false)], spacing: 8)
         content.setCustomSpacing(20, after: progress); fill(content, in: root, inset: 24)
         progress.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
         content.arrangedSubviews.last?.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
@@ -184,7 +184,7 @@ final class AppUpdater: NSObject, URLSessionDownloadDelegate {
             guard presentReminder(title: t("确认兼容性风险", "Confirm compatibility risk"), message: issues.joined(separator: "\n") + t("\n受影响轻应用可能无法运行；数据会保留。", "\nAffected apps may not run. Data will be kept."), primary: t("取消升级", "Cancel update"), secondary: t("继续升级", "Continue update")) else { finish(); return }
         }
         installing = true; cancel?.isEnabled = false
-        detail?.stringValue = t("正在保存会话，安装后将自动重启…", "Closing sessions; zbox will restart after installation…")
+        detail?.stringValue = t("正在保存会话，安装后将自动重启…", "Closing sessions; ZBox will restart after installation…")
         host.quit(forUpdate: true, beforeExit: {
             let helper = stage.appendingPathComponent("ZBoxUpdater")
             try FileManager.default.copyItem(at: Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/ZBoxUpdater"), to: helper)

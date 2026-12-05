@@ -158,7 +158,7 @@ final class AnnotationInteractionTests: XCTestCase {
         let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
                                                  windowNumber: pin.windowNumber, context: nil, characters: "w", charactersIgnoringModifiers: "w", isARepeat: false, keyCode: 13))
         XCTAssertTrue(pin.performKeyEquivalent(with: event)); XCTAssertFalse(pin.isVisible)
-        XCTAssertNotNil(ScreenshotApp.defaultFilename().range(of: "^zbox-[0-9]{14}\\.png$", options: .regularExpression))
+        XCTAssertNotNil(ScreenshotApp.defaultFilename().range(of: "^ZBox-[0-9]{14}\\.png$", options: .regularExpression))
     }
     func testToolStylesSurviveNewCaptureAndRemainIndependent() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

@@ -166,7 +166,7 @@ final class HabitApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Observa
             let first = habits.isEmpty
             try store.save(h, now: now); editing = nil; editingDirty = false; try load(); reschedule()
             if first, !preferences.background {
-                if presentReminder(title: t("开启后台提醒？", "Enable background reminders?"), message: t("zbox 运行时，关闭习惯窗口仍会按计划提醒。退出 zbox 后停止。", "Remind while zbox is running, even with the habit window closed. Quitting zbox stops reminders."), primary: t("暂不开启", "Keep off"), secondary: t("开启提醒", "Enable reminders")) { channel.send(Message("settings.patch", ["backgroundReminders": "true"])) }
+                if presentReminder(title: t("开启后台提醒？", "Enable background reminders?"), message: t("ZBox 运行时，关闭习惯窗口仍会按计划提醒。退出 ZBox 后停止。", "Remind while ZBox is running, even with the habit window closed. Quitting ZBox stops reminders."), primary: t("暂不开启", "Keep off"), secondary: t("开启提醒", "Enable reminders")) { channel.send(Message("settings.patch", ["backgroundReminders": "true"])) }
             }
         }
     }

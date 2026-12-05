@@ -150,7 +150,7 @@ final class ScreenshotApp: NSObject, NSApplicationDelegate {
                 let origin = editor.selection.origin
                 editor.append(Annotation(tool: "rectangle", start: CGPoint(x: origin.x + 20, y: origin.y + 20), end: CGPoint(x: origin.x + 210, y: origin.y + 90)))
                 editor.append(Annotation(tool: "arrow", start: CGPoint(x: origin.x + 40, y: origin.y + 120), end: CGPoint(x: origin.x + 220, y: origin.y + 160)))
-                editor.append(Annotation(tool: "text", start: CGPoint(x: origin.x + 40, y: origin.y + 185), end: CGPoint(x: origin.x + 450, y: origin.y + 215), text: "zbox · Screenshot → Pin", style: .defaults(for: "text")))
+                editor.append(Annotation(tool: "text", start: CGPoint(x: origin.x + 40, y: origin.y + 185), end: CGPoint(x: origin.x + 450, y: origin.y + 215), text: "ZBox · Screenshot → Pin", style: .defaults(for: "text")))
                 editor.append(Annotation(tool: "mosaic", start: CGPoint(x: origin.x + 280, y: origin.y + 30), end: CGPoint(x: origin.x + 380, y: origin.y + 100)))
                 editor.undoAnnotation(); editor.redoAnnotation()
             }
@@ -266,7 +266,7 @@ final class ScreenshotApp: NSObject, NSApplicationDelegate {
     static func defaultFilename(date: Date = Date()) -> String {
         let formatter = DateFormatter(); formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyyMMddHHmmss"
-        return "zbox-" + formatter.string(from: date) + ".png"
+        return "ZBox-" + formatter.string(from: date) + ".png"
     }
     func failed(_ error: Error) {
         if let request { connection.reply(request, "error", ["code": CGPreflightScreenCaptureAccess() ? "capture_failed" : "screen_capture_denied", "message": error.localizedDescription]) }

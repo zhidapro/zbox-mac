@@ -189,6 +189,7 @@ order by orders desc;`;
     document.documentElement.dataset.theme = value.theme;
     if (value.icon) $('icon').src = value.icon;
     for (const [node,zh] of labels) node.textContent = t(zh,node.dataset.en);
+    document.title = document.querySelector('h1').textContent;
     input.placeholder = t('输入或粘贴标准 SQL…','Type or paste standard SQL…');
     input.setAttribute('aria-label',t('SQL 原文','SQL input')); refresh();
   }

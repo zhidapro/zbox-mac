@@ -7,7 +7,12 @@ extension HostWindow {
         let back = ActionButton(t("返回发现", "Back to Discover"), symbol: "back") { [weak self] in self?.navigate("discover") }
         back.tone = .text; body.addArrangedSubview(back)
         let manifest = host.runtime.manifests[id]
-        let name = id == "official.input-source" ? t("输入法切换", "Input Switch") : id == "official.daily-reminder" ? t("习惯提醒", "Habit Reminders") : id == "official.recorder" ? t("录音机", "Voice Recorder") : manifest?.name ?? host.runtime.names[id] ?? id
+        let name: String
+        if id == "official.sql", let sql = HostTools.byID[id] {
+            name = t(sql.name, sql.english)
+        } else {
+            name = id == "official.input-source" ? t("输入法切换", "Input Switch") : id == "official.daily-reminder" ? t("习惯提醒", "Habit Reminders") : id == "official.recorder" ? t("录音机", "Voice Recorder") : manifest?.name ?? host.runtime.names[id] ?? id
+        }
         let summary = id == "official.input-source" ? t("按应用自动选择输入法，保留临时手动选择。", "Select input sources automatically for each app, preserving temporary manual choices.") : manifest?.summary ?? HostTools.byID[id]?.summary ?? ""
         title(body, name, summary)
         guard let state = host.runtime.states[id], state.installed else {
@@ -26,8 +31,8 @@ extension HostWindow {
         let compatibility = PluginCompatibility.issue(manifest, hostVersion: host.runtime.hostVersion)
         var rows = [
             (t("轻应用版本", "App version"), manifest.version ?? t("未声明（旧版包）", "Not declared (legacy package)")),
-            (t("兼容 zbox 版本", "Compatible zbox versions"), compatibilityRange(manifest)),
-            (t("当前 zbox", "Current zbox"), host.runtime.hostVersion + " · " + (compatibility ?? t("兼容", "Compatible"))),
+            (t("兼容 ZBox 版本", "Compatible ZBox versions"), compatibilityRange(manifest)),
+            (t("当前 ZBox", "Current ZBox"), host.runtime.hostVersion + " · " + (compatibility ?? t("兼容", "Compatible"))),
             (t("支持平台", "Supported platforms"), manifest.platforms?.joined(separator: "、") ?? t("未声明（沿用旧包平台校验）", "Not declared (legacy platform validation)")),
             (t("运行方式", "Runtime"), manifest.runtime == "web" ? t("Web 轻应用 · 本地离线界面", "Web app · Local offline interface") : t("原生轻应用 · 独立进程", "Native app · Separate process")),
             (t("首页入口", "Home entry"), homeEntryDescription(id))
@@ -49,9 +54,10 @@ extension HostWindow {
         body.addArrangedSubview(label(t("支持的操作", "Available actions"), size: 18, weight: .semibold))
         for action in manifest.declaredActions {
             let actionTitle = id == "official.input-source" ? (["input-source.start": t("启动自动切换", "Start automatic switching"), "input-source.status": t("查看运行状态", "View status"), "open": t("打开设置", "Open settings")][action.id] ?? action.title) : action.title
-            add(label(actionTitle + " · " + (action.requiresUI ? t("需要操作界面", "Requires an interface") : t("无需操作界面", "Runs without an interface")), size: 13), to: body)
+            let displayTitle = id == "official.sql" && action.id == "open" ? t(actionTitle, "Open " + name) : actionTitle
+            add(label(displayTitle + " · " + (action.requiresUI ? t("需要操作界面", "Requires an interface") : t("无需操作界面", "Runs without an interface")), size: 13), to: body)
         }
-        add(notice(t("内置轻应用随 zbox 自动升级，更新保留启停状态和业务数据。", "Built-in light apps update with zbox and keep their enabled state and app data.")), to: body)
+        add(notice(t("内置轻应用随 ZBox 自动升级，更新保留启停状态和业务数据。", "Built-in light apps update with ZBox and keep their enabled state and app data.")), to: body)
     }
 
     func compatibilityRange(_ manifest: Manifest) -> String {
@@ -77,7 +83,7 @@ extension HostWindow {
         switch id {
         case "official.wechat-editor": return t("编辑 Markdown、预览文章样式并复制到公众号。原稿、排版结果和图片保存在你选择的目录；保存时尝试下载外链图片，失败可重试或替换。", "Edit Markdown, preview styles and copy for WeChat. Originals, formatted output and images are stored in your chosen folder. External images are fetched on save; failures can be retried or replaced.")
         case "official.input-source": return t("为不同应用指定输入法。明确开启后，切换应用时自动匹配；没有规则时保持当前或使用默认输入法。不监听键盘，无需辅助功能权限。", "Assign input sources to apps. Enable automatic switching to apply rules when apps become active. Unmatched apps keep the current source or use your default. No keyboard monitoring or Accessibility access.")
-        case "official.daily-reminder": return t("为喝水、起立、锻炼、冥想、阅读和背单词等习惯安排重复提醒。周/月日历、定量打卡、手动日志、按日期和习惯统计，支持暂停与归档、CSV 和完整备份恢复。数据仅保存在本机 SQLite。明确开启后台后关闭窗口继续提醒，退出 zbox 后停止。", "Schedule repeating reminders for water, standing, exercise, meditation, reading and vocabulary. Week/month calendars, quantitative check-ins, notes, date/habit statistics, pause/archive, CSV and full backup/restore. Data stays in local SQLite. Background reminders require explicit consent and stop when zbox quits.")
+        case "official.daily-reminder": return t("为喝水、起立、锻炼、冥想、阅读和背单词等习惯安排重复提醒。周/月日历、定量打卡、手动日志、按日期和习惯统计，支持暂停与归档、CSV 和完整备份恢复。数据仅保存在本机 SQLite。明确开启后台后关闭窗口继续提醒，退出 ZBox 后停止。", "Schedule repeating reminders for water, standing, exercise, meditation, reading and vocabulary. Week/month calendars, quantitative check-ins, notes, date/habit statistics, pause/archive, CSV and full backup/restore. Data stays in local SQLite. Background reminders require explicit consent and stop when ZBox quits.")
         case "official.recorder": return t("录制麦克风、电脑内部声音或两者混录。支持开始、暂停/继续、停止并保存，三个动作可分别设置全局快捷键。可选 M4A/AAC 或 WAV/PCM，录音持续写入本机暂存，保存失败时可选择其他目录重试。首页只打开窗口，不自动录音。麦克风和系统音频权限按需申请；仅保存音频，不保存画面。混录建议使用耳机。", "Record microphone, system audio, or both. Start, pause/resume and stop/save have separate global shortcuts. Choose M4A/AAC or WAV/PCM. Temporary audio stays on your Mac; failed saves can be retried in another folder. Home only opens the window. Permissions are requested as needed. Only audio is saved. Headphones are recommended for mixing.")
         case "official.screenshot": return t("支持区域、窗口和整屏截图，可添加形状、箭头、文字、步骤、高亮及马赛克，支持撤销与重做。长截图可手动滚动或自动滚动拼接，右侧实时预览；支持本地 OCR、截图翻译（有道或 Bing）、复制、保存与交接贴图展示。保存和复制可添加圆角及本地背景，四边间距可调整；翻译仅将识别文字发送给选定服务。\n使用时需要屏幕录制权限，自动滚动需要辅助功能权限。长截图应避开固定栏、动图与视频，不设固定图片高度上限，实际长度取决于可用内存。", "Capture a region, window or display. Annotate with shapes, arrows, text, steps, highlights and mosaic, with undo and redo. Stitch scrolling screenshots manually or automatically, preview the result, recognize text locally, translate with Youdao or Bing, copy, save or pin. Add rounded corners and a local background with adjustable padding when saving or copying. Translation sends only recognized text to the selected service.\nScreen Recording permission is required; automatic scrolling also needs Accessibility. Avoid fixed headers, animation and video when stitching. No fixed height limit; available memory determines the practical length.")
         case "official.pin": return t("将剪贴板或本地图片置顶显示，适合对照资料、临时参考和跨窗口工作。支持拖动、缩放、透明度调整及统一隐藏或显示；没有可用图片时可选择本地文件。窗口位置与大小会记忆，图片内容不随会话保存。", "Keep clipboard or local images above other windows for reference. Drag, zoom, adjust opacity, or hide and show pins together. Choose a local file when the clipboard has no image. Window placement is remembered; image content is not saved between sessions.")

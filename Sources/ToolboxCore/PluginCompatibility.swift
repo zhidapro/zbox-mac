@@ -16,8 +16,8 @@ public enum PluginCompatibility {
     public static func issue(_ manifest: Manifest, hostVersion: String, hostProtocol: Int = 1) -> String? {
         guard validRange(manifest), let current = version(hostVersion) else { return "版本兼容范围无效 / Invalid compatibility range" }
         if let protocolVersion = manifest.hostProtocol, protocolVersion != hostProtocol { return "通信协议不兼容 / Incompatible communication protocol" }
-        if let minimum = manifest.minimumHostVersion, current.lexicographicallyPrecedes(version(minimum)!) { return "需要 zbox ≥ \(minimum) / Requires zbox ≥ \(minimum)" }
-        if let maximum = manifest.maximumHostVersion, version(maximum)!.lexicographicallyPrecedes(current) { return "仅支持 zbox ≤ \(maximum) / Supports zbox ≤ \(maximum)" }
+        if let minimum = manifest.minimumHostVersion, current.lexicographicallyPrecedes(version(minimum)!) { return "需要 ZBox ≥ \(minimum) / Requires ZBox ≥ \(minimum)" }
+        if let maximum = manifest.maximumHostVersion, version(maximum)!.lexicographicallyPrecedes(current) { return "仅支持 ZBox ≤ \(maximum) / Supports ZBox ≤ \(maximum)" }
         return nil
     }
 }

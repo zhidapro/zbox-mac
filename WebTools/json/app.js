@@ -2,7 +2,7 @@
   'use strict';
   const $ = id => document.getElementById(id), {parseJSON, formatJSON} = ToolboxEditors;
   let english = false, output = null, parsed = null, lastError = null, compact = false;
-  const example = '{"project":{"name":"zbox","releases":[{"version":"1.0","tools":[{"name":"JSON","features":["format","minify"],"enabled":true}]}]}}';
+  const example = '{"project":{"name":"ZBox","releases":[{"version":"1.0","tools":[{"name":"JSON","features":["format","minify"],"enabled":true}]}]}}';
   let inputRevision = 0, saving = false;
   function updateActions() {
     $('copy').disabled = output === null;

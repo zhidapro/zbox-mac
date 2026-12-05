@@ -34,7 +34,7 @@ macOS 版内置 20 款轻应用。点击截图可查看大图。 [Windows 版轻
 | **输入法切换** | 按前台应用自动切换输入法。 | 在写代码和中文沟通之间切换。 | [<img src="assets/screenshots/input-source.png" alt="输入法切换实际界面" width="280">](assets/screenshots/input-source.png) |
 | **导出备忘录** | 将 Apple 备忘录按文件夹导出为 Markdown 或 HTML，并尽力保留附件。 | 备份笔记或迁移到其他笔记工具。 | [<img src="assets/screenshots/notes-export.png" alt="导出备忘录实际界面" width="280">](assets/screenshots/notes-export.png) |
 | **JSON助手** | 在本机校验、格式化和压缩 JSON，保留数字精度和键顺序。 | 查看接口响应或排查配置格式。 | [<img src="assets/screenshots/json.png" alt="JSON助手实际界面" width="280">](assets/screenshots/json.png) |
-| **SQL工具** | 美化、压缩、净化标准 SQL，定位语法错误，复制或保存为 .sql 文件。 | 在本机整理查询，按 ⌘ Enter 美化后对照原文。 | [<img src="assets/screenshots/sql.png" alt="SQL工具原文与美化结果" width="280">](assets/screenshots/sql.png) |
+| **SQL助手** | 美化、压缩、净化标准 SQL，定位语法错误，复制或保存为 .sql 文件。 | 在本机整理查询，按 ⌘ Enter 美化后对照原文。 | [<img src="assets/screenshots/sql.png" alt="SQL助手原文与美化结果" width="280">](assets/screenshots/sql.png) |
 | **文本比对** | 双栏对照文本，标记行内差异并支持双向合并。 | 核对两版文案、配置文件或日志。 | [<img src="assets/screenshots/diff.png" alt="文本比对实际界面" width="280">](assets/screenshots/diff.png) |
 | **中华日历** | 查看公历、农历、节气、放假调休和节日倒计时。 | 安排假期或查询传统节日。 | [<img src="assets/screenshots/calendar.png" alt="中华日历实际界面" width="280">](assets/screenshots/calendar.png) |
 | **外语翻译** | 通过有道、Bing 或自配模型在线翻译，可对照多渠道结果。 | 阅读外文资料、翻译邮件或比对术语。截图展示有道、Bing 和 DeepSeek 的示例译文。 | [<img src="assets/screenshots/translator.png" alt="外语翻译多渠道译文示例" width="280">](assets/screenshots/translator.png) |

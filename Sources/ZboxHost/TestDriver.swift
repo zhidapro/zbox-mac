@@ -347,7 +347,7 @@ final class CalibrationView: NSView {
         }
         Style.blue.setFill(); CGRect(x: 0, y: bounds.height - 100, width: bounds.width, height: 100).fill()
         NSColor.systemOrange.setFill(); CGRect(x: 0, y: 0, width: bounds.width, height: 80).fill()
-        ("zbox · 合成测试画面 · \(Int(bounds.width)) × \(Int(bounds.height)) pt" as NSString).draw(at: CGPoint(x: 130, y: 580), withAttributes: [.font: NSFont.systemFont(ofSize: 38, weight: .semibold), .foregroundColor: NSColor.labelColor])
+        ("ZBox · 合成测试画面 · \(Int(bounds.width)) × \(Int(bounds.height)) pt" as NSString).draw(at: CGPoint(x: 130, y: 580), withAttributes: [.font: NSFont.systemFont(ofSize: 38, weight: .semibold), .foregroundColor: NSColor.labelColor])
         ("ScreenCaptureKit → 单屏选区 → 矩形 / 箭头 / 文字 / 马赛克 → PNG → 独立贴图进程" as NSString).draw(at: CGPoint(x: 130, y: 520), withAttributes: [.font: NSFont.systemFont(ofSize: 21), .foregroundColor: Style.blue])
     }
 }

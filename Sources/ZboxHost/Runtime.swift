@@ -179,7 +179,7 @@ final class PluginRuntime {
         names["official.input-source"] = context["language"] == "en" ? "Input Switch" : "输入法切换"
         names["official.translator"] = context["language"] == "en" ? "Translator" : "外语翻译"
         names["official.image-workbench"] = context["language"] == "en" ? "Image Studio" : "图像处理"
-        names["official.sql"] = context["language"] == "en" ? "SQL Tools" : "SQL工具"
+        if let sql = HostTools.byID["official.sql"] { names[sql.id] = context["language"] == "en" ? sql.english : sql.name }
         names["official.wechat-editor"] = context["language"] == "en" ? "WeChat Formatter" : "公众号排版"
         names["official.notes-export"] = context["language"] == "en" ? "Export Notes" : "导出备忘录"
         return names

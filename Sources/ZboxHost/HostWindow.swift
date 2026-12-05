@@ -282,7 +282,7 @@ final class HostWindow: NSWindow {
     var selectedSection: String?
     private var renderedPage = ""
     var pluginGroups: [String: NSStackView] = [:]
-    private static let productName = "zbox"
+    private static let productName = "ZBox"
     func t(_ zh: String, _ en: String) -> String { host.context["language"] == "en" ? en : zh }
     init(host: HostApp, loadHomeIcon: @escaping (URL) -> NSImage? = HostWindow.readHomeIcon) {
         self.host = host; self.loadHomeIcon = loadHomeIcon
@@ -297,7 +297,7 @@ final class HostWindow: NSWindow {
     deinit { if let inputSourceObserver { DistributedNotificationCenter.default().removeObserver(inputSourceObserver) }; if let observer { NotificationCenter.default.removeObserver(observer) } }
     func refreshUpdate() {
         updateButton?.isHidden = host.updater.release == nil
-        updateButton?.toolTip = host.updater.release.map { t("升级到 zbox \($0.version)", "Update to zbox \($0.version)") }
+        updateButton?.toolTip = host.updater.release.map { t("升级到 ZBox \($0.version)", "Update to ZBox \($0.version)") }
         updateCheckButton?.toolTip = host.updater.status
     }
     func navigate(_ destination: String) {
@@ -689,7 +689,7 @@ final class HostWindow: NSWindow {
         body.addArrangedSubview(preferences); body.setCustomSpacing(12, after: preferences)
         let settingsCards = [
             menuCard(t("通用设置", "General settings"), subtitle: t("启动、后台运行、外观与语言", "Startup, background, appearance and language"), icon: "settings", neutral: true) { [weak self] in self?.navigate("general") },
-            menuCard(t("关于我们", "About us"), subtitle: t("了解 zbox", "Meet zbox"), icon: "info", neutral: true) { [weak self] in self?.navigate("about") }
+            menuCard(t("关于我们", "About us"), subtitle: t("了解 ZBox", "Meet ZBox"), icon: "info", neutral: true) { [weak self] in self?.navigate("about") }
         ]
         add(grid(settingsCards, columns: 2), to: body)
         settingsCards[1].heightAnchor.constraint(equalTo: settingsCards[0].heightAnchor).isActive = true
@@ -734,7 +734,7 @@ final class HostWindow: NSWindow {
             let categoryName = ["", t("办公效率", "Productivity"), t("研发设计", "Development"), t("内容创作", "Content Creation"), t("生活日常", "Everyday")][HostTools.category(id)]
             let picture = NSImageView(); picture.image = Assets.toolImage(item.icon) ?? NSImage(systemSymbolName: "shippingbox", accessibilityDescription: nil)
             picture.widthAnchor.constraint(equalToConstant: 36).isActive = true; picture.heightAnchor.constraint(equalToConstant: 36).isActive = true
-            let top = stack([picture, stack([label(id == "official.input-source" ? t("输入法切换", "Input Switch") : id == "official.daily-reminder" ? t("习惯提醒", "Habit Reminders") : id == "official.recorder" ? t("录音机", "Voice Recorder") : id == "official.notes-export" ? t("导出备忘录", "Export Notes") : id == "official.wechat-editor" ? t("公众号排版", "WeChat Formatter") : id == "official.image-workbench" ? t("图像处理", "Image Studio") : id == "official.sql" ? t(item.name, "SQL Tools") : item.name, size: 15, weight: .semibold), label(categoryName, size: 12, secondary: true)], spacing: 3)], vertical: false, spacing: 12)
+            let top = stack([picture, stack([label(id == "official.input-source" ? t("输入法切换", "Input Switch") : id == "official.daily-reminder" ? t("习惯提醒", "Habit Reminders") : id == "official.recorder" ? t("录音机", "Voice Recorder") : id == "official.notes-export" ? t("导出备忘录", "Export Notes") : id == "official.wechat-editor" ? t("公众号排版", "WeChat Formatter") : id == "official.image-workbench" ? t("图像处理", "Image Studio") : id == "official.sql" ? t(item.name, item.english) : item.name, size: 15, weight: .semibold), label(categoryName, size: 12, secondary: true)], spacing: 3)], vertical: false, spacing: 12)
             let details = ActionButton(t("查看详情", "Details"), symbol: "chevron") { [weak self] in
                 self?.navigate("details:" + id)
             }; details.tone = .text; details.identifier = NSUserInterfaceItemIdentifier("details." + id)
@@ -920,9 +920,9 @@ final class HostWindow: NSWindow {
             }),
             (t("在后台保持运行", "Keep running in the background"), t("关闭主窗口后，已启用的工具仍可使用。", "Keep enabled tools available after closing the main window."), toggle(host.preferences.background) { [weak self] in self?.host.preferences.background = $0; self?.host.savePreferences() }),
             (t("显示菜单栏图标", "Show menu bar icon"), t("可从菜单栏打开主窗口或退出应用。", "Open the main window or quit from the menu bar."), toggle(host.preferences.menuBar) { [weak self] in self?.host.preferences.menuBar = $0; self?.host.savePreferences() }),
-            (t("自动检查更新", "Automatically check for updates"), t("每天自动检查一次 zbox 新版本；关闭后仍可手动检查。", "Automatically check for new zbox versions once a day. Manual checks remain available when off."), automaticUpdates)
+            (t("自动检查更新", "Automatically check for updates"), t("每天自动检查一次 ZBox 新版本；关闭后仍可手动检查。", "Automatically check for new ZBox versions once a day. Manual checks remain available when off."), automaticUpdates)
         ])
-        section(t("通用快捷键", "General shortcuts"), subtitle: t("仅管理 zbox 的通用操作，不包含各轻应用的动作。", "Manage zbox actions here. Each light app has its own shortcuts."), rows: [(t("唤醒主窗口", "Open main window"), t("打开 zbox 主窗口。", "Open the zbox main window."), shortcut("host"))])
+        section(t("通用快捷键", "General shortcuts"), subtitle: t("仅管理 ZBox 的通用操作，不包含各轻应用的动作。", "Manage ZBox actions here. Each light app has its own shortcuts."), rows: [(t("唤醒主窗口", "Open main window"), t("打开 ZBox 主窗口。", "Open the ZBox main window."), shortcut("host"))])
         if let group = categories[t("通用快捷键", "General shortcuts")] as? NSStackView { add(notice(t("轻应用的快捷键请在“我的 → 对应轻应用 → 快捷键”中设置。", "Configure light app shortcuts in My → app settings → Shortcuts.")), to: group) }
         section(t("桌面浮窗", "Desktop launcher"), subtitle: t("点击唤出、拖动移动、长按截图、拖入文件。", "Click to open, drag to move, hold to capture, or drop files."), rows: [
             (t("显示桌面浮窗", "Show desktop launcher"), t("可拖动并停留在屏幕任意位置。", "Drag and leave the launcher anywhere on your screen."), toggle(host.preferences.floatingLauncher == true) { [weak self] in self?.host.preferences.floatingLauncher = $0; self?.host.savePreferences() })
@@ -1005,7 +1005,7 @@ final class HostWindow: NSWindow {
             if let version = manifest?.version { pluginRows("版本信息", [("当前版本", version, badge(manifest?.runtime == "web" ? "Web" : "原生", neutral: true))], to: base) }
         }
         if let manifest = host.runtime.manifests[id] {
-            let range = "zbox ≥ " + (manifest.minimumHostVersion ?? "0.1.0") + (manifest.maximumHostVersion.map { " · ≤ " + $0 } ?? "")
+            let range = "ZBox ≥ " + (manifest.minimumHostVersion ?? "0.1.0") + (manifest.maximumHostVersion.map { " · ≤ " + $0 } ?? "")
             pluginRows(t("版本与兼容性", "Version & compatibility"), [(t("轻应用版本", "App version"), (manifest.version ?? t("旧版", "Legacy")) + " · " + range, badge(manifest.runtime == "web" ? "WEB" : t("原生", "Native"), neutral: true))], to: base)
         }
         if let update = host.runtime.bundledUpdate(id) {
@@ -1217,10 +1217,10 @@ final class HostWindow: NSWindow {
     }
     func fact(_ icon: String, _ text: String) -> NSView { stack([IconView(icon, size: 18, color: Style.blue), label(text, size: 12, secondary: true)], vertical: false, spacing: 8) }
     func feedback(_ body: NSStackView) {
-        back(body); title(body, t("我要反馈", "Feedback"), t("你的每一条反馈，都帮助 zbox 更顺手。", "Your feedback helps make zbox better."))
+        back(body); title(body, t("我要反馈", "Feedback"), t("你的每一条反馈，都帮助 ZBox 更顺手。", "Your feedback helps make ZBox better."))
         let card = Surface(Style.canvas, border: Style.line, radius: 16)
         let form = stack([], spacing: 14)
-        add(stack([label(t("一起让 zbox 更好用", "Help shape zbox"), size: 18, weight: .semibold), NSView(), badge(t("意见与建议", "Ideas & feedback"), neutral: true)], vertical: false), to: form)
+        add(stack([label(t("一起让 ZBox 更好用", "Help shape ZBox"), size: 18, weight: .semibold), NSView(), badge(t("意见与建议", "Ideas & feedback"), neutral: true)], vertical: false), to: form)
         add(label(t("描述遇到的问题，或分享你希望拥有的新功能。", "Describe an issue or share a feature you would love."), size: 13, secondary: true), to: form)
         form.addArrangedSubview(label(t("反馈类型", "Feedback type"), size: 13))
         let type = NSPopUpButton(); type.controlSize = .large; type.addItems(withTitles: [t("问题反馈", "Bug report"), t("功能建议", "Feature request"), t("使用体验", "Experience")]); form.addArrangedSubview(type)

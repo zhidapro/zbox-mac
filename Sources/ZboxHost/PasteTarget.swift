@@ -60,8 +60,8 @@ extension HostApp {
             guard pasteAccessibilityGranted else {
                 pasteTargets[id] = nil
                 result(context["language"] == "en"
-                    ? "Allow zbox in System Settings → Privacy & Security → Accessibility to paste into another app. Content has been copied; you can paste it manually."
-                    : "粘贴到其他应用需要辅助功能权限。请在「系统设置 → 隐私与安全性 → 辅助功能」中允许 zbox。内容已复制，你也可以手动粘贴。", failed: true, code: "accessibility_denied")
+                    ? "Allow ZBox in System Settings → Privacy & Security → Accessibility to paste into another app. Content has been copied; you can paste it manually."
+                    : "粘贴到其他应用需要辅助功能权限。请在「系统设置 → 隐私与安全性 → 辅助功能」中允许 ZBox。内容已复制，你也可以手动粘贴。", failed: true, code: "accessibility_denied")
                 return false
             }
             return true
