@@ -74,6 +74,7 @@ final class NotesExportApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let channel = Channel()
     var window: NSWindow?, view: NotesExportView?, chrome: LightAppWindowChrome?
     var context: [String: String] = [:]
+    var confirmBeforeClosing = false
     var source: URL?, destination: URL?, folders: [StoredFolder] = [], folderLabels: [String: String] = [:]
     var selected: Set<String>? = nil
     var scopeUnavailable = false, scopeSaveFailed = false
@@ -104,13 +105,14 @@ final class NotesExportApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if LightAppWindows.handle(request, reply: reply) { return }
         if LightAppWindowChrome.handleTest(request, channel: channel) { return }
         switch request.action {
+        case "settings": confirmBeforeClosing = request.values["confirmBeforeClosing"] == "true"; reply(request)
         case "context": context = request.values; applyContext(context); refresh(); reply(request)
         case "open":
             guard request.values.isEmpty else { reply(request, "error", ["code": "invalid_arguments"]); return }
             open(); reply(request, "opened", ["state": "opened"])
         case "prepareClose":
             guard busy else { closePrepared = true; reply(request, "close.prepared", ["allowed": "true"]); return }
-            if confirmStop() { pendingClose = request; cancellation?.cancel(); phase = .stopping; refresh() }
+            if !confirmBeforeClosing || confirmStop() { pendingClose = request; cancellation?.cancel(); phase = .stopping; refresh() }
             else { reply(request, "close.prepared", ["allowed": "false"]) }
         case "stop":
             guard !busy || closePrepared || exiting else { reply(request, "error", ["code": "busy"]); return }
@@ -346,7 +348,7 @@ final class NotesExportApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func requestStop() { if busy && confirmStop() { cancellation?.cancel(); phase = .stopping; refresh() } }
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         guard busy else { return true }
-        if confirmStop() { closeWhenDone = true; cancellation?.cancel() }
+        if !confirmBeforeClosing || confirmStop() { closeWhenDone = true; cancellation?.cancel() }
         return false
     }
     func windowWillClose(_ notification: Notification) { channel.send(Message("usage.closed")) }

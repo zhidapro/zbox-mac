@@ -1,0 +1,56 @@
+:root {
+  color-scheme: light;
+  --bg:#f7f8fa; --surface:#fff; --ink:#202b38; --muted:#627082; --line:#d8dee6; --blue:#225fba;
+  --soft:#eaf1fd; --key:#7550a3; --str:#90601e; --comment:#587568; --success:#267256; --error:#b23f37;
+}
+:root[data-theme=dark] {
+  color-scheme:dark;
+  --bg:#21252c; --surface:#282d35; --ink:#e5eaf0; --muted:#adb8c7; --line:#424954; --blue:#9dc6ff;
+  --soft:#35465e; --key:#c8a6f0; --str:#f0c080; --comment:#98b3a3; --success:#94d8b4; --error:#ffafa7;
+}
+* { box-sizing:border-box }
+body { margin:0; color:var(--ink); background:var(--bg); font:14px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif }
+main { padding:22px 24px; height:100vh; display:flex; flex-direction:column }
+header,.toolbar,.panel-head,.foot { display:flex; align-items:center; flex:none; gap:8px }
+header { gap:12px }
+header img { width:44px; height:44px }
+h1,h2 { margin:0 }
+h1 { font-size:23px }
+h2 { font-size:14px }
+small,label,.foot { font-size:12px; color:var(--muted) }
+.toolbar { margin:20px 0 14px; flex-wrap:wrap }
+button,label { border:1px solid var(--line); border-radius:7px; height:34px; background:var(--surface) }
+button,select { font:inherit; color:var(--ink); cursor:pointer }
+button { padding:0 13px }
+button:disabled { opacity:.45; cursor:default }
+button:enabled:hover { background:var(--soft) }
+button.primary { background:var(--blue); color:var(--surface); border-color:var(--blue) }
+button.primary:enabled:hover { background:var(--blue); filter:brightness(1.08) }
+kbd { margin-left:10px; font:12px -apple-system,sans-serif; opacity:.85 }
+label { display:flex; align-items:center; gap:6px; padding:0 8px }
+label:first-of-type { margin-left:6px }
+select { border:0; background:var(--surface); font-size:13px }
+.columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); flex:1; min-height:0; gap:14px }
+section { display:flex; flex-direction:column; overflow:hidden; background:var(--surface); border:1px solid var(--line); border-radius:10px }
+.panel-head { min-height:47px; padding:6px 14px; border-bottom:1px solid var(--line) }
+.right { margin-left:auto }
+.panel-head button { height:28px; font-size:12px; padding:0 10px }
+.editor { display:flex; flex:1; min-height:0 }
+.gutter,pre,textarea { font:14px/25px ui-monospace,SFMono-Regular,Menlo,monospace; tab-size:4 }
+.gutter { flex:none; min-width:40px; padding:14px 8px 14px 5px; color:var(--muted); text-align:right; white-space:pre; overflow:hidden; user-select:none }
+.layer { flex:1; min-width:0; position:relative }
+pre,textarea { position:absolute; inset:0; width:100%; height:100%; overflow:auto; white-space:pre; margin:0; padding:14px 12px 14px 4px; border:0; color:var(--ink); background:transparent }
+textarea { resize:none; color:transparent; caret-color:var(--ink); outline:0 }
+textarea::placeholder,.idle { color:var(--muted) }
+#highlight { pointer-events:none; scrollbar-width:none }
+textarea::selection { background:#5d94ca55 }
+#result:focus { outline:0 }
+.keyword { color:var(--key) }
+.string { color:var(--str) }
+.comment { color:var(--comment) }
+.number { color:var(--blue) }
+.foot { min-height:35px; padding:7px 13px; border-top:1px solid var(--line); overflow-wrap:anywhere }
+#locate { border:0; padding:0; height:auto; color:var(--error); text-decoration:underline }
+.bad { color:var(--error) }
+.ok { color:var(--success) }
+button:focus-visible,select:focus-visible { outline:2px solid var(--blue); outline-offset:2px }

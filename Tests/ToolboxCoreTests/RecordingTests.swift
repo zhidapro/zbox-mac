@@ -4,6 +4,9 @@ import XCTest
 final class RecordingTests: XCTestCase {
     func testDefaultsAndInvalidPersistedValues() {
         let defaults = RecordingSettings()
+        XCTAssertFalse(defaults.confirmBeforeClosing)
+        XCTAssertTrue(RecordingSettings(["confirmBeforeClosing": "true"]).confirmBeforeClosing)
+        XCTAssertFalse(RecordingSettings(["confirmBeforeClosing": "false"]).confirmBeforeClosing)
         XCTAssertEqual(defaults.countdown, 3); XCTAssertEqual(defaults.fps, 25)
         XCTAssertTrue(defaults.cursor); XCTAssertTrue(defaults.clicks)
         XCTAssertFalse(defaults.systemAudio); XCTAssertFalse(defaults.keys)

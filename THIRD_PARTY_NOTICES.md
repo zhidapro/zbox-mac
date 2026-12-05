@@ -4,6 +4,7 @@ The root MIT license covers original zbox source code and accompanying documenta
 
 | Component | Version or source | License text in this repository |
 | --- | --- | --- |
+| [sqlparser-rs WASM bindings](https://github.com/guanmingchiu/sqlparser-ts) and [Apache DataFusion SQL Parser](https://github.com/apache/datafusion-sqlparser-rs) | sqlparser-rs npm 0.61.1, ANSI grammar. WASM bytes embedded for offline use, loader adapted to a classic script. | Apache-2.0, [license](WebTools/sql/vendor/sqlparser-LICENSE.txt) |
 | [ZIPFoundation](https://github.com/weichsel/ZIPFoundation/tree/0.9.20) | 0.9.20, as pinned by SwiftPM | MIT, [license](licenses/ZIPFoundation.txt) |
 | [lunar-swift](https://github.com/6tail/lunar-swift/tree/a7ec0e9b29f84a5d98b09b9ffd31145f17470d56) | 1.1.8, as pinned by SwiftPM | MIT, [license](Sources/CalendarCore/Resources/lunar-swift-LICENSE.txt) |
 | [lunar-javascript](https://github.com/6tail/lunar-javascript/tree/4c45a59f79b856125516f31aefa8295035c16afd) | 1.7.7 | MIT, [license](WebTools/calendar/vendor/lunar-LICENSE.txt) |

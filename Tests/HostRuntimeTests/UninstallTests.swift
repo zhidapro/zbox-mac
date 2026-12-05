@@ -46,14 +46,14 @@ final class UninstallTests: XCTestCase {
         let window = HostWindow(host: host)
         defer { window.close() }
         let expected: [[String]] = [
-            ["official.diff", "official.json", "official.colorpicker", "official.image-workbench"],
+            ["official.diff", "official.json", "official.sql", "official.colorpicker", "official.image-workbench"],
             ["official.wechat-editor"],
             ["official.calendar", "official.daily-reminder"]
         ]
         for language in ["zh-CN", "en"] {
             host.preferences.language = language
             window.marketCategory = 0; window.navigate("discover")
-            let names = language == "en" ? ["All 19", "Productivity 12", "Development 4", "Content Creation 1", "Everyday 2"] : ["全部 19", "办公效率 12", "研发设计 4", "内容创作 1", "生活日常 2"]
+            let names = language == "en" ? ["All 20", "Productivity 12", "Development 5", "Content Creation 1", "Everyday 2"] : ["全部 20", "办公效率 12", "研发设计 5", "内容创作 1", "生活日常 2"]
             let buttons = views(in: window.contentView!).compactMap { ($0 as? NSButton)?.title }.filter { names.contains($0) }
             XCTAssertEqual(buttons, names)
             for (offset, ids) in expected.enumerated() {

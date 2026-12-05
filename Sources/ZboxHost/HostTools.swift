@@ -16,6 +16,7 @@ enum HostTools {
         App(id: "official.reply", icon: "reply", name: "快捷回复", summary: "分组管理常用短语，复制或填入输入框。", english: "", entry: .settings),
         App(id: "official.diff", icon: "diff", name: "文本比对", summary: "双栏对照文本，准确定位每一处行内差异。", english: "", entry: .window),
         App(id: "official.json", icon: "json", name: "JSON助手", summary: "格式化、压缩与校验 JSON，保留数字精度。", english: "", entry: .window),
+        App(id: "official.sql", icon: "sql", name: "SQL工具", summary: "美化、压缩与净化标准 SQL，定位语法错误。", english: "SQL Tools", entry: .window),
         App(id: "official.recording", icon: "recording", name: "任意录屏", summary: "圈选任意范围，倒计时录制画面与声音。", english: "", entry: .direct),
         App(id: "official.colorpicker", icon: "colorpicker", name: "屏幕取色", summary: "放大查看屏幕像素，一键复制 HEX、RGB 或 HSL。", english: "", entry: .direct),
         App(id: "official.capture-pin", icon: "pin", name: "截屏贴图", summary: "框选屏幕后立即悬浮，拖动参考，Esc 退出贴图。", english: "", entry: .settings),
@@ -34,12 +35,12 @@ enum HostTools {
     static func entry(_ id: String) -> Entry { byID[id]?.entry ?? .window }
     static let defaultOrder = [
         "official.calendar", "official.daily-reminder", "official.input-source", "official.notes-export", "official.wechat-editor", "official.image-workbench", "official.translator", "official.recorder", "official.screenshot", "official.capture-pin", "official.recording", "official.pin", "official.colorpicker",
-        "official.clipboard", "official.switch", "official.layout", "official.diff", "official.json", "official.reply"
+        "official.clipboard", "official.switch", "official.layout", "official.diff", "official.json", "official.sql", "official.reply"
     ]
     static let names = byID.mapValues(\.name)
     static func category(_ id: String) -> Int {
         switch id {
-        case "official.diff", "official.json", "official.colorpicker", "official.image-workbench": return 2
+        case "official.diff", "official.json", "official.sql", "official.colorpicker", "official.image-workbench": return 2
         case "official.wechat-editor": return 3
         case "official.calendar", "official.daily-reminder": return 4
         default: return 1

@@ -31,7 +31,7 @@ let package = Package(
         .systemLibrary(name: "CZlib"),
         .target(name: "HabitReminderCore", dependencies: ["CSQLite"]),
         .target(name: "NotesExportCore", dependencies: ["CSQLite", "CZlib"], resources: [.copy("Resources/markdown-it.min.js"), .copy("Resources/markdown-it-LICENSE.txt")]),
-        .testTarget(name: "NotesExportTests", dependencies: ["NotesExportCore", "CSQLite"]),
+        .testTarget(name: "NotesExportTests", dependencies: ["NotesExportCore", "NotesExportPlugin", "ToolboxCore", "CSQLite"]),
         .executableTarget(name: "NotesExportPlugin", dependencies: ["NotesExportCore", "ToolboxCore", "ToolboxUI"]),
         .executableTarget(name: "HabitReminderPlugin", dependencies: ["HabitReminderCore", "ToolboxCore", "ToolboxUI"]),
         .testTarget(name: "HabitReminderTests", dependencies: ["HabitReminderCore"]),

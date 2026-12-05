@@ -18,7 +18,7 @@ final class WebEntryTests: XCTestCase {
         let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("WebTools")
 
-        for name in ["json", "diff", "image-workbench"] {
+        for name in ["json", "diff", "image-workbench", "sql"] {
             let id = "official." + name, package = host.runtime.package(id)
             try FileManager.default.createDirectory(at: package.deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: sources.appendingPathComponent(name), to: package)

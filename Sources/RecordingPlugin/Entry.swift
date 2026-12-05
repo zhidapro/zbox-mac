@@ -284,7 +284,7 @@ final class RecordingApp: NSObject, NSApplicationDelegate, NSWindowDelegate, SCR
     }
     func prepareClose(_ request: Message) {
         if ["recording", "starting", "finishing", "exporting"].contains(state) {
-            if ["recording", "starting"].contains(state), activeSettings.confirmBeforeClosing {
+            if ["recording", "starting"].contains(state), settings.confirmBeforeClosing {
                 let allowed: Bool
                 if ProcessInfo.processInfo.environment["TOOLBOX_TESTING"] == "1", let decision = request.values["decision"] { allowed = decision == "discard" || decision == "save" }
                 else { allowed = presentReminder(title: t("结束当前录屏？", "End this recording?"), message: t("录屏将停止并保存到设置的目录。继续录制可保留当前会话。", "The recording will stop and save to the selected directory. Continue to keep recording."), primary: t("继续录制", "Keep recording"), secondary: t("停止并保存", "Stop & save")) }

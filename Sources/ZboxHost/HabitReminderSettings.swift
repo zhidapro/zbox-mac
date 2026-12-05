@@ -28,7 +28,7 @@ extension HostWindow {
             (t("结束时间", "End time"), t("默认 08:00，允许跨午夜。", "Default: 08:00; overnight intervals are supported."), Popup((0..<24).map { (String(format: "%02d:00", $0), String(format: "%02d:00", $0)) }, selected: values["quietEnd"] ?? "08:00") { [weak self] in self?.saveToolSetting(id, key: "quietEnd", value: $0) }),
             (t("提醒声音", "Reminder sound"), t("弹窗出现时播放，关闭后保持静音。", "Play when a reminder appears. Turn off for silent reminders."), soundEnabled),
             (t("提示音", "Sound"), t("选择喜欢的提示音，可先试听。", "Choose a sound and preview it."), soundControls),
-            (t("关闭编辑前提醒", "Protect unsaved edits"), t("返回时保留未保存的习惯。", "Return safely to unsaved habit edits."), toggle(values["closeReminder"] != "false") { [weak self] in self?.saveToolSetting(id, key: "closeReminder", value: String($0)) })
+            (t("关闭编辑前提醒", "Protect unsaved edits"), t("返回时保留未保存的习惯。", "Return safely to unsaved habit edits."), toggle(values["closeReminder"] == "true") { [weak self] in self?.saveToolSetting(id, key: "closeReminder", value: String($0)) })
         ], group: t("应用提醒", "App reminders"))
         rows(t("应用数据", "App data"), [(t("习惯、记录与备份", "Habits, history & backups"), t("SQLite 保存在本机，默认一直保留。主窗口提供分组管理、CSV、完整备份与恢复。", "Stored locally in SQLite and retained until you remove it. The main window provides groups, CSV export and full backup/restore."), ActionButton(t("管理数据", "Manage data")) { [weak self] in self?.host.openTool(id) })], group: t("应用数据", "App data"))
     }

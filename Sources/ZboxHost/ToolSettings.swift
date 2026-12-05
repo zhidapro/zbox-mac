@@ -5,6 +5,12 @@ import ToolboxUI
 
 extension HostWindow {
     func notesExportSettings(to base: NSStackView) {
+        let id = "official.notes-export"
+        let reminder = toggle(readToolSettings(id)["confirmBeforeClosing"] == "true") { [weak self] in
+            self?.saveToolSetting(id, key: "confirmBeforeClosing", value: String($0))
+        }
+        reminder.setAccessibilityLabel(t("关闭前提醒", "Confirm before closing"))
+        pluginRows(t("关闭提醒", "Close confirmation"), [(t("关闭前提醒", "Confirm before closing"), t("导出途中关闭时询问是否停止。已导出的文件会保留。", "Ask before stopping an export when closing. Completed files are kept."), reminder)], to: base)
         pluginRows(t("使用方式", "Usage"), [(t("打开导出备忘录", "Open Export Notes"), t("选择文件夹、格式和保存位置，手动导出。", "Choose folders, format and a destination, then export."), ActionButton(t("打开", "Open"), primary: true) { [weak self] in self?.host.openTool("official.notes-export") })], to: base)
         pluginRows(t("系统权限", "System permissions"), [
             (t("备忘录自动化", "Notes automation"), t("读取备忘录时按需请求；拒绝后可在系统设置的自动化中调整。", "Requested when needed; manage access in System Settings under Automation."), badge(t("按需授权", "As needed"), neutral: true)),

@@ -13,7 +13,7 @@ public struct RecorderSettings {
         format = values["format"] == "wav" ? "wav" : "m4a"
         microphone = values["microphone"] ?? "default"
         directory = OutputDirectory.audio.resolve(values["saveDirectory"])
-        confirmBeforeClosing = values["confirmBeforeClosing"] != "false"
+        confirmBeforeClosing = values["confirmBeforeClosing"] == "true"
         afterSave = ["none", "finder", "reminder"].contains(values["afterSave"] ?? "") ? values["afterSave"]! : "none"
     }
 }

@@ -35,7 +35,7 @@ env -u ZBOX_SIGNING_IDENTITY python3 scripts/build.py --configuration release --
 | [Package.swift](../Package.swift) · [Package.resolved](../Package.resolved) · [zBox.xcodeproj](../zBox.xcodeproj) | SwiftPM 目标、锁定依赖与 Xcode 构建入口。 |
 | [Sources/ZboxHost](../Sources/ZboxHost) | `Entry.swift` 启动宿主，`HostWindow.swift` 实现界面，`HostTools.swift` 登记轻应用，`Runtime.swift` 管理生命周期。 |
 | [Sources](../Sources) | 原生轻应用及共享模块。`ToolboxCore` 定义协议，`ToolboxUI` 提供界面组件，`PluginPackages` 校验轻应用包，`AppUpdates` 和 `ZBoxUpdater` 处理宿主更新。 |
-| [WebTools](../WebTools) · [Sources/WebContainer](../Sources/WebContainer) | 六款 Web 轻应用、共享外观和 WKWebView 桥接。 |
+| [WebTools](../WebTools) · [Sources/WebContainer](../Sources/WebContainer) | 七款 Web 轻应用、共享外观和 WKWebView 桥接。 |
 | [assets](../assets) · [licenses](../licenses) | 品牌、轻应用图标及第三方许可。 |
 | [Tests](../Tests) | Swift 与 Web 测试及合成素材。原生测试探针随构建放入应用旁的 `Development/`，Web 探针由集成测试准备。 |
 | [scripts](../scripts) · [.codex/skills](../.codex/skills) | 构建、打包、验收工具和项目 Skill。 |

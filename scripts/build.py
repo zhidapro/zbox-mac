@@ -16,19 +16,20 @@ ART = ROOT / "assets/visual-identity"
 HOST_VERSION = "1.0.3"
 MINIMUM_BUNDLED_HOST_VERSION = "0.11.37"
 PLUGIN_VERSIONS = {
-    "official.wechat-editor": "2.0.8",
-    "official.image-workbench": "1.6.6",
-    "official.notes-export": "1.5.10",
+    "official.sql": "1.0.3",
+    "official.wechat-editor": "2.0.9",
+    "official.image-workbench": "1.6.7",
+    "official.notes-export": "1.5.11",
     "official.input-source": "1.4.10",
-    "official.daily-reminder": "1.7.10",
+    "official.daily-reminder": "1.7.11",
     "official.translator": "2.4.6",
-    "official.recorder": "1.8.10",
+    "official.recorder": "1.8.11",
     "official.calendar": "1.8.5",
-    "official.screenshot": "1.16.1", "official.recording": "1.6.12",
+    "official.screenshot": "1.16.1", "official.recording": "1.6.13",
     "official.colorpicker": "1.6.10", "official.pin": "1.8.11",
     "official.capture-pin": "3.5.12", "official.switch": "3.4.14",
     "official.layout": "3.4.16", "official.clipboard": "3.4.14",
-    "official.reply": "3.5.7", "official.diff": "1.7.7", "official.json": "1.7.10",
+    "official.reply": "3.5.7", "official.diff": "1.7.8", "official.json": "1.7.10",
 }
 
 
@@ -259,6 +260,7 @@ def main():
         "WebTools/wechat-editor/vendor/markdown-it-LICENSE.txt",
         "WebTools/wechat-editor/vendor/turndown-LICENSE.txt",
         "WebTools/wechat-editor/vendor/highlight-LICENSE.txt",
+        "WebTools/sql/vendor/sqlparser-LICENSE.txt",
         "WebTools/image-workbench/vendor/J-SQUASH-LICENSE.txt",
         "WebTools/image-workbench/vendor/LIBWEBP-LICENSE.txt",
         "WebTools/image-workbench/vendor/LIBWEBP-PATENTS.txt",
@@ -334,7 +336,7 @@ def main():
         app = bundle(executable, executable, "com.zhida.prototype." + id.split(".")[1], folder, build, configuration, plugin_id=id)
         sign(app, configuration, identity)
         (folder / "manifest.json").write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
-    for short, name in [("diff", "文本比对"), ("json", "JSON助手"), ("calendar", "中华日历"), ("translator", "外语翻译"), ("wechat-editor", "公众号排版"), ("image-workbench", "图像处理")]:
+    for short, name in [("diff", "文本比对"), ("json", "JSON助手"), ("sql", "SQL工具"), ("calendar", "中华日历"), ("translator", "外语翻译"), ("wechat-editor", "公众号排版"), ("image-workbench", "图像处理")]:
         folder = seeds / ("official." + short)
         shutil.copytree(ROOT / "WebTools" / short, folder, ignore=shutil.ignore_patterns("*.test.cjs"))
         if short in ("diff", "json"):
@@ -348,6 +350,11 @@ def main():
             (folder / "data.js").write_text("/* Annual facts from CalendarCore/Resources; generated at build time. */\nwindow.CalendarSchedules=" + json.dumps(schedules, ensure_ascii=False) + ";\n")
             shutil.copy2(data_root / "holiday-cn-LICENSE.txt", folder / "holiday-cn-LICENSE.txt")
         value = {"schemaVersion": 1, "id": "official." + short, "name": name, "runtime": "web", "entry": "index.html", "capabilities": ["clipboard.writeText"], "version": PLUGIN_VERSIONS["official." + short], "hostProtocol": 1, "minimumHostVersion": "0.3.0", "platforms": ["macos"]}
+        if short == "sql":
+            value.update(minimumHostVersion="0.11.37", capabilities=["clipboard.writeText", "file.export", "storage.readText", "storage.writeText"],
+                         summary="美化、压缩与净化标准 SQL，定位语法错误。",
+                         actions=[{"id": "open", "title": "打开 SQL工具", "input": {}, "output": {"state": "窗口已打开"}, "requiresUI": True, "agentCallable": False}],
+                         web={"storageDirectories": ["preferences"], "window": {"width": 1080, "height": 680, "minimumWidth": 720, "minimumHeight": 480, "englishTitle": "SQL Tools"}})
         if short == "image-workbench":
             value.update(minimumHostVersion="0.11.37", capabilities=["file.export", "settings.open"],
                          summary="本地压缩、裁剪、拼图与批量处理图片。",

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>SQL工具</title>
+  <link rel="stylesheet" href="sql.css"><link rel="stylesheet" href="skin.css">
+</head>
+<body><main>
+  <header><img id="icon" src="icon.png" alt=""><div><small data-en="Development">研发设计</small><h1 data-en="SQL Tools">SQL工具</h1></div></header>
+  <div class="toolbar">
+    <button id="format" class="primary" aria-keyshortcuts="Meta+Enter"><span data-en="Format">美化</span><kbd aria-hidden="true">⌘ ↵</kbd></button>
+    <button id="compact" data-en="Minify">压缩</button><button id="clean" data-en="Clean">净化</button>
+    <label><span data-en="Keywords">关键字</span><select id="casing"><option value="keep" data-en="Preserve case">保持原样</option><option value="upper" data-en="Uppercase">大写</option><option value="lower" data-en="Lowercase">小写</option></select></label>
+    <label><span data-en="Indent">缩进</span><select id="indent"><option value="2" data-en="2 spaces">2 个空格</option><option value="4" data-en="4 spaces">4 个空格</option><option value="8" data-en="8 spaces">8 个空格</option><option value="tab">Tab</option></select></label>
+  </div>
+  <div class="columns">
+    <section><div class="panel-head">
+        <h2 data-en="SQL input">SQL 原文</h2>
+        <button id="importSQL" class="right" data-en="Import">导入</button>
+        <input id="sqlFile" type="file" accept=".sql" hidden>
+        <button id="sample" data-en="Example">示例</button>
+        <small id="count"></small>
+      </div>
+      <div class="editor"><div class="gutter" id="ig" aria-hidden="true"></div><div class="layer"><pre id="highlight" aria-hidden="true"></pre><textarea id="input" wrap="off" spellcheck="false" autocapitalize="off" aria-label="SQL 原文"></textarea></div></div>
+      <div class="foot"><span id="diagnostic" role="status"></span><button id="locate" data-en="Locate" hidden>定位</button></div>
+    </section>
+    <section><div class="panel-head"><h2 data-en="Result">处理结果</h2><small id="mode"></small><button id="copy" class="right" data-en="Copy">复制</button><button id="save" data-en="Save…">保存…</button></div>
+      <div class="editor"><div class="gutter" id="og" aria-hidden="true"></div><div class="layer"><pre id="result" tabindex="0"></pre></div></div>
+      <div class="foot"><span id="status" role="status"></span><small class="right" id="lines"></small></div>
+    </section>
+  </div>
+</main>
+<script src="vendor/sqlparser-bytes.js"></script><script src="vendor/sqlparser.js"></script>
+<script src="engine.js"></script><script src="app.js"></script>
+</body></html>

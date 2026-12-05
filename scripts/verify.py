@@ -134,6 +134,7 @@ def verify(client, output, iterations):
         expect(client.command("install", {"plugin": id}), "ok")
         expect(invoke(id), "opened")
     native_pid = client.command("plugin.inspect", {"plugin": "dev.native"})["values"]["pid"]
+    expect(invoke("dev.web", "settings", confirmBeforeClosing="true"), "ok")
     expect(invoke("dev.web", "web.edit"), "edited")
     time.sleep(0.2)
     expect(client.command("disable", {"plugin": "dev.web", "decision": "cancel"}), "cancelled")

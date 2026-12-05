@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import UniformTypeIdentifiers
 import ToolboxCore
 
 extension WebApp {
@@ -40,6 +41,26 @@ extension WebApp {
                 return text
             }
             switch method {
+            case "file.save":
+                guard let window, window.attachedSheet == nil else { throw WebServiceError(code: "busy") }
+                let name = try required("name"), transfer = try required("transfer")
+                guard FileExport.validName(name) else { throw WebServiceError(code: "invalid_arguments") }
+                let data = try transfers.data(id: transfer)
+                transfers.discard(id: transfer)
+                let panel = NSSavePanel()
+                panel.nameFieldStringValue = name
+                panel.canCreateDirectories = true
+                if let type = UTType(filenameExtension: (name as NSString).pathExtension) {
+                    panel.allowedContentTypes = [type]
+                }
+                panel.beginSheetModal(for: window) { [weak self] response in
+                    guard let self else { return }
+                    guard response == .OK, let url = panel.url else { self.serviceReply(id, .failure(WebServiceError(code: "cancelled"))); return }
+                    do {
+                        try data.write(to: url, options: .atomic)
+                        self.serviceReply(id, .success(url.lastPathComponent))
+                    } catch { self.serviceReply(id, .failure(WebServiceError(code: "write_failed"))) }
+                }
             case "file.choose":
                 guard let window else { throw WebServiceError(code: "unavailable") }
                 let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false

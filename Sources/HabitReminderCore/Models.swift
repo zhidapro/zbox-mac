@@ -131,7 +131,7 @@ public struct HabitPreferences {
         background = values["backgroundReminders"] == "true"; quiet = values["quietEnabled"] != "false"
         quietStart = HabitCalendar.validTime(values["quietStart"] ?? "") ? values["quietStart"]! : "22:00"
         quietEnd = HabitCalendar.validTime(values["quietEnd"] ?? "") ? values["quietEnd"]! : "08:00"
-        sound = values["sound"] != "false"; closeReminder = values["closeReminder"] != "false"
+        sound = values["sound"] != "false"; closeReminder = values["closeReminder"] == "true"
         soundName = ["Glass", "Ping", "Pop", "Bottle"].contains(values["soundName"] ?? "") ? values["soundName"]! : "Glass"
     }
     public func isQuiet(_ now: Date, calendar: Calendar = .current) -> Bool {

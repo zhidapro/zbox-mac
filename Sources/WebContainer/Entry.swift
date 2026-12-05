@@ -21,7 +21,7 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
     var root: URL?
     var manifest: Manifest?
     var dirty = false
-    var confirmBeforeClosing = true
+    var confirmBeforeClosing = false
     var settings: [String: String] = [:]
     var clipboardGrant: String?
     var context = ["theme": "system", "language": "zh-CN"]
@@ -65,7 +65,7 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
                 if (try? selectedModel(item.model.id, revision: item.model.revision)) == nil { item.task.cancel() }
             }
             if settings["readClipboardOnOpen"] != "true" { clipboardGrant = nil }
-            confirmBeforeClosing = request.values["confirmBeforeClosing"] != "false"
+            confirmBeforeClosing = request.values["confirmBeforeClosing"] == "true"
             if let data = try? JSONEncoder().encode(settings), let json = String(data: data, encoding: .utf8) { web?.evaluateJavaScript("window.__toolboxSettings?.(\(json))", completionHandler: nil) }
             connection.reply(request)
         case "context":
@@ -177,7 +177,7 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
           let context = \(json), settings = \(settingsJSON), lastOpen = null, counter = 0, pending = new Map(), listeners = new Set(), actions = new Map(), lifecycle = new Map();
           const send = (method, value) => new Promise((resolve, reject) => {
             if (pending.size >= 32) { reject(new Error('busy')); return; }
-            const id = String(++counter), timeout = ['archive.choose', 'archive.save', 'archive.saveReusing', 'archive.remove', 'archive.restore', 'archive.rename', 'archive.checkpoint', 'file.choose'].includes(method) ? 0 : method === 'network.request' && value?.revision !== undefined ? 185000 : 25000;
+            const id = String(++counter), timeout = ['archive.choose', 'archive.save', 'archive.saveReusing', 'archive.remove', 'archive.restore', 'archive.rename', 'archive.checkpoint', 'file.choose', 'file.save'].includes(method) ? 0 : method === 'network.request' && value?.revision !== undefined ? 185000 : 25000;
             const timer = timeout ? setTimeout(() => { pending.delete(id); reject(new Error('timeout')); }, timeout) : null;
             pending.set(id, {resolve,reject,timer});
             window.webkit.messageHandlers.toolbox.postMessage({id, method, value});
@@ -209,7 +209,7 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
             }}),
             clipboard: Object.freeze({writeText: text => send('clipboard.writeText', text), readText: openID => send('clipboard.readText', openID), writeRichText: value => send('clipboard.writeRichText', value)}),
             archive: Object.freeze({location: () => send('archive.location', null), choose: migrate => send('archive.choose', {migrate: !!migrate}), list: () => send('archive.list', null), versions: id => send('archive.versions', {id}), rename: (id, title) => send('archive.rename', {id,title}), restore: (id, revision) => send('archive.restore', {id,revision}), checkpoint: id => send('archive.checkpoint', {id}), remove: id => send('archive.remove', {id}), save: value => send('archive.save', value), saveReusing: value => send('archive.saveReusing', value), read: value => send('archive.read', value), reveal: () => send('archive.reveal', null)}),
-            files: Object.freeze({chooseExportDirectory: () => send('file.choose', null), writeExport: (name, transfer) => send('file.write', {name, transfer}), finishExport: () => send('file.finish', null)}),
+            files: Object.freeze({saveExport: (name, transfer) => send('file.save', {name, transfer}), chooseExportDirectory: () => send('file.choose', null), writeExport: (name, transfer) => send('file.write', {name, transfer}), finishExport: () => send('file.finish', null)}),
             transfer: Object.freeze({begin: size => send('transfer.begin', {size}), append: value => send('transfer.append', value), chunk: value => send('transfer.chunk', value), discard: id => send('transfer.discard', {id})}),
             network: Object.freeze({fetch: url => send('network.fetch', url), request: value => send('network.request', value), cancel: requestID => send('network.cancel', requestID), image: url => send('network.image', {url})}),
             settings: Object.freeze({get: () => send('settings.read', null), onChanged: f => subscribe('settings', f), open: () => send('settings.open', null)}),
@@ -396,6 +396,9 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
         panel.canChooseFiles = !parameters.allowsDirectories
         panel.canChooseDirectories = parameters.allowsDirectories
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        if manifest?.id == "official.sql", let sqlType = UTType(filenameExtension: "sql") {
+            panel.allowedContentTypes = [sqlType]
+        }
         panel.beginSheetModal(for: window) { response in completionHandler(response == .OK ? panel.urls : nil) }
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

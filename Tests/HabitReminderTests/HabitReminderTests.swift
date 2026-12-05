@@ -146,6 +146,12 @@ final class HabitReminderTests: XCTestCase {
         let bad = root.appendingPathComponent("bad"); try Data("not sqlite".utf8).write(to: bad)
         XCTAssertThrowsError(try store.restore(from: bad)); XCTAssertEqual(try store.habits().count, 1)
     }
+    func testCloseReminderRequiresOptIn() {
+        XCTAssertFalse(HabitPreferences([:]).closeReminder)
+        XCTAssertFalse(HabitPreferences(["closeReminder": "false"]).closeReminder)
+        XCTAssertTrue(HabitPreferences(["closeReminder": "true"]).closeReminder)
+    }
+
     func testSoundPreferencesKeepExplicitMuteAndFallbackForOldSettings() {
         let fresh = HabitPreferences([:])
         XCTAssertTrue(fresh.sound); XCTAssertEqual(fresh.soundName, "Glass")

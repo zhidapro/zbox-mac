@@ -256,8 +256,8 @@ final class RecorderApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     func prepareClose(decision: String? = nil) async -> Bool {
         if !active { closePrepared = true; return true }
-        if decision == "cancel" { return false }
         if RecorderSettings(values).confirmBeforeClosing, decision != "discard" {
+            if decision == "cancel" { return false }
             guard presentReminder(title: t("结束当前录音？", "End this recording?"), message: t("停止后将保存到指定文件夹。返回录音可保留当前会话。", "Stopping saves to your folder. Return to keep this session."), primary: t("返回录音", "Return to recording"), secondary: t("停止并保存", "Stop & save")) else { return false }
         }
         finishingForExit = true

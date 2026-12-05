@@ -29,7 +29,7 @@ public struct RecordingSettings {
         durationMinutes = minutes.isFinite && minutes >= 0 && minutes <= 1440 ? minutes : 0
         systemAudio = values["systemAudio"] == "true"
         clicks = values["clicks"] != "false"; cursor = values["cursor"] != "false"
-        keys = values["keys"] == "true"; confirmBeforeClosing = values["confirmBeforeClosing"] != "false"
+        keys = values["keys"] == "true"; confirmBeforeClosing = values["confirmBeforeClosing"] == "true"
     }
     public func outputSize(points: CGSize, scale: CGFloat) -> CGSize {
         let native = CGSize(width: points.width * scale, height: points.height * scale)

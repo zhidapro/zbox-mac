@@ -32,6 +32,10 @@ final class TranslationBridgeTests: XCTestCase {
             let app = WebApp()
             app.manifest = Manifest(id: "example.editor", name: "Editor", runtime: "web", entry: "index.html", capabilities: [])
             app.context["language"] = "en"; app.dirty = true
+            XCTAssertTrue(app.confirmClose())
+            app.receive(Message("settings", ["confirmBeforeClosing": "false"]))
+            XCTAssertTrue(app.confirmClose())
+            app.receive(Message("settings", ["confirmBeforeClosing": "true"]))
             var checked = false
             DispatchQueue.main.async {
                 guard let panel = NSApp.modalWindow, let root = panel.contentView,

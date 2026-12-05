@@ -110,6 +110,9 @@ def main():
             checks.append("A clean running app can update and relaunch; an invalid package preserves its installed state and live process")
 
             edit(plugin_id)
+            assert expect("invoke", {"plugin": plugin_id, "command": "prepareClose", "decision": "cancel"}, "close.prepared")["allowed"] == "true"
+            expect("navigate", {"page": plugin_id})
+            expect("ui.click", {"title": "关闭前提醒"})
             expect("disable", {"plugin": plugin_id, "decision": "cancel"}, "cancelled")
             expect("uninstall", {"plugin": plugin_id, "decision": "cancel"}, "cancelled")
             assert registry()[plugin_id]["installed"]
@@ -185,6 +188,7 @@ def main():
             # Legacy bundled manifests have no new version/action fields and must remain usable.
             expect("install", {"plugin": "official.diff"})
             expect("invoke", {"plugin": "official.diff", "command": "open"}, "opened")
+            expect("invoke", {"plugin": "official.diff", "command": "settings", "confirmBeforeClosing": "true"})
             edit("official.diff")
             expect("disable", {"plugin": "official.diff", "decision": "cancel"}, "cancelled")
             expect("disable", {"plugin": "official.diff", "decision": "discard"})
