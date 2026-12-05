@@ -2,6 +2,12 @@
   'use strict';
   const $ = id => document.getElementById(id), {parseJSON, formatJSON} = ToolboxEditors;
   let english = false, output = null, parsed = null, lastError = null, compact = false;
+  const example = '{"project":{"name":"zbox","releases":[{"version":"1.0","tools":[{"name":"JSON","features":["format","minify"],"enabled":true}]}]}}';
+  let inputRevision = 0, saving = false;
+  function updateActions() {
+    $('copy').disabled = output === null;
+    $('save').disabled = output === null || saving;
+  }
   const t = (zh, en) => english ? en : zh;
   function status(text, error = false) { $('status').textContent = text; $('status').classList.toggle('error', error); }
   function context(value) {
@@ -65,11 +71,48 @@
       const before = $('input').value.slice(0, lastError), line = before.split('\n').length, column = before.length - before.lastIndexOf('\n');
       status(t(`第 ${line} 行，第 ${column} 列：`, `Line ${line}, column ${column}: `) + error.message + t('；原文已保留。', '; input preserved.'), true);
     }
+    updateActions();
   }
-  $('input').addEventListener('input', () => {
+  function inputChanged() {
+    inputRevision++;
     toolbox.lifecycle.setDirty(Boolean($('input').value)); output = null; parsed = null; lastError = null; clearResult();
     status(t('点击格式化或压缩处理当前输入。', 'Click Format or Minify to process the input.'));
-  });
+    updateActions();
+  }
+  $('input').addEventListener('input', inputChanged);
+  function replaceInput(text) {
+    const input = $('input');
+    input.value = text;
+    input.focus();
+    input.setSelectionRange(0, 0);
+    input.scrollTop = input.scrollLeft = 0;
+    inputChanged();
+  }
+  $('sample').onclick = () => replaceInput(example);
+  const picker = $('jsonFile');
+  $('import').onclick = () => {
+    inputRevision++;
+    picker.value = '';
+    picker.click();
+  };
+  picker.onchange = async () => {
+    const file = picker.files[0];
+    if (!file) return;
+    const revision = ++inputRevision;
+    const limit = 2_000_000;
+    const tooLarge = () => status(t('文件超过 200 万字符，请分段导入。', 'File exceeds 2,000,000 characters. Import it in parts.'), true);
+    if (!/\.json$/i.test(file.name)) return status(t('请选择 .json 文件。', 'Choose a .json file.'), true);
+    if (file.size > limit * 3 + 3) return tooLarge();
+    try {
+      const bytes = await file.arrayBuffer();
+      if (revision !== inputRevision) return;
+      const text = new TextDecoder('utf-8', {fatal: true}).decode(bytes);
+      if (text.length > limit) return tooLarge();
+      replaceInput(text);
+    } catch {
+      if (revision === inputRevision) status(t('读取失败，请选择 UTF-8 编码的 .json 文件。', 'Could not read the file. Choose a UTF-8 .json file.'), true);
+    }
+  };
   $('format').onclick = () => run(false); $('compact').onclick = () => run(true); $('indent').onchange = () => { if (parsed) run(compact); };
   document.addEventListener('keydown', event => {
     if (event.key !== 'Enter' || !event.metaKey || event.altKey || event.ctrlKey || event.shiftKey || event.isComposing) return;
@@ -84,9 +127,29 @@
   $('collapse').onclick = () => expandAll(false);
   $('locate').onclick = () => { if (lastError !== null) { $('input').focus(); $('input').setSelectionRange(lastError, Math.min(lastError + 1, $('input').value.length)); } };
   $('copy').onclick = async () => {
-    if (output === null) return status(t('请先格式化或压缩当前输入。', 'Format or Minify the current input first.'), true);
-    try { await toolbox.clipboard.writeText(output); status(t('已复制完整结果（包含折叠内容）。', 'Full result copied, including folded content.')); }
-    catch { status(t('复制失败，请重试。', 'Copy failed. Try again.'), true); }
+    const text = output;
+    if (text === null) return;
+    try {
+      await toolbox.clipboard.writeText(text);
+      if (text === output) status(t('已复制完整结果（包含折叠内容）。', 'Full result copied, including folded content.'));
+    } catch {
+      if (text === output) status(t('复制失败，请重试。', 'Copy failed. Try again.'), true);
+    }
   };
-  $('clear').onclick = () => { $('input').value = ''; output = null; parsed = null; lastError = null; clearResult(); status(''); toolbox.lifecycle.setDirty(false); };
+  $('save').onclick = async () => {
+    const text = output;
+    if (text === null || saving) return;
+    saving = true;
+    updateActions();
+    try {
+      const name = await saveTextExport('result.json', text);
+      if (text === output) status(t('已保存 ', 'Saved ') + name);
+    } catch (error) {
+      if (text === output && error.code !== 'cancelled') status(t('保存失败，请重试。', 'Save failed. Try again.'), true);
+    } finally {
+      saving = false;
+      updateActions();
+    }
+  };
+  $('clear').onclick = () => { replaceInput(''); status(''); };
 })();

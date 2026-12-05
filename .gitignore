@@ -28,6 +28,7 @@ xcuserdata/
 
 # Local scratch directories for temporary scripts, source, and build files
 .idea/
+.scratch/
 .vscode/
 .tmp/
 .scratch/

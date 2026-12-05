@@ -13,10 +13,10 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "assets/visual-identity"
-HOST_VERSION = "1.0.3"
+HOST_VERSION = "1.0.4"
 MINIMUM_BUNDLED_HOST_VERSION = "0.11.37"
 PLUGIN_VERSIONS = {
-    "official.sql": "1.0.3",
+    "official.sql": "1.0.4",
     "official.wechat-editor": "2.0.9",
     "official.image-workbench": "1.6.7",
     "official.notes-export": "1.5.11",
@@ -29,7 +29,7 @@ PLUGIN_VERSIONS = {
     "official.colorpicker": "1.6.10", "official.pin": "1.8.11",
     "official.capture-pin": "3.5.12", "official.switch": "3.4.14",
     "official.layout": "3.4.16", "official.clipboard": "3.4.14",
-    "official.reply": "3.5.7", "official.diff": "1.7.8", "official.json": "1.7.10",
+    "official.reply": "3.5.7", "official.diff": "1.7.8", "official.json": "1.7.11",
 }
 
 
@@ -350,6 +350,10 @@ def main():
             (folder / "data.js").write_text("/* Annual facts from CalendarCore/Resources; generated at build time. */\nwindow.CalendarSchedules=" + json.dumps(schedules, ensure_ascii=False) + ";\n")
             shutil.copy2(data_root / "holiday-cn-LICENSE.txt", folder / "holiday-cn-LICENSE.txt")
         value = {"schemaVersion": 1, "id": "official." + short, "name": name, "runtime": "web", "entry": "index.html", "capabilities": ["clipboard.writeText"], "version": PLUGIN_VERSIONS["official." + short], "hostProtocol": 1, "minimumHostVersion": "0.3.0", "platforms": ["macos"]}
+        if short in ("json", "sql"):
+            shutil.copy2(ROOT / "WebTools/export-text.js", folder / "export-text.js")
+        if short == "json":
+            value.update(minimumHostVersion="0.11.37", capabilities=["clipboard.writeText", "file.export"])
         if short == "sql":
             value.update(minimumHostVersion="0.11.37", capabilities=["clipboard.writeText", "file.export", "storage.readText", "storage.writeText"],
                          summary="美化、压缩与净化标准 SQL，定位语法错误。",

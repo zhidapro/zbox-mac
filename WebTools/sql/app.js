@@ -145,27 +145,12 @@ order by orders desc;`;
     input.scrollTop = Math.max(0,(input.value.slice(0,error.start).split('\n').length - 2) * 25);
   };
 
-  async function exportSQL(text) {
-    const bytes = new TextEncoder().encode(text);
-    const transfer = await toolbox.transfer.begin(bytes.length);
-    try {
-      for (let offset = 0; offset < bytes.length; offset += 24576) {
-        const chunk = bytes.subarray(offset,offset+24576);
-        await toolbox.transfer.append({id:transfer,offset,data:btoa(String.fromCharCode(...chunk))});
-      }
-      if (toolbox.files.saveExport) return await toolbox.files.saveExport('query.sql',transfer);
-      // Earlier compatible hosts expose a directory picker with collision-safe filenames.
-      await toolbox.files.chooseExportDirectory();
-      try { return await toolbox.files.writeExport('query.sql',transfer); }
-      finally { await toolbox.files.finishExport(); }
-    } finally { await toolbox.transfer.discard(transfer); }
-  }
   $('save').onclick = async () => {
     const text = output;
     if (!text || saving) return;
     saving = true; refresh();
     try {
-      const name = await exportSQL(text);
+      const name = await saveTextExport('query.sql', text);
       if (output === text) notice = ['已保存 '+name,'Saved '+name,'ok'];
     } catch (failure) {
       if (output === text) notice = failure.code === 'cancelled' ? ['已取消保存','Save cancelled',''] : ['保存失败，请重试','Save failed. Try again.','bad'];

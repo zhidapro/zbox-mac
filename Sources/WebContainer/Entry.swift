@@ -398,6 +398,8 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
         if manifest?.id == "official.sql", let sqlType = UTType(filenameExtension: "sql") {
             panel.allowedContentTypes = [sqlType]
+        } else if manifest?.id == "official.json" {
+            panel.allowedContentTypes = [.json]
         }
         panel.beginSheetModal(for: window) { response in completionHandler(response == .OK ? panel.urls : nil) }
     }
