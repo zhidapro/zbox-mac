@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/readme/ZBox%20项目标志.jpeg" alt="ZBox 项目标志">
+  <img src="assets/readme/zbox-logo.png" alt="ZBox 项目标志">
 </p>
 
 <h1 align="center">ZBox</h1>
@@ -25,9 +25,9 @@ ZBox 是一款专为程序员、设计师、自媒体从业者等办公人士开
 
 ## 安装与快速上手
 
-1. 在 MacOS 15\+ 或更新版本的系统之上，从[官网下载 MacOS 安装包](https://zbox.zhida.pro/)，打开 DMG，把 ZBox 拖入「应用程序」后打开。
+1. 在 macOS 15 或更高版本上，从[官网下载 macOS 安装包](https://zbox.zhida.pro/)。双击打开下载的 DMG，将 ZBox 拖到窗口中的「应用程序」文件夹。
 
-2. 从「开始」菜单打开 ZBox，首次启动时选择「准备并继续」。
+2. 在访达中打开「应用程序」文件夹，双击 ZBox 启动。
 
 3. 按 `⌥ Space` 唤出首页，搜索或点击轻应用。试试默认快捷键 `Control+Command+A` 截图，或按 `Option+V` 选择录屏区域。截图、录屏等功能按系统提示授权。
 
