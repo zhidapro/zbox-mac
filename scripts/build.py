@@ -13,7 +13,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "assets/visual-identity"
-HOST_VERSION = "1.0.4"
+HOST_VERSION = "1.0.5"
 MINIMUM_BUNDLED_HOST_VERSION = "0.11.37"
 PLUGIN_VERSIONS = {
     "official.sql": "1.0.6",
@@ -25,7 +25,7 @@ PLUGIN_VERSIONS = {
     "official.translator": "2.4.7",
     "official.recorder": "1.8.11",
     "official.calendar": "1.8.5",
-    "official.screenshot": "1.16.2", "official.recording": "1.6.13",
+    "official.screenshot": "1.16.2", "official.recording": "1.6.15",
     "official.colorpicker": "1.6.10", "official.pin": "1.8.11",
     "official.capture-pin": "3.5.13", "official.switch": "3.4.14",
     "official.layout": "3.4.16", "official.clipboard": "3.4.14",

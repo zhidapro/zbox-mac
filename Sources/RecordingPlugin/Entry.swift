@@ -64,11 +64,14 @@ final class RecordingApp: NSObject, NSApplicationDelegate, NSWindowDelegate, SCR
     }
     func showSelection() {
         state = "selecting"
-        for screen in NSScreen.screens {
+        let screens = NSScreen.screens
+        let windows = RecordingSelection.visibleWindowFrames(mainHeight: screens.first?.frame.maxY ?? 0)
+        for screen in screens {
             let panel = RecordingPanel(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
             panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false; panel.isMovable = false
             panel.level = .screenSaver; panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; panel.isReleasedWhenClosed = false
-            let view = RecordingSelection(screen: screen, english: english)
+            panel.acceptsMouseMovedEvents = true
+            let view = RecordingSelection(screen: screen, english: english, windows: windows)
             view.selected = { [weak self, weak view] _ in
                 guard let self, let view else { return }; self.selection = view
                 for other in self.selections where other !== view { other.rect = .zero; other.toolbar.isHidden = true; other.needsDisplay = true }
@@ -79,7 +82,11 @@ final class RecordingApp: NSObject, NSApplicationDelegate, NSWindowDelegate, SCR
             selections.append(view); panels.append(panel); panel.orderFrontRegardless()
         }
         let index = selections.firstIndex(where: { $0.screen.frame.contains(NSEvent.mouseLocation) }) ?? 0
-        panels.indices.contains(index) ? panels[index].makeKeyAndOrderFront(nil) : ()
+        if panels.indices.contains(index) {
+            let panel = panels[index]
+            panel.makeKeyAndOrderFront(nil)
+            selections[index].updateHover(at: panel.mouseLocationOutsideOfEventStream)
+        }
         NSApp.activate(ignoringOtherApps: true)
     }
     func cancelSelection() {

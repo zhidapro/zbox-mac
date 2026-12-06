@@ -126,7 +126,9 @@ final class LauncherTile: NSView, NSDraggingSource {
     private let icon: String
     private let imageForState: (Bool, Bool) -> NSImage?
     private var hovered = false
-    private var selected = false
+    private var pressed = false {
+        didSet { needsDisplay = true }
+    }
     private var dragged = false
     private var pressLocation = CGPoint.zero
     override var acceptsFirstResponder: Bool { true }
@@ -173,7 +175,7 @@ final class LauncherTile: NSView, NSDraggingSource {
         hovered = value; needsDisplay = true; refreshImage()
     }
     override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow == nil { selected = false; dragged = false; setHovered(false); needsDisplay = true }
+        if newWindow == nil { pressed = false; dragged = false; setHovered(false) }
         super.viewWillMove(toWindow: newWindow)
     }
     override func viewDidChangeEffectiveAppearance() {
@@ -187,19 +189,24 @@ final class LauncherTile: NSView, NSDraggingSource {
     }
     override func draw(_ dirtyRect: NSRect) {
         let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 10, yRadius: 10)
-        (selected ? Style.adaptive(0xDDE9FF, 0x283B60, rose: 0xECD4DA, lavender: 0xE0D5FF, minimal: (0xE8E8E8, 0x424242)) : hovered ? Style.soft : Style.surface).setFill(); path.fill()
-        (selected ? Style.adaptive(0xA9C6FC, 0x5073AB, rose: 0xD5A8B5, lavender: 0xBFA7FF, minimal: (0x8A8A8A, 0x808080)) : Style.line).setStroke(); path.stroke()
+        (pressed ? Style.adaptive(0xDDE9FF, 0x283B60, rose: 0xECD4DA, lavender: 0xE0D5FF, minimal: (0xE8E8E8, 0x424242)) : hovered ? Style.soft : Style.surface).setFill(); path.fill()
+        (pressed ? Style.adaptive(0xA9C6FC, 0x5073AB, rose: 0xD5A8B5, lavender: 0xBFA7FF, minimal: (0x8A8A8A, 0x808080)) : Style.line).setStroke(); path.stroke()
     }
     override func mouseDown(with event: NSEvent) {
-        window?.makeFirstResponder(self); selected = true; dragged = false; needsDisplay = true
+        window?.makeFirstResponder(self); pressed = true; dragged = false
         pressLocation = event.locationInWindow
     }
     override func mouseUp(with event: NSEvent) {
-        if !dragged, event.clickCount == 1, bounds.contains(convert(event.locationInWindow, from: nil)) { open?() }
+        pressed = false
+        if !dragged, event.clickCount == 1, bounds.contains(convert(event.locationInWindow, from: nil)) { activate() }
     }
-    override func accessibilityPerformPress() -> Bool { open?(); return true }
-    override func keyDown(with event: NSEvent) { if event.keyCode == 36 || event.keyCode == 49 { open?() } else { super.keyDown(with: event) } }
-    override func resignFirstResponder() -> Bool { selected = false; needsDisplay = true; return super.resignFirstResponder() }
+    private func activate() {
+        setHovered(false)
+        open?()
+    }
+    override func accessibilityPerformPress() -> Bool { activate(); return true }
+    override func keyDown(with event: NSEvent) { if event.keyCode == 36 || event.keyCode == 49 { activate() } else { super.keyDown(with: event) } }
+    override func resignFirstResponder() -> Bool { pressed = false; return super.resignFirstResponder() }
     override func mouseDragged(with event: NSEvent) {
         guard !dragged, hypot(event.locationInWindow.x - pressLocation.x, event.locationInWindow.y - pressLocation.y) >= 4 else { return }; dragged = true
         let item = NSPasteboardItem(); item.setString(id, forType: Self.type)
@@ -216,7 +223,7 @@ final class LauncherTile: NSView, NSDraggingSource {
         context == .withinApplication ? .move : []
     }
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
-        alphaValue = 1; dragged = false; selected = false; needsDisplay = true; dragEnded?()
+        alphaValue = 1; dragged = false; pressed = false; dragEnded?()
     }
 }
 

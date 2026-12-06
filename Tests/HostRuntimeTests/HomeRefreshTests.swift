@@ -5,6 +5,44 @@ import ToolboxCore
 
 @MainActor
 final class HomeRefreshTests: XCTestCase {
+    func testMouseReleaseRestoresTileBackgroundWhileItStillHasFocus() throws {
+        _ = NSApplication.shared
+        let tile = LauncherTile(id: "test", name: "Test", icon: "box", imageForState: { _, _ in nil },
+                                shortcut: ("", false, ""), shortcutUnavailable: false, showsShortcut: false)
+        let window = NSWindow(contentRect: tile.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = tile
+        func background() throws -> NSColor {
+            let bitmap = try XCTUnwrap(tile.bitmapImageRepForCachingDisplay(in: tile.bounds))
+            tile.cacheDisplay(in: tile.bounds, to: bitmap)
+            return try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 8))
+        }
+        func event(_ type: NSEvent.EventType, x: CGFloat) throws -> NSEvent {
+            let location = tile.convert(NSPoint(x: x, y: tile.bounds.midY), to: nil)
+            return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
+                                                    timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                                                    eventNumber: 0, clickCount: 1, pressure: 0))
+        }
+
+        let normal = try background()
+        var opens = 0
+        tile.open = {
+            opens += 1
+            XCTAssertEqual(try? background(), normal)
+        }
+        defer { tile.open = nil }
+        tile.setHovered(true)
+        tile.mouseDown(with: try event(.leftMouseDown, x: tile.bounds.midX))
+        XCTAssertNotEqual(try background(), normal)
+        tile.mouseUp(with: try event(.leftMouseUp, x: tile.bounds.midX))
+        XCTAssertEqual(opens, 1)
+        XCTAssertTrue(window.firstResponder === tile)
+
+        tile.mouseDown(with: try event(.leftMouseDown, x: tile.bounds.midX))
+        tile.mouseUp(with: try event(.leftMouseUp, x: tile.bounds.maxX + 10))
+        XCTAssertEqual(opens, 1)
+        XCTAssertEqual(try background(), normal)
+    }
+
     func testSettingsEntriesRouteFromSearchWithMouseAndKeyboardWhenDisabled() throws {
         _ = NSApplication.shared
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
