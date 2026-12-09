@@ -15,8 +15,8 @@
   }
   toolbox.getContext().then(context); toolbox.onContextChanged(context);
   async function copy(text) {
-    try { await toolbox.clipboard.writeText(text); status(t('已复制到剪贴板。', 'Copied to clipboard.')); }
-    catch { status(t('复制失败，请重试。', 'Copy failed. Try again.'), true); }
+    try { await toolbox.clipboard.writeText(text); showFeedback(t('已复制', 'Copied')); }
+    catch { showFeedback(t('复制失败，请重试。', 'Copy failed. Try again.'), true); }
   }
   let worker = null, workerURL = null;
   function cancelWorker() {
@@ -133,7 +133,7 @@
           const value = mergeChange($('left').value, $('right').value, current, target);
           // Validate before replacing input; merging can otherwise exceed the combined limit.
           try { diffLines(target === 'left' ? value : $('left').value, target === 'right' ? value : $('right').value, $('whitespace').checked); }
-          catch (error) { status(error.message, true); return; }
+          catch (error) { showFeedback(error.message, true); return; }
           $(target).value = value; revisions[target]++; changed();
         };
         $('mergeButtons').append(button); return button;
@@ -293,10 +293,10 @@
       try { text = new TextDecoder(encoding, {fatal: true}).decode(bytes).replace(/\r\n?/g, '\n'); }
       catch { throw new Error(t('无法读取文本，请使用 UTF-8 或带 BOM 的 UTF-16 文件。', 'Use UTF-8 or UTF-16 with a BOM.')); }
       if (text.includes('\0')) throw new Error(t('请选择纯文本文件。', 'Choose a plain text file.'));
-      if (revision !== revisions[side]) return status(t('读取期间文本已修改，请重新导入。', 'Text changed while reading. Import again.'), true);
+      if (revision !== revisions[side]) return showFeedback(t('读取期间文本已修改，请重新导入。', 'Text changed while reading. Import again.'), true);
       diffLines(side === 'left' ? text : $('left').value, side === 'right' ? text : $('right').value, $('whitespace').checked);
       $(side).value = text; $(side + 'Filename').textContent = file.name; revisions[side]++; changed();
-    } catch (error) { status(error.message, true); }
+    } catch (error) { showFeedback(error.message, true); }
   }
   compare();
 })();

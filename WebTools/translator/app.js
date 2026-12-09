@@ -1,8 +1,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id), T = window.Translator, bridge = window.toolbox;
-  let english = false, session, toast = '', composing = false;
-  const copied = new Map();
+  let english = false, session, composing = false;
   const t = (zh,en) => english ? en : zh;
   const languages = [['zh','中文','Chinese'],['en','英语','English'],['ja','日语','Japanese'],['ko','韩语','Korean'],['fr','法语','French'],['de','德语','German'],['es','西班牙语','Spanish'],['ru','俄语','Russian']];
   const name = id => { const entry = languages.find(x => x[0] === id); return entry ? entry[english ? 2 : 1] : t('自动识别','Auto-detect'); };
@@ -74,8 +73,10 @@
     const selected = T.channels(session.settings), d = T.direction(session.text,session.source,session.target);
     $('direction').textContent = name(d.from) + ' → ' + name(d.to);
     $('services').textContent = t('文本将发送至：','Text will be sent to: ') + (selected.length ? selected.map(p => p[english?'en':'zh']).join(' · ') : t('尚未选择渠道','No services selected'));
-    $('note').textContent = toast || (session.note ? message(session.note) : '');
-    $('note').classList.toggle('info', !toast && session.note === 'clipboard_loaded');
+    if (session.note) {
+      showFeedback(message(session.note), session.note !== 'clipboard_loaded');
+      session.note = '';
+    }
     $('stop').disabled = !session.cards.some(c => ['loading','queued'].includes(c.status));
     $('results').replaceChildren();
     if (!session.cards.length) {
@@ -92,18 +93,16 @@
       actions.append(element('small','',card.status==='success'?`${(card.ms/1000).toFixed(1)} s`:''));
       if (['loading','queued'].includes(card.status)) actions.append(button(t('停止','Stop'),()=>session.stop(card.provider.id)));
       else if (card.status !== 'success') actions.append(button(t('重试','Retry'),()=>session.retry(card.provider.id),stale || !selected.some(p=>p.id===card.provider.id)));
-      if (card.status === 'success') actions.append(button(t('作为原文','Use as source'),()=>{session.edit(card.text,card.to,card.from === 'auto'?'smart':card.from);$('input').focus();}),button(copied.has(card)?t('已复制','Copied'):t('复制','Copy'),async()=>{
+      if (card.status === 'success') actions.append(button(t('作为原文','Use as source'),()=>{session.edit(card.text,card.to,card.from === 'auto'?'smart':card.from);$('input').focus();}),button(t('复制','Copy'),async()=>{
         try {
           await bridge.clipboard.writeText(card.text);
-          clearTimeout(copied.get(card));
-          copied.set(card,setTimeout(()=>{copied.delete(card);render();},2000));render();
-        } catch { notify(t('复制失败，请重试。','Copy failed. Please retry.')); }
+          showFeedback(t('已复制','Copied'));
+        } catch { showFeedback(t('复制失败，请重试。','Copy failed. Please retry.'), true); }
       }));
       box.append(actions);$('results').append(box);
     }
     bridge.lifecycle.setDirty(!!session.text).catch(()=>{});
   }
-  function notify(text) { toast=text;render();setTimeout(()=>{toast='';render();},2500); }
   function context(value) {
     document.documentElement.dataset.skin = ['clear-sky', 'warm-workbench', 'rose-white', 'lavender', 'minimal'].includes(value.skin) ? value.skin : 'classic';
     document.documentElement.dataset.theme = value.theme;
@@ -117,13 +116,13 @@
   session = new window.TranslationSession(bridge,T.createClient(bridge.network,window.CryptoJS),render);
   $('input').addEventListener('compositionstart',()=>{composing=true;session.clipboardRevision++;});
   $('input').addEventListener('compositionend',()=>{composing=false;session.edit($('input').value);render();});
-  $('input').addEventListener('input',()=>{toast='';session.edit($('input').value);});
+  $('input').addEventListener('input',()=>session.edit($('input').value));
   for(const id of ['source','target'])$(id).addEventListener('change',()=>session.edit(session.text,$('source').value,$('target').value));
   $('clear').onclick=()=>{session.edit('');session.cards=[];render();$('input').focus();};
   $('swap').onclick=()=>{const d=T.direction(session.text,session.source,session.target);session.edit(session.text,d.to,d.from==='auto'?'smart':d.from);$('source').value=session.source;$('target').value=session.target;};
   $('translate').onclick=()=>{session.note='';session.translate();};$('stop').onclick=()=>session.stop();
   document.addEventListener('keydown',e=>{if(e.metaKey&&e.key==='Enter'&&!composing&&!e.isComposing&&e.keyCode!==229){e.preventDefault();session.translate();}});
-  window.addEventListener('pagehide',()=>{copied.forEach(clearTimeout);copied.clear();session.close();});
+  window.addEventListener('pagehide',()=>session.close());
   bridge.onContextChanged(context);bridge.settings.onChanged(s=>session.configure(s));
-  Promise.all([bridge.getContext(),bridge.settings.get()]).then(([c,s])=>{session.configure(s);context(c);bridge.lifecycle.onOpen(event=>session.open(event));}).catch(()=>notify(t('初始化失败，请重新打开轻应用。','Initialization failed. Please reopen the app.')));
+  Promise.all([bridge.getContext(),bridge.settings.get()]).then(([c,s])=>{session.configure(s);context(c);bridge.lifecycle.onOpen(event=>session.open(event));}).catch(()=>showFeedback(t('初始化失败，请重新打开轻应用。','Initialization failed. Please reopen the app.'), true));
 })();

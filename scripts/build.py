@@ -16,20 +16,20 @@ ART = ROOT / "assets/visual-identity"
 HOST_VERSION = "1.0.5"
 MINIMUM_BUNDLED_HOST_VERSION = "0.11.37"
 PLUGIN_VERSIONS = {
-    "official.sql": "1.0.6",
-    "official.wechat-editor": "2.0.9",
-    "official.image-workbench": "1.6.8",
+    "official.sql": "1.0.7",
+    "official.wechat-editor": "2.0.10",
+    "official.image-workbench": "1.6.9",
     "official.notes-export": "1.5.11",
     "official.input-source": "1.4.10",
     "official.daily-reminder": "1.7.12",
-    "official.translator": "2.4.7",
+    "official.translator": "2.4.8",
     "official.recorder": "1.8.11",
-    "official.calendar": "1.8.5",
+    "official.calendar": "1.8.6",
     "official.screenshot": "1.16.2", "official.recording": "1.6.15",
     "official.colorpicker": "1.6.10", "official.pin": "1.8.11",
     "official.capture-pin": "3.5.13", "official.switch": "3.4.14",
     "official.layout": "3.4.16", "official.clipboard": "3.4.14",
-    "official.reply": "3.5.7", "official.diff": "1.7.8", "official.json": "1.7.12",
+    "official.reply": "3.5.7", "official.diff": "1.7.9", "official.json": "1.7.13",
 }
 
 
@@ -339,11 +339,11 @@ def main():
     for short, name in [("diff", "文本比对"), ("json", "JSON助手"), ("sql", "SQL助手"), ("calendar", "中华日历"), ("translator", "外语翻译"), ("wechat-editor", "公众号排版"), ("image-workbench", "图像处理")]:
         folder = seeds / ("official." + short)
         shutil.copytree(ROOT / "WebTools" / short, folder, ignore=shutil.ignore_patterns("*.test.cjs"))
+        shared = ["skin.css", "feedback.css", "feedback.js"]
         if short in ("diff", "json"):
-            for file in (ROOT / "WebTools/shared").iterdir():
-                shutil.copy2(file, folder / file.name)
-        else:
-            shutil.copy2(ROOT / "WebTools/shared/skin.css", folder / "skin.css")
+            shared.extend(["style.css", "editors.js"])
+        for filename in shared:
+            shutil.copy2(ROOT / "WebTools/shared" / filename, folder / filename)
         if short == "calendar":
             data_root = ROOT / "Sources/CalendarCore/Resources"
             schedules = [json.loads((data_root / f"{year}.json").read_text()) for year in range(2024, 2027)]

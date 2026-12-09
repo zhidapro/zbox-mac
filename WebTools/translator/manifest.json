@@ -4,7 +4,7 @@
   "name": "外语翻译",
   "runtime": "web",
   "entry": "index.html",
-  "version": "2.4.7",
+  "version": "2.4.8",
   "hostProtocol": 1,
   "minimumHostVersion": "0.9.0",
   "platforms": [

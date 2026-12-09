@@ -2,7 +2,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const input = $('input'), result = $('result'), modes = ['format','compact','clean'];
-  let english = false, output = '', mode = '', error = null, notice = null, saving = false;
+  let english = false, output = '', mode = '', error = null, saving = false;
   const exampleSQL = `-- 已支付订单，按地区汇总
 select region, count(*) as orders
 from sales where status = 'paid'
@@ -71,11 +71,11 @@ order by orders desc;`;
       $('og').textContent = '';
     }
     $('lines').textContent = output ? output.split('\n').length + t(' 行',' lines') : '';
-    const status = notice || (error ? ['处理失败','Processing failed','bad'] : mode ? (output ? ['处理完成','Done','ok'] : ['没有可输出的 SQL','No SQL to output','']) : ['等待处理','Waiting for input','']);
+    const status = error ? ['处理失败','Processing failed','bad'] : mode ? (output ? ['处理完成','Done','ok'] : ['没有可输出的 SQL','No SQL to output','']) : ['等待处理','Waiting for input',''];
     $('status').textContent = t(status[0],status[1]); $('status').className = status[2];
   }
   function run(id) {
-    output = ''; mode = ''; error = notice = null;
+    output = ''; mode = ''; error = null;
     try {
       output = SQL.process(input.value,id,$('casing').value,$('indent').value);
       mode = id;
@@ -84,7 +84,10 @@ order by orders desc;`;
     result.scrollTop = result.scrollLeft = $('og').scrollTop = 0;
     refresh();
   }
-  for (const id of modes) $(id).onclick = () => run(id);
+  for (const id of modes) $(id).onclick = () => {
+    run(id);
+    showFeedback($('status').textContent, !!error);
+  };
   document.addEventListener('keydown', event => {
     if (!event.metaKey || event.key !== 'Enter' || event.shiftKey || event.altKey || event.ctrlKey || event.isComposing) return;
     event.preventDefault();
@@ -92,7 +95,7 @@ order by orders desc;`;
   });
   function inputChanged() {
     inputRevision++;
-    output = mode = ''; error = notice = null;
+    output = mode = ''; error = null;
     paint($('highlight'),input.value);
     if (input.value.length <= SQL.maxInput) lineNumbers($('ig'),input.value);
     else $('ig').textContent = '';
@@ -118,21 +121,21 @@ order by orders desc;`;
     const file = picker.files[0];
     if (!file) return;
     const revision = ++inputRevision;
-    const tooLarge = ['文件超过 512,000 个字符，请分段导入。','File exceeds 512,000 characters. Import it in parts.','bad'];
+    const tooLarge = t('文件超过 512,000 个字符，请分段导入。','File exceeds 512,000 characters. Import it in parts.');
     if (!/\.sql$/i.test(file.name)) {
-      notice = ['请选择 .sql 文件','Choose a .sql file','bad'];
+      showFeedback(t('请选择 .sql 文件','Choose a .sql file'), true);
     } else if (file.size > SQL.maxInput * 4 + 3) {
-      notice = tooLarge;
+      showFeedback(tooLarge, true);
     } else {
       try {
         const bytes = await file.arrayBuffer();
         if (revision !== inputRevision) return;
         const text = new TextDecoder('utf-8', {fatal:true}).decode(bytes).replace(/\r\n?/g,'\n');
         if (text.length <= SQL.maxInput) { replaceInput(text); return; }
-        notice = tooLarge;
+        showFeedback(tooLarge, true);
       } catch {
         if (revision !== inputRevision) return;
-        notice = ['读取失败，请选择 UTF-8 编码的 .sql 文件。','Could not read the file. Choose a UTF-8 .sql file.','bad'];
+        showFeedback(t('读取失败，请选择 UTF-8 编码的 .sql 文件。','Could not read the file. Choose a UTF-8 .sql file.'), true);
       }
     }
     refresh();
@@ -150,10 +153,13 @@ order by orders desc;`;
     if (!text || saving) return;
     saving = true; refresh();
     try {
-      const name = await saveTextExport('query.sql', text);
-      if (output === text) notice = ['已保存 '+name,'Saved '+name,'ok'];
+      await saveTextExport('query.sql', text);
+      if (output === text) showFeedback(t('已保存','Saved'));
     } catch (failure) {
-      if (output === text) notice = failure.code === 'cancelled' ? ['已取消保存','Save cancelled',''] : ['保存失败，请重试','Save failed. Try again.','bad'];
+      if (output === text) {
+        if (failure.code === 'cancelled') showFeedback(t('已取消保存','Save cancelled'));
+        else showFeedback(t('保存失败，请重试','Save failed. Try again.'), true);
+      }
     } finally { saving = false; refresh(); }
   };
   $('copy').onclick = async () => {
@@ -161,8 +167,8 @@ order by orders desc;`;
     if (!text) return;
     try {
       await toolbox.clipboard.writeText(text);
-      if (text === output) notice = ['已复制处理结果','Result copied','ok'];
-    } catch { if (text === output) notice = ['复制失败，请重试','Copy failed. Try again.','bad']; }
+      if (text === output) showFeedback(t('已复制','Copied'));
+    } catch { if (text === output) showFeedback(t('复制失败，请重试','Copy failed. Try again.'), true); }
     refresh();
   };
   const prefKey = 'preferences/format.json';
@@ -172,7 +178,7 @@ order by orders desc;`;
     preferenceChanged = true;
     const json = JSON.stringify({casing:$('casing').value,indent:$('indent').value});
     write = write.then(() => toolbox.storage.writeText(prefKey,json)).catch(() => {
-      notice = ['未能保存格式偏好','Could not save format preferences','bad']; refresh();
+      showFeedback(t('未能保存格式偏好','Could not save format preferences'), true); refresh();
     });
     updateFormat();
   };

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; worker-src blob:; base-uri 'none'; form-action 'none'"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="diff.css"><title>文本比对</title><link rel="stylesheet" href="skin.css"></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; worker-src blob:; base-uri 'none'; form-action 'none'"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="diff.css"><title>文本比对</title><link rel="stylesheet" href="skin.css"><link rel="stylesheet" href="feedback.css"></head>
 <body><main aria-label="Text comparison">
   <div class="toolbar">
     <button id="swap"><span aria-hidden="true">⇄</span> <span data-zh="交换两侧" data-en="Swap sides">交换两侧</span></button>
@@ -27,4 +27,4 @@
   <div class="legend"><span><i class="removed"></i><span data-zh="删除" data-en="Removed">删除</span></span><span><i class="added"></i><span data-zh="新增" data-en="Added">新增</span></span><span class="merge-help" data-zh="点击中间箭头，将差异合并到另一侧" data-en="Use the middle arrows to merge changes to the other side">点击中间箭头，将差异合并到另一侧</span><span class="shortcut" data-zh="Alt + ↑ / ↓ 跳转差异" data-en="Alt + ↑ / ↓ to navigate differences">Alt + ↑ / ↓ 跳转差异</span></div>
   <div id="status" class="status" role="status" aria-live="polite"></div>
   <footer data-zh="内容仅在本机当前会话处理，关闭后不保留。每侧最多 2000 行，合计最多 20 万字符。" data-en="Local session only. Inputs are discarded on close. Up to 2,000 lines per side and 200,000 characters total.">内容仅在本机当前会话处理，关闭后不保留。每侧最多 2000 行，合计最多 20 万字符。</footer>
-</main><script src="editors.js"></script><script src="model.js"></script><script src="app.js"></script></body></html>
+</main><script src="editors.js"></script><script src="model.js"></script><script src="feedback.js"></script><script src="app.js"></script></body></html>

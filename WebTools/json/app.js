@@ -58,15 +58,17 @@
     }
     nextBatch();
   }
-  function run(minify = false) {
+  function run(minify = false, notify = false) {
     compact = minify;
     try {
       parsed ??= parseJSON($('input').value); lastError = null;
       const indent = $('indent').value === 'tab' ? '\t' : ' '.repeat(Number($('indent').value));
       output = formatJSON(parsed.tree, indent, compact); draw();
       const duplicates = parsed.duplicates;
+      if (notify) showFeedback(minify ? t('已压缩', 'Minified') : t('已格式化', 'Formatted'));
       status(duplicates.length ? t(`发现 ${duplicates.length} 个重复键，已全部保留：`, `${duplicates.length} duplicate keys; all preserved: `) + duplicates.slice(0, 10).map(item => JSON.stringify(item.key)).join(', ') : t('有效 JSON，数值精度和键顺序已保留。', 'Valid JSON. Number precision and key order preserved.'));
     } catch (error) {
+      if (notify) showFeedback(t('JSON 格式有误', 'Invalid JSON'), true);
       parsed = null; output = null; clearResult(); lastError = error.offset ?? 0;
       const before = $('input').value.slice(0, lastError), line = before.split('\n').length, column = before.length - before.lastIndexOf('\n');
       status(t(`第 ${line} 行，第 ${column} 列：`, `Line ${line}, column ${column}: `) + error.message + t('；原文已保留。', '; input preserved.'), true);
@@ -100,8 +102,8 @@
     if (!file) return;
     const revision = ++inputRevision;
     const limit = 2_000_000;
-    const tooLarge = () => status(t('文件超过 200 万字符，请分段导入。', 'File exceeds 2,000,000 characters. Import it in parts.'), true);
-    if (!/\.json$/i.test(file.name)) return status(t('请选择 .json 文件。', 'Choose a .json file.'), true);
+    const tooLarge = () => showFeedback(t('文件超过 200 万字符，请分段导入。', 'File exceeds 2,000,000 characters. Import it in parts.'), true);
+    if (!/\.json$/i.test(file.name)) return showFeedback(t('请选择 .json 文件。', 'Choose a .json file.'), true);
     if (file.size > limit * 3 + 3) return tooLarge();
     try {
       const bytes = await file.arrayBuffer();
@@ -110,10 +112,10 @@
       if (text.length > limit) return tooLarge();
       replaceInput(text);
     } catch {
-      if (revision === inputRevision) status(t('读取失败，请选择 UTF-8 编码的 .json 文件。', 'Could not read the file. Choose a UTF-8 .json file.'), true);
+      if (revision === inputRevision) showFeedback(t('读取失败，请选择 UTF-8 编码的 .json 文件。', 'Could not read the file. Choose a UTF-8 .json file.'), true);
     }
   };
-  $('format').onclick = () => run(false); $('compact').onclick = () => run(true); $('indent').onchange = () => { if (parsed) run(compact); };
+  $('format').onclick = () => run(false, true); $('compact').onclick = () => run(true, true); $('indent').onchange = () => { if (parsed) run(compact); };
   document.addEventListener('keydown', event => {
     if (event.key !== 'Enter' || !event.metaKey || event.altKey || event.ctrlKey || event.shiftKey || event.isComposing) return;
     event.preventDefault();
@@ -131,9 +133,9 @@
     if (text === null) return;
     try {
       await toolbox.clipboard.writeText(text);
-      if (text === output) status(t('已复制完整结果（包含折叠内容）。', 'Full result copied, including folded content.'));
+      if (text === output) showFeedback(t('已复制', 'Copied'));
     } catch {
-      if (text === output) status(t('复制失败，请重试。', 'Copy failed. Try again.'), true);
+      if (text === output) showFeedback(t('复制失败，请重试。', 'Copy failed. Try again.'), true);
     }
   };
   $('save').onclick = async () => {
@@ -142,10 +144,10 @@
     saving = true;
     updateActions();
     try {
-      const name = await saveTextExport('result.json', text);
-      if (text === output) status(t('已保存 ', 'Saved ') + name);
+      await saveTextExport('result.json', text);
+      if (text === output) showFeedback(t('已保存', 'Saved'));
     } catch (error) {
-      if (text === output && error.code !== 'cancelled') status(t('保存失败，请重试。', 'Save failed. Try again.'), true);
+      if (text === output && error.code !== 'cancelled') showFeedback(t('保存失败，请重试。', 'Save failed. Try again.'), true);
     } finally {
       saving = false;
       updateActions();

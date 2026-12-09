@@ -46,7 +46,7 @@ function refreshClock(){
  if(disposed)return;const value=C.today();if(value!==state.today){if(state.selected===state.today){state.selected=value;state.month=C.monthStart(value);}state.today=value;render();}
  updater?.start();clearTimeout(midnight);const next=(value+1)*C.DAY-8*3600000;midnight=setTimeout(refreshClock,Math.max(100,next-Date.now()+100));
 }
-$('year').onchange=e=>select(C.date(+e.target.value,C.parts(state.month)[1],1));$('month').onchange=e=>select(C.date(C.parts(state.month)[0],+e.target.value,1));$('previous').onclick=()=>shift(-1);$('next').onclick=()=>shift(1);$('today').onclick=()=>{refreshClock();select(state.today);};$('mode').onchange=e=>{state.holidaysOnly=e.target.value==='1';render();};
+$('year').onchange=e=>select(C.date(+e.target.value,C.parts(state.month)[1],1));$('month').onchange=e=>select(C.date(C.parts(state.month)[0],+e.target.value,1));$('previous').onclick=()=>shift(-1);$('next').onclick=()=>shift(1);$('today').onclick=()=>{refreshClock();select(state.today);showFeedback(text('已回到今天','Back to today'));};$('mode').onchange=e=>{state.holidaysOnly=e.target.value==='1';render();};
 $('calendar').addEventListener('keydown',e=>{if(e.target.tagName==='SELECT')return;const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[e.key];if(step){e.preventDefault();select(state.selected+step,true);}if(e.key==='PageUp'||e.key==='PageDown'){e.preventDefault();shift(e.key==='PageUp'?-1:1);}});
 function context(value){
     document.documentElement.dataset.skin = ['clear-sky', 'warm-workbench', 'rose-white', 'lavender', 'minimal'].includes(value.skin) ? value.skin : 'classic';
