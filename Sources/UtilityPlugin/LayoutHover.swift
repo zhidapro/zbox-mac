@@ -197,7 +197,7 @@ final class LayoutHover {
         guard let app, let target else { return }
         suppressedUntil = ProcessInfo.processInfo.systemUptime + 0.5; dismiss()
         do {
-            _ = try app.arranger.perform(action, window: target)
+            guard try app.arranger.perform(action, window: target) != nil else { return }
             var pid: pid_t = 0; AXUIElementGetPid(target, &pid)
             NSRunningApplication(processIdentifier: pid)?.activate(options: [])
             AXUIElementPerformAction(target, kAXRaiseAction as CFString)

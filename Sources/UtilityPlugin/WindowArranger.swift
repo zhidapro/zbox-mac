@@ -34,7 +34,7 @@ final class WindowArranger {
         var originalDisplay: UInt32
     }
     var histories: [History] = []
-    func perform(_ action: String, pid: pid_t) throws -> String {
+    func perform(_ action: String, pid: pid_t) throws -> String? {
         guard OfficialTools.layouts.contains(action) else { throw UtilityError.message("未知排列动作 / Unknown layout") }
         guard pid > 0, pid != getpid(), let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else {
             throw UtilityError.message("没有可操作的原应用窗口，请从目标应用使用快捷键。 / No target app. Use a shortcut from the target window.")
@@ -69,7 +69,7 @@ final class WindowArranger {
         } while true
     }
     // Hover menus retain the exact window, including unfocused windows of the same app.
-    func perform(_ action: String, window: AXUIElement) throws -> String {
+    func perform(_ action: String, window: AXUIElement) throws -> String? {
         guard OfficialTools.layouts.contains(action), AXIsProcessTrusted(), let current = AXAccess.rect(window) else {
             throw UtilityError.message("窗口不可用或辅助功能权限已撤销。 / Window unavailable or Accessibility permission revoked.")
         }
@@ -131,15 +131,19 @@ final class WindowArranger {
             Thread.sleep(forTimeInterval: 0.02)
         }
         guard let actual = AXAccess.rect(window) else { throw UtilityError.message("目标窗口已关闭。 / Target window closed.") }
+        let destination = screens.first { $0.contains(CGPoint(x: target.midX, y: target.midY)) }
+        let movedAcross = crossing && destination?.contains(CGPoint(x: actual.midX, y: actual.midY)) == true
+        let applied = move == .success && (movedAcross || (resize == .success && WindowLayout.close(actual, target)))
+        if !applied {
+            guard !WindowLayout.close(actual, current) else { return nil }
+            // A constrained window can still move partway. Keep it restorable.
+            history.layout = nil
+        }
         history.last = actual
         if let entry { histories.remove(at: entry) }
         histories.append(history)
         if histories.count > 100 { histories.removeFirst(histories.count - 100) }
-        let destination = screens.first { $0.contains(CGPoint(x: target.midX, y: target.midY)) }
-        let movedAcross = crossing && destination?.contains(CGPoint(x: actual.midX, y: actual.midY)) == true
-        guard move == .success, movedAcross || (resize == .success && WindowLayout.close(actual, target)) else {
-            throw UtilityError.message("窗口尺寸或应用限制导致无法完成排列。 / Window size or app restrictions prevented the requested layout.")
-        }
+        guard applied else { return nil }
         if action == "restore", let entry = histories.firstIndex(where: { CFEqual($0.window, window) }) { histories.remove(at: entry) }
         return "排列已完成 / Layout applied"
     }

@@ -137,8 +137,11 @@ final class UtilityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSea
                 guard let path = request.values["path"] else { throw WireError.invalid }; activate(path, request: request)
             case "layout":
                 let pid = pid_t(request.values["targetPID"] ?? "0") ?? 0
-                let result = try arranger.perform(request.values["action"] ?? "", pid: pid)
-                connection.reply(request, "arranged", ["status": result])
+                if let status = try arranger.perform(request.values["action"] ?? "", pid: pid) {
+                    connection.reply(request, "arranged", ["status": status])
+                } else {
+                    connection.reply(request)
+                }
             case "settings":
                 let previous = clipboard?.settings
                 try clipboard?.reloadSettings(); layoutHover?.reload(); try replies?.reload()
@@ -234,7 +237,7 @@ final class UtilityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSea
                     let (action, name) = actions[index]
                     let button = ActionButton(t(name, action)) { [weak self] in
                     guard let self else { return }
-                    do { status.stringValue = try arranger.perform(action, pid: targetPID) }
+                    do { status.stringValue = try arranger.perform(action, pid: targetPID) ?? "" }
                     catch { status.stringValue = error.localizedDescription }
                     }
                     button.heightAnchor.constraint(equalToConstant: 48).isActive = true; row.addArrangedSubview(button)
