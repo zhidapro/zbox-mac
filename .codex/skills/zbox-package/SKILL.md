@@ -25,18 +25,21 @@ description: 在 zbox-mac 仓库打包独立轻应用 .zhplugin，或生成和�
 
 1. 从包含 `Package.swift` 和 `scripts/build.py` 的源码根目录执行。使用 Git 检出时先核对工作区改动。[开发约定](../../../AGENTS.md) · [构建环境](../../../docs/development.md#从源码构建) · [打包与正式签名](../../../docs/development.md#打包-macos-安装包)
 2. 比较上一实际交付包、当前构建脚本及本轮改动，再确定宿主版本，并按上节核对全部内置轻应用版本。将需保留的旧包及清单备份到 `dist` 之外。本地验证沿用当前宿主版本，新包交付按项目版本约定执行。一次打包内的重试沿用已定版本。
-3. 确定精确发行标签，和宿主版本一起记录。构建默认使用无前缀标签，也接受 `v` 前缀；只有对应的 ZIP 下载路径才能写入更新清单。按本地验证或分发目的选用签名。
+3. 宿主安装包的文件名统一为 `zbox-<版本>-macos-universal.zip` 和 `zbox-<版本>-macos-universal.dmg`，前缀固定为全小写 `zbox`。`zbox-update.json` 的下载地址和 `SHA256SUMS.txt` 的归档条目须使用完全一致的文件名。记录宿主版本和精确发行标签，默认使用无前缀标签，也接受 `v` 前缀。按本地验证或分发目的选用签名。
 4. 每次打包或重试前，确认清理目标是当前检出的 `dist`。清空其中的旧归档、清单、校验文件、隐藏文件和其他残留内容，确认目录为空后再开始构建。若目录尚未生成，直接开始构建。
 5. 本地验证执行 `env -u ZBOX_SIGNING_IDENTITY python3 scripts/build.py --configuration release --allow-ad-hoc --dmg`。正式分发用 `--signing-identity` 指定自己的 Developer ID Application，完成公证后按最终归档更新清单和校验文件。需要指定标签时用 `--release-tag`。[构建脚本](../../../scripts/build.py)
-6. 从源码根目录执行下面的命令，核对 ZIP、DMG 与应用的内容和签名。将校验脚本输出的 `pluginVersions` 与本次选定的全部内置轻应用版本逐项比对。确认更新清单的版本、平台、下载地址中的发行标签、ZIP 大小和 SHA-256 与最终产物一致。[归档校验脚本](../../../scripts/verify_package_contents.py)
+6. 从源码根目录执行下面的命令，按目录中的实际拼写确认两个归档名的大小写，再核对 ZIP、DMG 与应用的内容和签名。将校验脚本输出的 `pluginVersions` 与本次选定的全部内置轻应用版本逐项比对。确认更新清单的版本、平台、下载地址中的发行标签和 ZIP 文件名、ZIP 大小及 SHA-256 与最终产物一致。[归档校验脚本](../../../scripts/verify_package_contents.py)
 
    ```sh
    ZBOX_APP="$PWD/build/zBox.app"
    ZBOX_VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$ZBOX_APP/Contents/Info.plist")" &&
+     ZBOX_ARCHIVE="zbox-${ZBOX_VERSION}-macos-universal" &&
+     test -n "$(find dist -maxdepth 1 -type f -name "${ZBOX_ARCHIVE}.zip")" &&
+     test -n "$(find dist -maxdepth 1 -type f -name "${ZBOX_ARCHIVE}.dmg")" &&
      python3 scripts/verify_package_contents.py \
        --app "$ZBOX_APP" \
-       --zip "dist/zBox-${ZBOX_VERSION}-macos-universal.zip" \
-       --dmg "dist/zBox-${ZBOX_VERSION}-macos-universal.dmg" &&
+       --zip "dist/${ZBOX_ARCHIVE}.zip" \
+       --dmg "dist/${ZBOX_ARCHIVE}.dmg" &&
      (cd dist && shasum -a 256 -c SHA256SUMS.txt)
    ```
 

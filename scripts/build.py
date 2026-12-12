@@ -231,8 +231,10 @@ def main():
         parser.error(f"内置轻应用需要宿主 ≥ {MINIMUM_BUNDLED_HOST_VERSION}；Debug 默认自动选择兼容版本，显式开发版本不能低于此版本，Release 请按交付规则升级 HOST_VERSION")
     if configuration == "debug" and args.dmg:
         parser.error("--dmg requires --configuration release")
+    archive_basename = f"zbox-{HOST_VERSION}-macos-universal"
+    zip_name = f"{archive_basename}.zip"
     try:
-        download_url = release_download_url(HOST_VERSION, f"zBox-{HOST_VERSION}-macos-universal.zip", args.release_tag)
+        download_url = release_download_url(HOST_VERSION, zip_name, args.release_tag)
         identity = signing_identity(configuration, args.signing_identity, args.allow_ad_hoc)
     except ValueError as error:
         parser.error(str(error))
@@ -423,7 +425,7 @@ def main():
         return
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
-    zip_path = dist / f"zBox-{HOST_VERSION}-macos-universal.zip"
+    zip_path = dist / zip_name
     if zip_path.exists():
         zip_path.unlink()
     run("ditto", "-c", "-k", "--keepParent", "--zlibCompressionLevel", "9", str(host), str(zip_path))
@@ -431,7 +433,7 @@ def main():
         stage = build / "DMG"
         stage.mkdir(); run("ditto", str(host), str(stage / host.name))
         (stage / "Applications").symlink_to("/Applications", target_is_directory=True)
-        dmg = dist / f"zBox-{HOST_VERSION}-macos-universal.dmg"
+        dmg = dist / f"{archive_basename}.dmg"
         # LZMA images require macOS 10.15+, below our macOS 15 deployment target.
         # Convert a read-only image to avoid unused space reserved by direct compressed creation.
         with tempfile.TemporaryDirectory(prefix="zbox-dmg-", dir=build) as temporary:

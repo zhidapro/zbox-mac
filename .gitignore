@@ -22,7 +22,7 @@ __pycache__/
 *.dSYM/
 *.dmg
 *.zhplugin
-zBox-*-macos-universal.zip
+z[Bb]ox-*-macos-universal.zip
 xcuserdata/
 *.xcuserstate
 
