@@ -13,7 +13,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "assets/visual-identity"
-HOST_VERSION = "1.0.6"
+HOST_VERSION = "1.0.7"
 MINIMUM_BUNDLED_HOST_VERSION = "0.11.37"
 PLUGIN_VERSIONS = {
     "official.sql": "1.0.7",
