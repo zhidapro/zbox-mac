@@ -121,10 +121,16 @@ final class WindowArranger {
         let crossing = action == "previous" || action == "next"
         var position = target.origin, size = target.size
         let positionValue = AXValueCreate(.cgPoint, &position)!, sizeValue = AXValueCreate(.cgSize, &size)!
-        // Some apps constrain a move using the old size. Set size, position, then size again.
-        let resize = crossing ? AXError.success : AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, sizeValue)
+        // Moving a fixed-size window must not require a writable AXSize.
+        let needsResize = target.size != current.size
+        if needsResize && !crossing {
+            AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, sizeValue)
+        }
         let move = AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, positionValue)
-        if !crossing || target.size != current.size { AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, sizeValue) }
+        if needsResize {
+            // Some apps constrain the first resize until the window has moved.
+            AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, sizeValue)
+        }
         // AX setters may return before the app has applied the new frame.
         for _ in 0..<10 {
             if let actual = AXAccess.rect(window), WindowLayout.close(actual, target) { break }
@@ -132,8 +138,8 @@ final class WindowArranger {
         }
         guard let actual = AXAccess.rect(window) else { throw UtilityError.message("目标窗口已关闭。 / Target window closed.") }
         let destination = screens.first { $0.contains(CGPoint(x: target.midX, y: target.midY)) }
-        let movedAcross = crossing && destination?.contains(CGPoint(x: actual.midX, y: actual.midY)) == true
-        let applied = move == .success && (movedAcross || (resize == .success && WindowLayout.close(actual, target)))
+        let movedAcross = crossing && move == .success && destination?.contains(CGPoint(x: actual.midX, y: actual.midY)) == true
+        let applied = WindowLayout.close(actual, target) || movedAcross
         if !applied {
             guard !WindowLayout.close(actual, current) else { return nil }
             // A constrained window can still move partway. Keep it restorable.

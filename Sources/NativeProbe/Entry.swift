@@ -48,6 +48,7 @@ final class ProbeApp: NSObject, NSApplicationDelegate {
                 connection.reply(request, "opened")
             case "crash": abort()
             case "window.info" where ProcessInfo.processInfo.environment["TOOLBOX_TESTING"] == "1":
+                let window = request.values["other"] == "true" ? otherWindow : self.window
                 let r = window?.frame ?? .zero
                 let work = (window?.screen ?? NSScreen.main)?.visibleFrame ?? .zero
                 connection.reply(request, "window", ["x": String(Double(r.minX)), "y": String(Double(r.minY)), "width": String(Double(r.width)), "height": String(Double(r.height)), "minimized": String(window?.isMiniaturized ?? false), "active": String(NSApp.isActive), "text": input.string, "alternateText": alternate.string, "otherText": otherInput.string, "pastes": String(input.pastes), "alternatePastes": String(alternate.pastes), "otherPastes": String(otherInput.pastes), "sends": String(input.sends + alternate.sends + otherInput.sends), "workX": String(Double(work.minX)), "workY": String(Double(work.minY)), "workWidth": String(Double(work.width)), "workHeight": String(Double(work.height)), "screenCount": String(NSScreen.screens.count)])
