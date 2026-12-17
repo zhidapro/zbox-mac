@@ -23,6 +23,7 @@ final class UtilityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSea
     var replyPastePending = false
     let arranger = WindowArranger()
     var layoutHover: LayoutHover?
+    var switchTask: Task<Void, Never>?
     var switchApps: [String: String] = [:]
     var clipboardKeys: Any?
     var english: Bool { context["language"] == "en" }
@@ -191,7 +192,7 @@ final class UtilityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSea
                     releaseWindow(window)
                 }
                 connection.reply(request)
-            case "stop": clipboard?.stop(); layoutHover?.stop(); window?.delegate = nil; window?.close(); connection.reply(request); NSApp.terminate(nil)
+            case "stop": switchTask?.cancel(); clipboard?.stop(); layoutHover?.stop(); window?.delegate = nil; window?.close(); connection.reply(request); NSApp.terminate(nil)
             case "utility.test" where ProcessInfo.processInfo.environment["TOOLBOX_TESTING"] == "1":
                 try test(request)
             default: connection.reply(request, "error", ["code": "unknown_action"])
@@ -294,46 +295,6 @@ final class UtilityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSea
             status.stringValue = t("已复制到剪贴板。", "Copied to clipboard.")
             if replyPanel != nil { status.toolTip = nil }
         }
-    }
-    func activate(_ path: String, request: Message?) {
-        let url = URL(fileURLWithPath: path)
-        guard FileManager.default.fileExists(atPath: path), url.pathExtension == "app" else {
-            if let request { connection.reply(request, "error", ["code": "应用已移除，请在设置中重新关联。 / App missing; relink in settings."]) }; return
-        }
-        let resolvedURL = url.resolvingSymlinksInPath()
-        let running = NSWorkspace.shared.runningApplications.first { $0.bundleURL?.resolvingSymlinksInPath() == resolvedURL }
-        let config = NSWorkspace.OpenConfiguration(); config.activates = true
-        let activated: (NSRunningApplication?, Error?) -> Void = { [weak self] app, error in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                guard let app, error == nil else {
-                    if let request { self.connection.reply(request, "error", ["code": "应用启动失败 / Could not launch app"]) }; return
-                }
-                app.unhide(); app.activate(options: [])
-                // Warm apps need no delay; preserve the startup grace period for
-                // new launches and apps that are still finishing launch.
-                DispatchQueue.main.asyncAfter(deadline: .now() + (running?.isFinishedLaunching == true ? 0 : 0.7)) {
-                    var message = self.t("已请求激活；如无可用窗口，请在目标应用中打开窗口。", "Activation requested. Open a window in the app if none is available.")
-                    let trusted = ProcessInfo.processInfo.environment["TOOLBOX_TESTING"] == "1" ? AXIsProcessTrusted() : AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
-                    if trusted {
-                        let application = AXUIElementCreateApplication(app.processIdentifier)
-                        if let focused = AXAccess.element(application, kAXFocusedWindowAttribute) ?? AXAccess.elements(application, kAXWindowsAttribute).first {
-                            let minimized = AXAccess.value(focused, kAXMinimizedAttribute) as? Bool
-                            let restored = minimized != true || AXUIElementSetAttributeValue(focused, kAXMinimizedAttribute as CFString, kCFBooleanFalse) == .success
-                            let result = AXUIElementPerformAction(focused, kAXRaiseAction as CFString)
-                            message = restored && result == .success ? self.t("已请求激活最近窗口。", "Recent window activation requested.") : self.t("系统限制了窗口激活，请手动切换。", "Window activation is restricted; switch manually.")
-                        } else if running != nil {
-                            NSWorkspace.shared.openApplication(at: url, configuration: config, completionHandler: nil)
-                        }
-                    }
-                    self.status.stringValue = message
-                    if let request { self.connection.reply(request, "activated", ["status": message]) }
-
-                }
-            }
-        }
-        if let running { activated(running, nil) }
-        else { NSWorkspace.shared.openApplication(at: url, configuration: config, completionHandler: activated) }
     }
     func windowDidResignKey(_ notification: Notification) { replyPanel?.cancelPendingPaste() }
     func windowShouldClose(_ sender: NSWindow) -> Bool {
