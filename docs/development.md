@@ -52,5 +52,5 @@ python3 -m unittest discover -s scripts -p 'test_*.py'
 - **改动后重建或打包**。`build.py` 组装宿主，`package_plugin.py` 单独生成 `.zhplugin`。仅在双架构二进制已用当前源码编译时用 `build.py --skip-build`。
 - **验收 ZIP 和 DMG**。`verify_package_contents.py` 接受 `--app`、`--zip` 和 `--dmg`，核对应用载荷和签名。
 - **验收运行行为**。`verify_native_architecture.py` 检查原生运行，`verify_plugin_packages.py` 检查轻应用包生命周期，`verify_web_container_update.py` 检查容器更新，`verify_wechat_renderer.py` 检查排版。登录图形会话后运行，可用 `ZBOX_TEST_APP` 指定应用，默认读取 `build/zBox.app`。
-- **回归应用快切**。在已授予辅助功能权限的图形会话运行 `ZBOX_TEST_APP="$PWD/build-debug/zBox.app" python3 scripts/verify_app_switch.py`。脚本使用临时配置和测试窗口，逐次触发全局快捷键，检查窗口置前、恢复、原屏位置和切走后停止重试。接入多台显示器时会在另一块屏幕上测试恢复。
+- **回归应用快切**。在已授予辅助功能权限的图形会话运行 `ZBOX_TEST_APP="$PWD/build-debug/zBox.app" python3 scripts/verify_app_switch.py`。脚本使用临时配置和测试窗口，逐次触发全局快捷键，检查窗口置前、恢复、原屏位置和切走后停止重试。接入多台显示器时，还会测试跨屏恢复，以及按一次快捷键后同一应用的两个窗口能否在各自屏幕置前并保留最近窗口的键盘焦点。
 - **回归截图与性能**。`verify.py` 使用 Release 构建元数据。`--ui-only` 导出宿主首页截图，完整模式还验证轻应用、截图流程和空闲性能。长截图 Swift 测试会自动生成合成图片。

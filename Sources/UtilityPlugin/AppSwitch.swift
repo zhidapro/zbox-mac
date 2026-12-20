@@ -53,7 +53,13 @@ extension UtilityApp {
 
         try checkTarget()
         if app.isHidden { app.unhide() }
-        app.activate(options: [])
+        let screens = NSScreen.screens.compactMap { screen -> CGRect? in
+            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return nil }
+            return CGDisplayBounds(id.uint32Value)
+        }
+        // Default activation only brings the main and key windows forward.
+        let options: NSApplication.ActivationOptions = screens.count > 1 ? [.activateAllWindows] : []
+        app.activate(options: options)
         let trusted = ProcessInfo.processInfo.environment["TOOLBOX_TESTING"] == "1" ? AXIsProcessTrusted() :
             AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
         let application = trusted ? AXUIElementCreateApplication(app.processIdentifier) : nil
@@ -71,19 +77,25 @@ extension UtilityApp {
             let active = workspace.frontmostApplication == app && !app.isHidden
             let now = ContinuousClock.now
             if !active && now >= nextActivation && now < deadline {
-                app.activate(options: [])
+                app.activate(options: options)
                 nextActivation = now + activationInterval
             }
             if active && !trusted { break }
             let window = application.flatMap(SwitchWindow.init)
+            let visibility = active ? window?.visibility(pid: app.processIdentifier, screens: screens) : nil
             // With no geometry, still request a raise once before relying on AX focus.
-            if active, let window, window.isInFront(pid: app.processIdentifier) ?? sawWindow {
+            if let visibility, visibility.covered.isEmpty, visibility.recentInFront ?? sawWindow {
                 return t("已请求激活最近窗口。", "Recent window activation requested.")
             }
             try checkTarget()
             guard ContinuousClock.now < deadline else { break }
-            if let window {
+            if let window, let application {
                 sawWindow = true
+                if let covered = visibility?.covered, !covered.isEmpty {
+                    try window.raiseSiblings(covered, in: application, deadline: deadline, checkTarget: checkTarget)
+                    try checkTarget()
+                }
+                // Raise the original key window last so typing stays on the same display.
                 window.raise()
             }
             try await Task.sleep(for: .milliseconds(80))
@@ -123,24 +135,75 @@ struct SwitchWindow {
         AXUIElementPerformAction(element, kAXRaiseAction as CFString)
     }
 
-    func isInFront(pid: pid_t) -> Bool? {
-        guard focused, !minimized else { return false }
+    func raiseSiblings(_ frames: [CGRect], in application: AXUIElement, deadline: ContinuousClock.Instant,
+                       checkTarget: () throws -> Void) throws {
+        var pending = frames
+        for sibling in AXAccess.elements(application, kAXWindowsAttribute) {
+            guard !pending.isEmpty, ContinuousClock.now < deadline else { break }
+            guard !CFEqual(sibling, element) else { continue }
+            AXUIElementSetMessagingTimeout(sibling, 0.15)
+            guard let frame = AXAccess.rect(sibling),
+                  let index = pending.firstIndex(where: { WindowLayout.close($0, frame) }),
+                  AXAccess.value(sibling, kAXMinimizedAttribute) as? Bool != true else { continue }
+            try checkTarget()
+            guard ContinuousClock.now < deadline else { break }
+            AXUIElementPerformAction(sibling, kAXRaiseAction as CFString)
+            pending.remove(at: index)
+        }
+    }
+
+    func visibility(pid: pid_t, screens: [CGRect]) -> (recentInFront: Bool?, covered: [CGRect]) {
+        guard focused, !minimized else { return (false, []) }
         guard let frame = AXAccess.rect(element),
-              let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return nil }
-        return Self.isInFront(frame, pid: pid, windows: windows)
+              let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return (nil, []) }
+        return (Self.isInFront(frame, pid: pid, windows: windows),
+                Self.coveredSiblings(of: frame, pid: pid, windows: windows, screens: screens))
+    }
+
+    private static func normalWindow(_ info: [String: Any]) -> (pid_t, CGRect)? {
+        guard info[kCGWindowLayer as String] as? Int == 0,
+              (info[kCGWindowAlpha as String] as? Double ?? 1) > 0,
+              let owner = info[kCGWindowOwnerPID as String] as? pid_t,
+              let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+              let frame = CGRect(dictionaryRepresentation: bounds), !frame.isEmpty else { return nil }
+        return (owner, frame)
     }
 
     // WindowServer lists all displays front to back. AX and CG both use global Quartz points.
     static func isInFront(_ target: CGRect, pid: pid_t, windows: [[String: Any]]) -> Bool {
         for info in windows {
-            guard info[kCGWindowLayer as String] as? Int == 0,
-                  (info[kCGWindowAlpha as String] as? Double ?? 1) > 0,
-                  let owner = info[kCGWindowOwnerPID as String] as? pid_t,
-                  let bounds = info[kCGWindowBounds as String] as? NSDictionary,
-                  let frame = CGRect(dictionaryRepresentation: bounds),
-                  !frame.intersection(target).isEmpty else { continue }
+            guard let (owner, frame) = normalWindow(info), !frame.intersection(target).isEmpty else { continue }
             return owner == pid && WindowLayout.close(frame, target)
         }
         return false
+    }
+
+    // Only consider the topmost on-screen window of this app per other display.
+    // AX alone also lists minimized windows and windows belonging to other Spaces.
+    static func coveredSiblings(of target: CGRect, pid: pid_t, windows: [[String: Any]], screens: [CGRect]) -> [CGRect] {
+        guard screens.count > 1 else { return [] }
+        func display(_ frame: CGRect) -> Int? {
+            var best: Int?, area: CGFloat = 0
+            for (index, screen) in screens.enumerated() {
+                let overlap = frame.intersection(screen)
+                if overlap.width * overlap.height > area {
+                    area = overlap.width * overlap.height
+                    best = index
+                }
+            }
+            return best
+        }
+        guard let recentDisplay = display(target) else { return [] }
+        var seen: Set<Int> = [recentDisplay]
+        var covers: [CGRect] = [], covered: [CGRect] = []
+        for info in windows {
+            guard let (owner, frame) = normalWindow(info) else { continue }
+            if owner != pid { covers.append(frame); continue }
+            guard let index = display(frame), seen.insert(index).inserted else { continue }
+            let portion = frame.intersection(screens[index])
+            if covers.contains(where: { !$0.intersection(portion).isEmpty }) { covered.append(frame) }
+            if seen.count == screens.count { break }
+        }
+        return covered
     }
 }

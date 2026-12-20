@@ -64,10 +64,17 @@ def verify_switch(root):
         command("shortcut.bind", key=key, code="90", flags="1835008")
         assert command("shortcut.inspect", key=key)["registered"] == "true"
         with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as process:
-            target()
+            screens = target()["screens"]
             ax = command("invoke", plugin=switch, command="utility.test", operation="ax.inspect", pid=str(process.pid))
             assert ax["trusted"] == "true", "App switch needs Accessibility access for this test"
-            for case in ["covered", "hidden", "empty", "restore", "cancel", "supersede"]:
+            # "restore" leaves the key window on the other screen. Cover only its sibling here.
+            dual = ["dual", "dual-retry"] if screens > 1 else []
+            if not dual:
+                print("dual and dual-retry skipped (need two displays)")
+            for case in ["covered", "hidden", "empty", "restore", *dual, "cancel", "supersede"]:
+                if case == "dual":
+                    target("pair")
+                    wait(target, lambda s: s["active"] and s["key"] and s["separateScreens"] and s["siblingVisible"])
                 # End the previous activation before preparing a new minimized window.
                 focus_source()
                 if case == "restore" and target()["screens"] > 1:
@@ -81,6 +88,8 @@ def verify_switch(root):
                     target("minimize")
                     wait(target, lambda s: s["minimized"] and not s["visible"])
                 focus_source()
+                if case in dual:
+                    wait(target, lambda s: s["visible"] and not s["siblingVisible"])
                 before = target("cancel" if case == "supersede" else case)
                 assert before["minimized"] == minimize, (case, before)
                 command("shortcut.key", code="90")
@@ -98,8 +107,12 @@ def verify_switch(root):
                 else:
                     # Ignore any transient key/visible state while the window is still transitioning.
                     after = wait(target, lambda s: not s["busy"] and s["active"] and s["key"]
-                                 and s["visible"] and not s["minimized"])
+                                 and s["visible"] and not s["minimized"] and (case not in dual or s["siblingVisible"]))
                     assert command("inspect")["frontmostBundle"] == bundle
+                if case in dual:
+                    assert after["separateScreens"] and after["siblingFrame"] == before["siblingFrame"], (case, before, after)
+                    if case == "dual-retry":
+                        target("single")
                 assert after["frame"] == before["frame"], (case, before, after)
                 assert after["reopens"] == 0, (case, after)
                 print(f"{case} passed on {after['screens']} display(s)")

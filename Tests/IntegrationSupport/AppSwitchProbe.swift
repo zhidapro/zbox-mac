@@ -24,11 +24,22 @@ final class ProbeWindow: NSWindow {
 
 final class Delegate: NSObject, NSApplicationDelegate {
     private var reopens = 0
-    let window = ProbeWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 220),
-                             styleMask: [.titled, .miniaturizable], backing: .buffered, defer: false)
+    private let originalOrigin = NSPoint(x: Double(CommandLine.arguments[1])!, y: Double(CommandLine.arguments[2])!)
+    private var sibling: ProbeWindow?
+    let window = makeWindow()
+
+    private static func makeWindow() -> ProbeWindow {
+        ProbeWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 220),
+                    styleMask: [.titled, .miniaturizable], backing: .buffered, defer: false)
+    }
 
     func applicationDidBecomeActive(_ notification: Notification) {
         if busy && phase == "covered" { window.orderBack(nil) }
+        if phase == "dual-retry" {
+            // Keep the recent window in front while the other display still needs a raise.
+            deadline = ProcessInfo.processInfo.systemUptime + 0.18
+            sibling?.orderBack(nil)
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -38,7 +49,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         window.title = "App switch test"
-        window.setFrameOrigin(NSPoint(x: Double(CommandLine.arguments[1])!, y: Double(CommandLine.arguments[2])!))
+        window.setFrameOrigin(originalOrigin)
         window.makeKeyAndOrderFront(nil)
         DispatchQueue.global().async {
             while let command = readLine() {
@@ -57,17 +68,35 @@ final class Delegate: NSObject, NSApplicationDelegate {
                 window.setFrameOrigin(NSPoint(x: screen.visibleFrame.midX - window.frame.width / 2,
                                               y: screen.visibleFrame.midY - window.frame.height / 2))
             }
+        case "pair":
+            let other = Self.makeWindow()
+            other.setFrameOrigin(originalOrigin)
+            other.title = "App switch sibling"
+            other.isReleasedWhenClosed = false
+            other.orderFront(nil)
+            sibling = other
+            window.makeKeyAndOrderFront(nil)
+        case "dual", "dual-retry": phase = command
+        case "single":
+            phase = ""
+            sibling?.close()
+            sibling = nil
         case "covered", "empty", "restore", "cancel":
             phase = command
             deadline = ProcessInfo.processInfo.systemUptime + (command == "cancel" ? 0.4 : 0.18)
         default: break
         }
-        let state: [String: Any] = [
+        var state: [String: Any] = [
             "active": NSApp.isActive, "key": window.isKeyWindow, "minimized": window.isMiniaturized,
             "hidden": NSApp.isHidden, "reopens": reopens,
             "visible": window.isVisible && window.occlusionState.contains(.visible),
             "frame": NSStringFromRect(window.frame), "screens": NSScreen.screens.count, "busy": busy
         ]
+        if let sibling {
+            state["siblingFrame"] = NSStringFromRect(sibling.frame)
+            state["siblingVisible"] = sibling.isVisible && sibling.occlusionState.contains(.visible)
+            state["separateScreens"] = sibling.screen != nil && window.screen != nil && sibling.screen != window.screen
+        }
         print(String(decoding: try! JSONSerialization.data(withJSONObject: state), as: UTF8.self))
         fflush(stdout)
     }
