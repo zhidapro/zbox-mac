@@ -30,10 +30,18 @@ window.__imageRegression = null;
     tool('watermark');
     waterImage=null;
     change('#waterKind','image');
+    const center = () => {
+      const rect = feedback.getBoundingClientRect();
+      return [rect.left + rect.width / 2, rect.top + rect.height / 2];
+    };
+    showFeedback('已复制');
+    const successCenter = center();
+    check(feedback.offsetHeight === 30, 'compact success height');
     await exportAll();
     check(!feedback.hidden && feedback.textContent.includes('水印'),'missing watermark reported');
     check(feedback.getAttribute('role')==='status' && getComputedStyle(feedback).pointerEvents==='none','non-blocking status');
     check(feedback.offsetWidth < 400 && feedback.offsetHeight === 40,'compact dimensions');
+    check(center().every((value, axis) => Math.abs(value - successCenter[axis]) < 1), 'success and error share a center');
     await wait(1000);
     await exportAll();
     await wait(1200);

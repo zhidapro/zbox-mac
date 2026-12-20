@@ -4,6 +4,73 @@ import ToolboxCore
 import ToolboxUI
 
 extension HostWindow {
+    func timestampSettings(to base: NSStackView) {
+        let id = "official.timestamp", settings = readToolSettings(id)
+        let common = [
+            (t("跟随系统", "System"), "local"), ("UTC", "UTC"),
+            (t("上海", "Shanghai"), "Asia/Shanghai"), (t("香港", "Hong Kong"), "Asia/Hong_Kong"),
+            (t("台北", "Taipei"), "Asia/Taipei"), (t("东京", "Tokyo"), "Asia/Tokyo"),
+            (t("新加坡", "Singapore"), "Asia/Singapore"), (t("纽约", "New York"), "America/New_York"),
+            (t("洛杉矶", "Los Angeles"), "America/Los_Angeles"), (t("伦敦", "London"), "Europe/London"),
+            (t("巴黎", "Paris"), "Europe/Paris"), (t("悉尼", "Sydney"), "Australia/Sydney")
+        ]
+        let pinned = Set(common.map { $0.1 })
+        let other = TimeZone.knownTimeZoneIdentifiers.filter { !pinned.contains($0) }.map { identifier in
+            (String(identifier.split(separator: "/").last ?? "").replacingOccurrences(of: "_", with: " "), identifier)
+        }.sorted { $0.0 < $1.0 }
+        let zones = common + other
+        let selected = zones.first { $0.1 == settings["timeZone"] }?.1 ?? "local"
+        let zoneTitle = t("默认时区", "Default time zone")
+        let zone = Popup(zones, selected: selected) { [weak self] in
+            self?.saveToolSetting(id, key: "timeZone", value: $0)
+        }
+        zone.identifier = NSUserInterfaceItemIdentifier("timestamp.timeZone")
+        zone.setAccessibilityLabel(zoneTitle)
+        for (item, choice) in zip(zone.itemArray, zones) { item.toolTip = choice.1 == "local" ? TimeZone.current.identifier : choice.1 }
+        let identifier = selected == "local" ? TimeZone.current.identifier : selected
+        let unitTitle = t("默认单位", "Default unit")
+        let unit = Popup([(t("秒 (s)", "Seconds"), "s"), (t("毫秒 (ms)", "Milliseconds"), "ms")], selected: settings["unit"] ?? "s") { [weak self] in
+            self?.saveToolSetting(id, key: "unit", value: $0)
+        }
+        unit.identifier = NSUserInterfaceItemIdentifier("timestamp.unit")
+        unit.setAccessibilityLabel(unitTitle)
+        pluginRows(t("基础设置", "Basic settings"), [
+            (zoneTitle, t("下次打开窗口时使用", "New windows use") + " " + identifier, zone),
+            (unitTitle, t("下次打开窗口时生效。粘贴 10 位或 13 位时间戳时自动识别单位。", "Applies to new windows. Pasted 10- and 13-digit timestamps are detected automatically."), unit)
+        ], to: base)
+    }
+
+    func networkAssistantSettings(to base: NSStackView) {
+        let id = "official.network-assistant", settings = readToolSettings(id)
+        let autoTitle = t("打开时自动检测网络概览", "Check network overview on open")
+        let auto = toggle(settings["autoCheck"] == "true") { [weak self] in
+            self?.saveToolSetting(id, key: "autoCheck", value: String($0))
+        }
+        auto.identifier = NSUserInterfaceItemIdentifier("network-assistant.autoCheck")
+        auto.setAccessibilityLabel(autoTitle)
+        let hideTitle = t("默认隐藏 IP", "Hide IP addresses by default")
+        let hide = toggle(settings["hideIP"] == "true") { [weak self] in
+            self?.saveToolSetting(id, key: "hideIP", value: String($0))
+        }
+        hide.identifier = NSUserInterfaceItemIdentifier("network-assistant.hideIP")
+        hide.setAccessibilityLabel(hideTitle)
+        let timeoutTitle = t("请求超时", "Request timeout")
+        let seconds = ["3", "5", "10", "15"]
+        let selected = settings["timeout"].flatMap { seconds.contains($0) ? $0 : nil } ?? "5"
+        let timeout = Popup(seconds.map { (t("\($0) 秒", "\($0) seconds"), $0) }, selected: selected) { [weak self] in
+            self?.saveToolSetting(id, key: "timeout", value: $0)
+        }
+        timeout.identifier = NSUserInterfaceItemIdentifier("network-assistant.timeout")
+        timeout.setAccessibilityLabel(timeoutTitle)
+        pluginRows(t("基础设置", "Basic settings"), [
+            (autoTitle, t("新开窗口时读取本机 IP、查询公网 IPv4 并测试连通性。网站分流始终手动启动。", "Read the local IP, check public IPv4 and test connectivity in new windows. Website checks on the split routing tab always start manually."), auto),
+            (hideTitle, t("新开窗口时遮挡 IP 地址，复制报告时也会隐藏。", "Mask IP addresses in new windows and copied reports."), hide),
+            (timeoutTitle, t("超过设定时间后，可单独重试失败的项目。", "You can retry individual checks that time out."), timeout)
+        ], to: base)
+        let privacy = t("检测时会访问第三方服务，查询归属地时会将公网 IP 发给 IP.SB。关闭窗口后清除本次检测结果。", "Checks contact third-party services. Location lookups send the public IP to IP.SB. Closing the window clears the results.")
+        if matches(privacy) { add(label(privacy, size: 12, secondary: true), to: base) }
+    }
+
     func notesExportSettings(to base: NSStackView) {
         let id = "official.notes-export"
         let reminder = toggle(readToolSettings(id)["confirmBeforeClosing"] == "true") { [weak self] in

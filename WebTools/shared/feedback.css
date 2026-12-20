@@ -1,7 +1,7 @@
 .zbox-feedback {
   position: fixed;
   z-index: 2147483647;
-  top: 33.333%;
+  top: var(--feedback-center);
   left: 50%;
   transform: translate(-50%, -50%);
   box-sizing: border-box;
@@ -19,6 +19,9 @@
   font: 550 14px/20px -apple-system, BlinkMacSystemFont, sans-serif;
   overflow-wrap: anywhere;
   pointer-events: none;
+}
+.zbox-feedback:not(.is-error) {
+  padding-block: 4px;
 }
 .zbox-feedback[hidden] { display: none; }
 .zbox-feedback-icon {

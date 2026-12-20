@@ -165,6 +165,37 @@ extension HostApp {
             respond("launcher", ["ids": tiles(root).joined(separator: ","), "query": window.homeQuery,
                                  "immediate": String(window.search?.sendsSearchStringImmediately == true),
                                  "searchFocused": String(window.search?.currentEditor() != nil)])
+        case "ui.drag":
+            guard let window, let root = window.contentView,
+                  let from = request.values["from"], let to = request.values["to"] else { respond("error"); return }
+            root.layoutSubtreeIfNeeded()
+            func find(_ view: NSView, _ id: String) -> NSView? {
+                if view.identifier?.rawValue == id { return view }
+                return view.subviews.lazy.compactMap { find($0, id) }.first
+            }
+            guard let source = find(root, from) as? HotNewsHandle, let target = find(root, to) as? HotNewsHandle else {
+                respond("error"); return
+            }
+            func mouse(_ type: NSEvent.EventType, at view: NSView) -> NSEvent? {
+                let point = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+                return NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                                         timestamp: ProcessInfo.processInfo.systemUptime,
+                                         windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                                         clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)
+            }
+            guard let down = mouse(.leftMouseDown, at: source), let move = mouse(.leftMouseDragged, at: target),
+                  let up = mouse(.leftMouseUp, at: target),
+                  root.hitTest(root.superview?.convert(down.locationInWindow, from: nil) ?? down.locationInWindow) === source else {
+                respond("error"); return
+            }
+            source.mouseDown(with: down)
+            source.mouseDragged(with: move)
+            if let path = request.values["export"], let rep = root.bitmapImageRepForCachingDisplay(in: root.bounds) {
+                root.cacheDisplay(in: root.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+            }
+            source.mouseUp(with: up)
+            respond()
         case "ui.click":
             func find(_ view: NSView) -> NSView? {
                 let matches = request.values["identifier"].map { view.identifier?.rawValue == $0 } ?? (view.accessibilityLabel() == request.values["title"])

@@ -4,6 +4,50 @@ import ToolboxCore
 @testable import zBox
 
 final class WebEntryTests: XCTestCase {
+    @MainActor func testTimestampSettingsAndLocalizedHomeSearch() throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data("{}".utf8).write(to: root.appendingPathComponent("registry.json"))
+        let host = HostApp(), id = "official.timestamp"
+        host.runtime = try PluginRuntime(dataRootOverride: root, bundledRoot: root)
+        var manifest = Manifest(id: id, name: "Unix时间戳", runtime: "web", entry: "index.html", capabilities: ["clipboard.writeText", "settings.read"])
+        manifest.preparesClose = false
+        host.runtime.manifests[id] = manifest
+        host.runtime.states[id] = PluginState(installed: true, enabled: true)
+        XCTAssertEqual(HostTools.entry(id), .window)
+        XCTAssertNil(host.preferences.shortcuts[id])
+        let window = HostWindow(host: host)
+        defer { window.close() }
+        func views(_ root: NSView) -> [NSView] { [root] + root.subviews.flatMap(views) }
+        func picker(_ key: String) throws -> Popup {
+            try XCTUnwrap(views(try XCTUnwrap(window.contentView)).first { $0.identifier?.rawValue == "timestamp." + key } as? Popup)
+        }
+        for (language, query, title) in [("zh-CN", "timestamp", "Unix时间戳"), ("en", "时间戳", "Unix Timestamp")] {
+            host.preferences.language = language
+            host.runtime.broadcast(host.context)
+            window.navigate("home")
+            window.homeQuery = query
+            window.updateHomeTools()
+            let tiles = views(try XCTUnwrap(window.homeResults)).compactMap { $0 as? LauncherTile }
+            XCTAssertEqual(tiles.map(\.id), [id])
+            XCTAssertEqual(tiles.first?.accessibilityLabel(), title)
+            window.navigate(id)
+            XCTAssertEqual(Set(window.categories.keys), language == "en" ? ["Basic settings", "App shortcuts"] : ["基础设置", "应用快捷键"])
+            for (key, initial, saved) in [("timeZone", "local", "America/New_York"), ("unit", "s", "ms")] {
+                let control = try picker(key)
+                XCTAssertEqual(control.choices[control.indexOfSelectedItem].1, language == "en" ? saved : initial)
+                if language == "zh-CN" {
+                    control.selectItem(at: try XCTUnwrap(control.choices.firstIndex { $0.1 == saved }))
+                    control.changed()
+                }
+            }
+        }
+        XCTAssertEqual(host.runtime.settingsValues(id), ["timeZone": "America/New_York", "unit": "ms"])
+        XCTAssertTrue(host.runtime.runs.isEmpty)
+    }
+
     @MainActor func testWebEditorsOpenFromHomeAndShortcutAndReuseWindow() async throws {
         _ = NSApplication.shared
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -18,15 +62,22 @@ final class WebEntryTests: XCTestCase {
         let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("WebTools")
 
-        for name in ["json", "diff", "image-workbench", "sql"] {
+        for name in ["json", "diff", "image-workbench", "sql", "timestamp"] {
             let id = "official." + name, package = host.runtime.package(id)
             try FileManager.default.createDirectory(at: package.deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: sources.appendingPathComponent(name), to: package)
             for file in try FileManager.default.contentsOfDirectory(at: sources.appendingPathComponent("shared"), includingPropertiesForKeys: nil) {
                 try FileManager.default.copyItem(at: file, to: package.appendingPathComponent(file.lastPathComponent))
             }
-            var manifest = Manifest(id: id, name: name, runtime: "web", entry: "index.html", capabilities: name == "image-workbench" ? ["file.export", "settings.open"] : ["clipboard.writeText"])
-            if name == "image-workbench" { manifest.minimumHostVersion = "0.11.37" }
+            let capabilities: [String]
+            switch name {
+            case "image-workbench": capabilities = ["file.export", "settings.open"]
+            case "timestamp": capabilities = ["clipboard.writeText", "settings.read"]
+            default: capabilities = ["clipboard.writeText"]
+            }
+            var manifest = Manifest(id: id, name: name, runtime: "web", entry: "index.html", capabilities: capabilities)
+            if name == "image-workbench" || name == "timestamp" { manifest.minimumHostVersion = "0.11.37" }
+            if name == "timestamp" { manifest.preparesClose = false }
             try JSONEncoder().encode(manifest).write(to: package.appendingPathComponent("manifest.json"))
             host.runtime.manifests[id] = manifest
             host.runtime.states[id] = PluginState(installed: true, enabled: true)

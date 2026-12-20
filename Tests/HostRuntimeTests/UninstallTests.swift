@@ -46,14 +46,14 @@ final class UninstallTests: XCTestCase {
         let window = HostWindow(host: host)
         defer { window.close() }
         let expected: [[String]] = [
-            ["official.diff", "official.json", "official.sql", "official.colorpicker", "official.image-workbench"],
+            ["official.diff", "official.json", "official.sql", "official.timestamp", "official.network-assistant", "official.colorpicker", "official.image-workbench"],
             ["official.wechat-editor"],
-            ["official.calendar", "official.daily-reminder"]
+            ["official.calendar", "official.daily-reminder", "official.hot-news"]
         ]
         for language in ["zh-CN", "en"] {
             host.preferences.language = language
             window.marketCategory = 0; window.navigate("discover")
-            let names = language == "en" ? ["All 20", "Productivity 12", "Development 5", "Content Creation 1", "Everyday 2"] : ["全部 20", "办公效率 12", "研发设计 5", "内容创作 1", "生活日常 2"]
+            let names = language == "en" ? ["All 24", "Productivity 13", "Development 7", "Content Creation 1", "Everyday 3"] : ["全部 24", "办公效率 13", "研发设计 7", "内容创作 1", "生活日常 3"]
             let buttons = views(in: window.contentView!).compactMap { ($0 as? NSButton)?.title }.filter { names.contains($0) }
             XCTAssertEqual(buttons, names)
             for (offset, ids) in expected.enumerated() {
@@ -64,6 +64,50 @@ final class UninstallTests: XCTestCase {
                 XCTAssertEqual(views(in: window.marketResults!).compactMap { ($0 as? NSTextField)?.stringValue }.filter { $0 == category }.count, ids.count)
             }
         }
+    }
+
+    @MainActor func testNetworkAssistantSettingsAndHomeVisibility() throws {
+        _ = NSApplication.shared
+        let host = HostApp(), id = "official.network-assistant"
+        host.runtime = try fixture(fresh: true)
+        XCTAssertEqual(HostTools.entry(id), .window)
+        XCTAssertNil(host.preferences.shortcuts[id])
+        let window = HostWindow(host: host)
+        defer { window.close() }
+        func control<T: NSView>(_ key: String, as type: T.Type) throws -> T {
+            try XCTUnwrap(views(in: try XCTUnwrap(window.contentView)).first {
+                $0.identifier?.rawValue == "network-assistant." + key
+            } as? T)
+        }
+        for (language, title, query) in [("zh-CN", "网络助手", "Network Assistant"), ("en", "Network Assistant", "网站分流")] {
+            host.preferences.language = language
+            host.runtime.broadcast(host.context)
+            window.navigate("home")
+            window.homeQuery = query
+            window.updateHomeTools()
+            let tiles = views(in: try XCTUnwrap(window.homeResults)).compactMap { $0 as? LauncherTile }
+            XCTAssertEqual(tiles.map(\.id), [id])
+            XCTAssertEqual(tiles.first?.accessibilityLabel(), title)
+            window.navigate(id)
+            XCTAssertEqual(Set(window.categories.keys), language == "en" ? ["Basic settings", "App shortcuts"] : ["基础设置", "应用快捷键"])
+            for key in ["autoCheck", "hideIP"] {
+                let toggle = try control(key, as: Toggle.self)
+                XCTAssertEqual(toggle.state, language == "en" ? .on : .off)
+                if language == "zh-CN" { toggle.callback(true) }
+            }
+            let timeout = try control("timeout", as: Popup.self)
+            XCTAssertEqual(timeout.choices.map { $0.1 }, ["3", "5", "10", "15"])
+            XCTAssertEqual(timeout.choices[timeout.indexOfSelectedItem].1, language == "en" ? "10" : "5")
+            if language == "zh-CN" {
+                timeout.selectItem(at: 2)
+                timeout.changed()
+            }
+        }
+        host.runtime.setEnabled(id, false) { XCTAssertTrue($0) }
+        window.navigate("home")
+        XCTAssertFalse(views(in: try XCTUnwrap(window.homeResults)).contains { ($0 as? LauncherTile)?.id == id })
+        XCTAssertTrue(host.runtime.runs.isEmpty)
+        XCTAssertEqual(host.runtime.settingsValues(id), ["autoCheck": "true", "hideIP": "true", "timeout": "10"])
     }
 
     @MainActor func testUninstallRefreshesBothListsAndReinstallRestoresThem() throws {

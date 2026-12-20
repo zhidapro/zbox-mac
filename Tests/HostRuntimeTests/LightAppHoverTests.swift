@@ -11,6 +11,66 @@ final class LightAppHoverTests: XCTestCase {
         override var isKeyWindow: Bool { true }
     }
 
+    func testHomeHoverRequiresMovementAndClearsBeforeOpening() throws {
+        _ = NSApplication.shared
+        let window = PointerWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 80), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let normal = NSImage(size: NSSize(width: 2, height: 2)), hover = NSImage(size: NSSize(width: 3, height: 3))
+        func tile(_ id: String, x: CGFloat) -> LauncherTile {
+            let view = LauncherTile(id: id, name: id, icon: "box", imageForState: { active, _ in active ? hover : normal },
+                                    shortcut: ("", false, ""), shortcutUnavailable: false, showsShortcut: false)
+            view.setFrameOrigin(NSPoint(x: x, y: 0))
+            window.contentView?.addSubview(view)
+            return view
+        }
+        let first = tile("first", x: 0), second = tile("second", x: 190)
+        let firstIcon = try XCTUnwrap(first.subviews.first { $0 is NSImageView } as? NSImageView)
+        let secondIcon = try XCTUnwrap(second.subviews.first { $0 is NSImageView } as? NSImageView)
+        func event(_ type: NSEvent.EventType) throws -> NSEvent {
+            if type == .mouseEntered || type == .mouseExited {
+                return try XCTUnwrap(NSEvent.enterExitEvent(with: type, location: window.pointer, modifierFlags: [], timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+            }
+            return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: window.pointer, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0))
+        }
+        func move(to x: CGFloat) {
+            window.pointer.x = x
+            LauncherTile.trackPointer(in: window, at: window.pointer)
+        }
+        window.orderFront(nil)
+        first.updateTrackingAreas(); second.updateTrackingAreas()
+        first.mouseEntered(with: try event(.mouseEntered))
+        XCTAssertTrue(firstIcon.image === normal && secondIcon.image === normal)
+        XCTAssertTrue(first.trackingAreas.contains { $0.rect == first.bounds.intersection(first.visibleRect) })
+        move(to: 21)
+        XCTAssertTrue(firstIcon.image === hover)
+        move(to: 210)
+        XCTAssertTrue(firstIcon.image === normal && secondIcon.image === hover)
+        first.mouseExited(with: try event(.mouseExited))
+        XCTAssertTrue(secondIcon.image === hover)
+
+        var opened = false
+        second.open = { opened = true; XCTAssertTrue(secondIcon.image === normal) }
+        second.mouseDown(with: try event(.leftMouseDown))
+        XCTAssertTrue(secondIcon.image === normal)
+        second.mouseUp(with: try event(.leftMouseUp))
+        XCTAssertTrue(opened)
+        second.updateTrackingAreas()
+        second.mouseEntered(with: try event(.mouseEntered))
+        move(to: 211)
+        XCTAssertTrue(secondIcon.image === normal)
+        move(to: 185)
+        move(to: 210)
+        XCTAssertTrue(secondIcon.image === hover)
+        LightAppHover.clear(in: window)
+        XCTAssertTrue(secondIcon.image === normal)
+        first.setHovered(true)
+        first.removeFromSuperview()
+        XCTAssertTrue(firstIcon.image === normal)
+    }
+
     func testMovingBetweenCardsRestoresPreviousIconAndLateExitKeepsCurrentCard() throws {
         _ = NSApplication.shared
         let first = CardButton(action: {}), second = DiscoveryCard()

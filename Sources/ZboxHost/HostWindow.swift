@@ -43,32 +43,34 @@ class HostBackdrop: Surface {
 final class LightAppHover: NSObject {
     private static weak var current: LightAppHover?
     private weak var view: NSView?
-    private weak var picture: NSImageView?
-    private var normalImage: NSImage?
-    private var hoverImage: NSImage?
+    private var updateImage: ((Bool) -> Void)?
     private(set) var hovered = false
 
-    init(view: NSView) { self.view = view }
+    init(view: NSView, updateImage: ((Bool) -> Void)? = nil) {
+        self.view = view; self.updateImage = updateImage
+    }
     func configure(_ picture: NSImageView, hoverImage: NSImage?) {
-        self.picture = picture; normalImage = picture.image; self.hoverImage = hoverImage ?? picture.image
+        let normal = picture.image
+        updateImage = { [weak picture] active in picture?.image = active ? hoverImage ?? normal : normal }
     }
     func setHovered(_ value: Bool) {
+        guard hovered != value else { return }
         if value {
-            if Self.current !== self { Self.current?.setHovered(false) }
+            Self.current?.setHovered(false)
             Self.current = self
         } else if Self.current === self { Self.current = nil }
-        hovered = value; picture?.image = value ? hoverImage : normalImage; view?.needsDisplay = true
+        hovered = value; updateImage?(value); view?.needsDisplay = true
     }
     static func clear(in window: NSWindow) {
         if current?.view?.window === window { current?.setHovered(false) }
     }
-    func updateTrackingAreas() {
+    func updateTrackingAreas(activateOnRefresh: Bool = true) {
         guard let view else { return }
         view.trackingAreas.forEach(view.removeTrackingArea)
         // On recent macOS versions visibleRect can extend beyond an unclipped card's bounds.
         let rect = view.bounds.intersection(view.visibleRect)
         if !rect.isEmpty { view.addTrackingArea(NSTrackingArea(rect: rect, options: [.activeInKeyWindow, .mouseEnteredAndExited], owner: view)) }
-        refresh()
+        if activateOnRefresh || hovered { refresh() }
     }
     func refresh() {
         guard let view, let window = view.window, window.isKeyWindow, window.isVisible, !view.isHiddenOrHasHiddenAncestor else { setHovered(false); return }
@@ -125,7 +127,8 @@ final class LauncherTile: NSView, NSDraggingSource {
     private let picture = NSImageView()
     private let icon: String
     private let imageForState: (Bool, Bool) -> NSImage?
-    private var hovered = false
+    private lazy var hoverState = LightAppHover(view: self) { [weak self] in self?.refreshImage(hovered: $0) }
+    private static weak var clicked: LauncherTile?
     private var pressed = false {
         didSet { needsDisplay = true }
     }
@@ -136,7 +139,7 @@ final class LauncherTile: NSView, NSDraggingSource {
          shortcut: (title: String, configured: Bool, help: String), shortcutUnavailable: Bool, showsShortcut: Bool) {
         self.id = id; self.icon = icon; self.imageForState = imageForState
         super.init(frame: CGRect(x: 0, y: 0, width: 180, height: 70))
-        refreshImage(); picture.translatesAutoresizingMaskIntoConstraints = false; addSubview(picture)
+        refreshImage(hovered: false); picture.translatesAutoresizingMaskIntoConstraints = false; addSubview(picture)
         let text = label(name, size: 12, weight: .semibold)
         text.lineBreakMode = .byTruncatingTail; text.maximumNumberOfLines = 1
         let content = stack([text], spacing: 3)
@@ -165,34 +168,50 @@ final class LauncherTile: NSView, NSDraggingSource {
     override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func updateTrackingAreas() {
-        super.updateTrackingAreas(); trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.activeInKeyWindow, .mouseEnteredAndExited, .inVisibleRect], owner: self))
+        super.updateTrackingAreas()
+        hoverState.updateTrackingAreas(activateOnRefresh: false)
     }
-    override func mouseEntered(with event: NSEvent) { setHovered(true) }
-    override func mouseExited(with event: NSEvent) { setHovered(false) }
-    func setHovered(_ value: Bool) {
-        guard hovered != value else { return }
-        hovered = value; needsDisplay = true; refreshImage()
+    // AppKit can synthesize entry on layout and send the first move only to the window.
+    static func trackPointer(in window: NSWindow, at location: NSPoint) {
+        guard window.isKeyWindow, let root = window.contentView else { return }
+        let point = root.superview?.convert(location, from: nil) ?? location
+        let tile = root.hitTest(point) as? LauncherTile
+        if tile !== clicked { clicked = nil }
+        guard let tile, tile !== clicked, !tile.pressed, !tile.dragged else {
+            LightAppHover.clear(in: window)
+            return
+        }
+        tile.setHovered(true)
     }
+    override func mouseExited(with event: NSEvent) {
+        if Self.clicked === self, !bounds.contains(convert(event.locationInWindow, from: nil)) { Self.clicked = nil }
+        setHovered(false)
+    }
+    func setHovered(_ value: Bool) { hoverState.setHovered(value) }
     override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow == nil { pressed = false; dragged = false; setHovered(false) }
+        if newWindow == nil {
+            if Self.clicked === self { Self.clicked = nil }
+            pressed = false; dragged = false; setHovered(false)
+        }
         super.viewWillMove(toWindow: newWindow)
     }
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        refreshImage()
+        refreshImage(hovered: hoverState.hovered)
     }
-    private func refreshImage() {
+    private func refreshImage(hovered: Bool) {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         picture.image = imageForState(hovered, dark) ?? Assets.toolImage(icon, hovered: hovered)
             ?? NSImage(systemSymbolName: "shippingbox", accessibilityDescription: nil)
     }
     override func draw(_ dirtyRect: NSRect) {
         let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 10, yRadius: 10)
-        (pressed ? Style.adaptive(0xDDE9FF, 0x283B60, rose: 0xECD4DA, lavender: 0xE0D5FF, minimal: (0xE8E8E8, 0x424242)) : hovered ? Style.soft : Style.surface).setFill(); path.fill()
+        (pressed ? Style.adaptive(0xDDE9FF, 0x283B60, rose: 0xECD4DA, lavender: 0xE0D5FF, minimal: (0xE8E8E8, 0x424242)) : hoverState.hovered ? Style.soft : Style.surface).setFill(); path.fill()
         (pressed ? Style.adaptive(0xA9C6FC, 0x5073AB, rose: 0xD5A8B5, lavender: 0xBFA7FF, minimal: (0x8A8A8A, 0x808080)) : Style.line).setStroke(); path.stroke()
     }
     override func mouseDown(with event: NSEvent) {
+        Self.clicked = self
+        if let window { LightAppHover.clear(in: window) }
         window?.makeFirstResponder(self); pressed = true; dragged = false
         pressLocation = event.locationInWindow
     }
@@ -202,6 +221,7 @@ final class LauncherTile: NSView, NSDraggingSource {
     }
     private func activate() {
         setHovered(false)
+        displayIfNeeded()
         open?()
     }
     override func accessibilityPerformPress() -> Bool { activate(); return true }
@@ -269,6 +289,8 @@ final class HostWindow: NSWindow {
     weak var replyFilter: NSPopUpButton?
     weak var replyCount: NSTextField?
     weak var replyFeedback: NSTextField?
+    weak var promptCount: NSTextField?
+    weak var promptExport: ActionButton?
     var homeResults: NSStackView?
     private var homeTiles: [String: LauncherTile] = [:]
     private var homeRows: [NSStackView] = []
@@ -317,6 +339,9 @@ final class HostWindow: NSWindow {
     override func performClose(_ sender: Any?) { miniaturize(sender) }
     override func resignKey() { LightAppHover.clear(in: self); super.resignKey() }
     override func sendEvent(_ event: NSEvent) {
+        if page == "home", event.type == .mouseMoved {
+            LauncherTile.trackPointer(in: self, at: event.locationInWindow)
+        }
         if let header = windowHeader, handleTitlebarDrag(event, in: header.convert(header.bounds, to: nil)) { return }
         super.sendEvent(event)
     }
@@ -328,6 +353,7 @@ final class HostWindow: NSWindow {
     }
     func render() {
         pendingRuntimeRender = false
+        acceptsMouseMovedEvents = page == "home"
         homeTiles.removeAll(); homeRows.removeAll(); visibleHomeIDs = nil; previewMove = nil
         if let inputSourceObserver { DistributedNotificationCenter.default().removeObserver(inputSourceObserver); self.inputSourceObserver = nil }
         inputRuleFilter = nil
@@ -554,7 +580,18 @@ final class HostWindow: NSWindow {
         guard let body = homeResults else { return }
         let installed = host.preferences.order.filter { host.runtime.states[$0]?.installed == true && (host.runtime.states[$0]?.enabled == true || HostTools.entry($0) == .settings) }
         let names = host.runtime.names
-        let ids = installed.filter { homeQuery.isEmpty || ((names[$0] ?? $0).localizedCaseInsensitiveContains(homeQuery) || ($0 == "official.input-source" && "Input Switch 输入法切换".localizedCaseInsensitiveContains(homeQuery)) || ($0 == "official.daily-reminder" && "Habit Reminders".localizedCaseInsensitiveContains(homeQuery))) }
+        let ids = installed.filter { id in
+            if homeQuery.isEmpty || (names[id] ?? id).localizedCaseInsensitiveContains(homeQuery) { return true }
+            switch id {
+            case "official.input-source": return "Input Switch 输入法切换".localizedCaseInsensitiveContains(homeQuery)
+            case "official.daily-reminder": return "Habit Reminders".localizedCaseInsensitiveContains(homeQuery)
+            case "official.prompt-library": return "提示词库 提示词管理 提示词市场 Prompt Library promptlibrary tishiciku".localizedCaseInsensitiveContains(homeQuery)
+            case "official.network-assistant": return "Network Assistant 网络助手 本机 IP 本机IP 局域网 网关 子网掩码 公网 IP IPv4 IPv6 网站连通性 网站分流".localizedCaseInsensitiveContains(homeQuery)
+            case "official.hot-news": return "热点新闻 热搜 热榜 Trending News Hot News hotnews redianxinwen".localizedCaseInsensitiveContains(homeQuery)
+            case "official.timestamp": return "Unix Timestamp Unix时间戳 Unix 时间戳 日期时间转换".localizedCaseInsensitiveContains(homeQuery)
+            default: return false
+            }
+        }
         guard ids != visibleHomeIDs else { return }
         visibleHomeIDs = ids
         body.arrangedSubviews.filter { !($0 is NSStackView) }.forEach { $0.removeFromSuperview() }
@@ -727,6 +764,21 @@ final class HostWindow: NSWindow {
         let results = stack([], spacing: 23); marketResults = results; add(results, to: body)
         updateMarketTools()
     }
+    func discoverySummary(_ item: HostTools.App) -> String {
+        switch item.id {
+        case "official.input-source": return t(item.summary, "Select input sources automatically for each app, preserving temporary manual choices.")
+        case "official.recorder": return t(item.summary, "Record microphone and system audio, pause, resume and save automatically.")
+        case "official.notes-export": return t(item.summary, "Export notes and attachments as Markdown or HTML.")
+        case "official.prompt-library": return t(item.summary, "Organize prompts with groups and tags, fill variables, copy prompts and explore marketplaces.")
+        case "official.wechat-editor": return t(item.summary, "Edit, save and format articles for WeChat.")
+        case "official.sql": return t(item.summary, "Format, minify and clean standard SQL and locate syntax errors.")
+        case "official.network-assistant": return t(item.summary, "View your local IP and public IPv4, check connectivity and compare website exits.")
+        case "official.hot-news": return t(item.summary, "Browse and search trending stories by source. Open articles and topics in your browser.")
+        case "official.timestamp": return t(item.summary, "Convert between Unix timestamps and dates, including batches and time zones.")
+        case "official.image-workbench": return t(item.summary, "Compress, crop, combine and batch-process images locally.")
+        default: return item.summary
+        }
+    }
     func updateMarketTools() {
         guard let body = marketResults else { return }
         body.arrangedSubviews.forEach { body.removeArrangedSubview($0); $0.removeFromSuperview() }
@@ -741,11 +793,12 @@ final class HostWindow: NSWindow {
             let categoryName = ["", t("办公效率", "Productivity"), t("研发设计", "Development"), t("内容创作", "Content Creation"), t("生活日常", "Everyday")][HostTools.category(id)]
             let picture = NSImageView(); picture.image = Assets.toolImage(item.icon) ?? NSImage(systemSymbolName: "shippingbox", accessibilityDescription: nil)
             picture.widthAnchor.constraint(equalToConstant: 36).isActive = true; picture.heightAnchor.constraint(equalToConstant: 36).isActive = true
-            let top = stack([picture, stack([label(id == "official.input-source" ? t("输入法切换", "Input Switch") : id == "official.daily-reminder" ? t("习惯提醒", "Habit Reminders") : id == "official.recorder" ? t("录音机", "Voice Recorder") : id == "official.notes-export" ? t("导出备忘录", "Export Notes") : id == "official.wechat-editor" ? t("公众号排版", "WeChat Formatter") : id == "official.image-workbench" ? t("图像处理", "Image Studio") : id == "official.sql" ? t(item.name, item.english) : item.name, size: 15, weight: .semibold), label(categoryName, size: 12, secondary: true)], spacing: 3)], vertical: false, spacing: 12)
+            let top = stack([picture, stack([label(id == "official.input-source" ? t("输入法切换", "Input Switch") : id == "official.daily-reminder" ? t("习惯提醒", "Habit Reminders") : id == "official.recorder" ? t("录音机", "Voice Recorder") : id == "official.notes-export" ? t("导出备忘录", "Export Notes") : id == "official.wechat-editor" ? t("公众号排版", "WeChat Formatter") : id == "official.image-workbench" ? t("图像处理", "Image Studio") : ["official.sql", "official.timestamp", "official.network-assistant", "official.hot-news", "official.prompt-library"].contains(id) ? t(item.name, item.english) : item.name, size: 15, weight: .semibold), label(categoryName, size: 12, secondary: true)], spacing: 3)], vertical: false, spacing: 12)
             let details = ActionButton(t("查看详情", "Details"), symbol: "chevron") { [weak self] in
                 self?.navigate("details:" + id)
             }; details.tone = .text; details.identifier = NSUserInterfaceItemIdentifier("details." + id)
-            let description = label(id == "official.input-source" ? t(item.summary, "Select input sources automatically for each app, preserving temporary manual choices.") : id == "official.recorder" ? t(item.summary, "Record microphone and system audio, pause, resume and save automatically.") : id == "official.notes-export" ? t(item.summary, "Export notes and attachments as Markdown or HTML.") : id == "official.wechat-editor" ? t(item.summary, "Edit, save and format articles for WeChat.") : id == "official.sql" ? t(item.summary, "Format, minify and clean standard SQL and locate syntax errors.") : id == "official.image-workbench" ? t(item.summary, "Compress, crop, combine and batch-process images locally.") : item.summary, size: 12, secondary: true); description.heightAnchor.constraint(greaterThanOrEqualToConstant: 42).isActive = true
+            let description = label(discoverySummary(item), size: 12, secondary: true)
+            description.heightAnchor.constraint(greaterThanOrEqualToConstant: 42).isActive = true
             let content = stack([top, description, stack([details, NSView(), pluginStatusBadge(id)], vertical: false)], spacing: 13)
             let card = DiscoveryCard(Style.surface, border: Style.line, radius: 10); fill(content, in: card, inset: 15)
             card.hoverState.configure(picture, hoverImage: Assets.toolImage(item.icon, hovered: true))
@@ -771,7 +824,15 @@ final class HostWindow: NSWindow {
         let destination = host.runtime.manifests[page] != nil ? settingsReturnPage : "my"
         let title = destination == "home" ? t("返回首页", "Back to Home") : t("返回我的", "Back to My")
         let button = ActionButton(title, symbol: "back") { [weak self] in self?.navigate(destination) }; button.tone = .text
-        body.addArrangedSubview(button); body.setCustomSpacing(24, after: button)
+        if page == "official.prompt-library" {
+            let open = ActionButton(t("打开提示词库", "Open Prompt Library")) { [weak self] in self?.host.launchHomeTool("official.prompt-library") }
+            open.identifier = NSUserInterfaceItemIdentifier("prompt-library.open")
+            open.isEnabled = host.runtime.states[page]?.installed == true && host.runtime.states[page]?.enabled == true
+            let header = stack([button, NSView(), open], vertical: false)
+            add(header, to: body); body.setCustomSpacing(24, after: header)
+        } else {
+            body.addArrangedSubview(button); body.setCustomSpacing(24, after: button)
+        }
     }
     func backAndSearch(_ body: NSStackView, title: String, subtitle: String) {
         back(body)
@@ -999,9 +1060,13 @@ final class HostWindow: NSWindow {
         } else if id == "official.recording" { recordingSettings(to: base) }
         else if id == "official.recorder" { recorderSettings(to: base) }
         else if id == "official.daily-reminder" { habitReminderSettings(to: base) }
+        else if id == "official.hot-news" { hotNewsSettings(to: base) }
+        else if id == "official.prompt-library" { promptLibrarySettings(to: base) }
         else if id == "official.input-source" { inputSourceSettings(to: base) }
         else if id == "official.notes-export" { notesExportSettings(to: base) }
         else if id == "official.translator" { translatorSettings(to: base) }
+        else if id == "official.network-assistant" { networkAssistantSettings(to: base) }
+        else if id == "official.timestamp" { timestampSettings(to: base) }
         else if id == "official.colorpicker" { colorPickerSettings(to: base) }
         else if id == "official.capture-pin" { capturePinSettings(to: base) }
         else if HostTools.ids.contains(id) { businessSettings(id, to: base) }
@@ -1043,10 +1108,14 @@ final class HostWindow: NSWindow {
         if id == "official.input-source" { categoryNavigation(); return }
         var shortcuts: [(String, String, NSView)] = [(id == "official.capture-pin" ? t("开始截屏贴图", "Capture and pin") : capture ? "开始截图" : pin ? "从剪贴板创建贴图" : id == "official.colorpicker" ? t("开始取色", "Pick a color") : "打开" + name, "停用轻应用后，释放对应快捷键。", shortcut(id))]
         if id == "official.reply" { shortcuts = [(t("打开快捷调用", "Open quick replies"), t("从正在输入的应用唤起，可将短语粘贴到原输入框。", "Open from the app you are typing in to paste into the original field."), shortcut(id))] }
+        if id == "official.hot-news" { shortcuts = [(t("打开热点新闻", "Open Trending News"), t("打开或唤起同一个窗口，停用后释放。", "Open or focus the same window. Disabling the app releases the shortcut."), shortcut(id))] }
+        if id == "official.prompt-library" { shortcuts = [(t("打开提示词库", "Open Prompt Library"), t("打开或唤起同一个窗口，停用后释放。", "Open or focus the same window. Disabling the app releases the shortcut."), shortcut(id))] }
         if id == "official.daily-reminder" { shortcuts = [(t("打开习惯提醒", "Open Habit Reminders"), t("打开或唤起同一个窗口，停用后释放。", "Open or focus the same window; released when disabled."), shortcut(id))] }
         if id == "official.notes-export" { shortcuts = [(t("打开导出备忘录", "Open Export Notes"), t("打开或唤起同一个窗口，停用后释放。", "Open or focus the same window; released when disabled."), shortcut(id))] }
         if id == "official.image-workbench" { shortcuts = [(t("打开图像处理", "Open Image Studio"), t("打开或唤起同一个窗口，停用后释放。", "Open or focus the same window; released when disabled."), shortcut(id))] }
         if id == "official.wechat-editor" { shortcuts = [(t("打开公众号排版", "Open WeChat Formatter"), t("打开或唤起同一个窗口，停用后释放。", "Open or focus the same window; released when disabled."), shortcut(id))] }
+        if id == "official.network-assistant" { shortcuts = [(t("打开网络助手", "Open Network Assistant"), t("打开或唤起同一个窗口，停用后释放。", "Open or focus the same window. Disabling the app releases the shortcut."), shortcut(id))] }
+        if id == "official.timestamp" { shortcuts = [(t("打开 Unix时间戳", "Open Unix Timestamp"), t("打开或唤起同一个窗口，停用后释放。", "Open or focus the same window. Disabling the app releases the shortcut."), shortcut(id))] }
         if id == "official.translator" { shortcuts = [(t("打开外语翻译", "Open Translator"), t("按基础设置决定是否读取剪贴板并自动翻译；停用后释放。", "Uses the clipboard preference in Basic settings; released when disabled."), shortcut(id))] }
         if id == "official.recorder" { shortcuts = [(t("开始录音", "Start recording"), "recorder.start"), (t("暂停 / 继续", "Pause / resume"), "recorder.pause-toggle"), (t("停止并保存", "Stop & save"), "recorder.stop")].map { (title, action) in (title, t("全局生效，停用后释放。", "Global shortcut; released when disabled."), shortcut(id + ":" + action)) } }
         if id == "official.layout" { shortcuts = zip(OfficialTools.layouts, OfficialTools.layoutNames).map { (action, title) in (title, "操作当前前台应用窗口。", shortcut(id + ":" + action)) } }

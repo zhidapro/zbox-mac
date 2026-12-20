@@ -13,23 +13,27 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "assets/visual-identity"
-HOST_VERSION = "1.1.1"
-MINIMUM_BUNDLED_HOST_VERSION = "0.11.37"
+HOST_VERSION = "1.1.2"
+MINIMUM_BUNDLED_HOST_VERSION = "1.1.1"
 PLUGIN_VERSIONS = {
-    "official.sql": "1.0.7",
-    "official.wechat-editor": "2.0.10",
-    "official.image-workbench": "1.6.9",
+    "official.prompt-library": "1.0.0",
+    "official.timestamp": "1.0.2",
+    "official.hot-news": "1.2.0",
+    "official.sql": "1.0.9",
+    "official.wechat-editor": "2.0.12",
+    "official.image-workbench": "1.6.11",
     "official.notes-export": "1.5.11",
+    "official.network-assistant": "1.1.0",
     "official.input-source": "1.4.10",
     "official.daily-reminder": "1.7.12",
-    "official.translator": "2.4.8",
+    "official.translator": "2.4.10",
     "official.recorder": "1.8.11",
-    "official.calendar": "1.8.6",
+    "official.calendar": "1.8.8",
     "official.screenshot": "1.16.2", "official.recording": "1.6.15",
     "official.colorpicker": "1.6.10", "official.pin": "1.8.11",
     "official.capture-pin": "3.5.13", "official.switch": "3.4.16",
     "official.layout": "3.4.18", "official.clipboard": "3.4.14",
-    "official.reply": "3.5.7", "official.diff": "1.7.9", "official.json": "1.7.13",
+    "official.reply": "3.5.7", "official.diff": "1.7.11", "official.json": "1.7.15",
 }
 
 
@@ -103,6 +107,13 @@ def bundle(name, display, identifier, parent, build, configuration, plugin_id=No
         "NSScreenCaptureUsageDescription": "截图时捕获所选显示器或窗口，内容仅在本机处理。",
         "CFBundleLocalizations": ["zh_CN", "en"],
     }
+    if name in {"zBox", "HotNewsPlugin"}:
+        shutil.copytree(ART / "hot-news", contents / "Resources/HotNewsIcons", ignore=shutil.ignore_patterns(".DS_Store"))
+    if name == "PromptLibraryPlugin":
+        info["CFBundleName"] = info["CFBundleDisplayName"] = "提示词库"
+        shutil.copytree(ART / "prompt-markets", contents / "Resources/PromptMarkets", ignore=shutil.ignore_patterns(".DS_Store"))
+    if name == "HotNewsPlugin":
+        info["CFBundleName"] = info["CFBundleDisplayName"] = "热点新闻"
     if name == "HabitReminderPlugin":
         shutil.copytree(ART / "habit-reminder", contents / "Resources/HabitIcons")
     if name == "CalendarPlugin":
@@ -118,6 +129,11 @@ def bundle(name, display, identifier, parent, build, configuration, plugin_id=No
         info["NSScreenCaptureUsageDescription"] = "仅在你开始录屏后录制所选区域和系统声音。"
         info["NSMicrophoneUsageDescription"] = "在你选择麦克风后，为录屏添加麦克风声音。"
         info["NSCameraUsageDescription"] = "在你选择摄像头后，为录屏添加摄像头画面。"
+    if name == "NetworkAssistantPlugin":
+        info["CFBundleName"] = info["CFBundleDisplayName"] = "网络助手"
+        resources = contents / "Resources"
+        shutil.copytree(ROOT / "Sources/NetworkAssistantPlugin/Resources", resources, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".DS_Store"))
+        shutil.copy2(ROOT / "WebTools/shared/skin.css", resources / "shared-skin.css")
     if name == "NotesExportPlugin":
         shutil.copytree(ROOT / ".build" / configuration / "zbox_NotesExportCore.bundle", contents / "Resources/zbox_NotesExportCore.bundle")
         info["CFBundleName"] = "导出备忘录"
@@ -242,7 +258,7 @@ def main():
         run("swift", "build", "-c", configuration, "--arch", "arm64", "--arch", "x86_64")
     # Reject stale single-architecture output, including when --skip-build is used.
     for name in ["zBox", "ScreenshotPlugin", "RecordingPlugin", "ColorPickerPlugin",
-                 "PinPlugin", "UtilityPlugin", "WebContainer", "ZBoxUpdater", "NativeProbe", "CalendarPlugin", "AudioRecorderPlugin", "HabitReminderPlugin", "InputSourcePlugin", "NotesExportPlugin"]:
+                 "PinPlugin", "UtilityPlugin", "WebContainer", "ZBoxUpdater", "NativeProbe", "PromptLibraryPlugin", "HotNewsPlugin", "CalendarPlugin", "AudioRecorderPlugin", "HabitReminderPlugin", "InputSourcePlugin", "NotesExportPlugin", "NetworkAssistantPlugin"]:
         verify_universal(ROOT / ".build" / configuration / name)
     build = ROOT / ("build-debug" if configuration == "debug" else "build")
     if build.exists():
@@ -283,13 +299,28 @@ def main():
         ("official.recorder", "AudioRecorderPlugin", "录音机", ["audio.capture", "screen.capture"]),
         ("official.daily-reminder", "HabitReminderPlugin", "习惯提醒", []),
         ("official.input-source", "InputSourcePlugin", "输入法切换", []),
+        ("official.prompt-library", "PromptLibraryPlugin", "提示词库", ["clipboard.writeText", "settings.read", "settings.open"]),
+        ("official.hot-news", "HotNewsPlugin", "热点新闻", ["network.request", "settings.read", "settings.open"]),
         ("official.notes-export", "NotesExportPlugin", "导出备忘录", []),
+        ("official.network-assistant", "NetworkAssistantPlugin", "网络助手", ["network.request", "clipboard.writeText", "settings.read", "settings.open"]),
     ]:
         folder = seeds / id
         folder.mkdir(parents=True)
         value = manifest(id, name, executable + ".app/Contents/MacOS/" + executable_name(executable, id), capabilities)
         if id == "official.screenshot":
             value["minimumHostVersion"] = "0.11.0"
+        if id == "official.network-assistant":
+            value.update(minimumHostVersion="1.1.1", preparesClose=True,
+                         summary="查看本机 IP 和公网 IPv4，检测网站连通性和分流结果。",
+                         actions=[{"id": "open", "title": "打开网络助手", "input": {}, "output": {"state": "窗口状态"}, "requiresUI": True, "agentCallable": False}])
+        if id == "official.prompt-library":
+            value.update(minimumHostVersion="1.1.1", preparesClose=True,
+                         summary="分组收藏提示词，填入变量后复制成稿，浏览提示词市场。",
+                         actions=[{"id": "open", "title": "打开提示词库", "input": {}, "output": {"state": "窗口状态"}, "requiresUI": True, "agentCallable": False}])
+        if id == "official.hot-news":
+            value.update(minimumHostVersion="1.1.1", preparesClose=True,
+                         summary="按渠道浏览国内外热点，搜索榜单并打开原文或话题。",
+                         actions=[{"id": "open", "title": "打开热点新闻", "input": {}, "output": {"state": "窗口状态"}, "requiresUI": True, "agentCallable": False}])
         if id == "official.notes-export":
             value.update(minimumHostVersion="0.11.13", preparesClose=True,
                          summary="将备忘录导出为 Markdown 或 HTML，尽力保留附件与格式。",
@@ -338,7 +369,8 @@ def main():
         app = bundle(executable, executable, "com.zhida.prototype." + id.split(".")[1], folder, build, configuration, plugin_id=id)
         sign(app, configuration, identity)
         (folder / "manifest.json").write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
-    for short, name in [("diff", "文本比对"), ("json", "JSON助手"), ("sql", "SQL助手"), ("calendar", "中华日历"), ("translator", "外语翻译"), ("wechat-editor", "公众号排版"), ("image-workbench", "图像处理")]:
+    for short, name in [("diff", "文本比对"), ("json", "JSON助手"), ("sql", "SQL助手"), ("timestamp", "Unix时间戳"),
+                        ("calendar", "中华日历"), ("translator", "外语翻译"), ("wechat-editor", "公众号排版"), ("image-workbench", "图像处理")]:
         folder = seeds / ("official." + short)
         shutil.copytree(ROOT / "WebTools" / short, folder, ignore=shutil.ignore_patterns("*.test.cjs"))
         shared = ["skin.css", "feedback.css", "feedback.js"]
@@ -361,6 +393,11 @@ def main():
                          summary="美化、压缩与净化标准 SQL，定位语法错误。",
                          actions=[{"id": "open", "title": "打开 SQL助手", "input": {}, "output": {"state": "窗口已打开"}, "requiresUI": True, "agentCallable": False}],
                          web={"storageDirectories": ["preferences"], "window": {"width": 1080, "height": 680, "minimumWidth": 720, "minimumHeight": 480, "englishTitle": "SQL Assistant"}})
+        if short == "timestamp":
+            value.update(minimumHostVersion="0.11.37", preparesClose=False, capabilities=["clipboard.writeText", "settings.read"],
+                         summary="时间戳与日期时间双向转换，支持批量处理和时区切换。",
+                         actions=[{"id": "open", "title": "打开 Unix时间戳", "input": {}, "output": {"state": "窗口已打开"}, "requiresUI": True, "agentCallable": False}],
+                         web={"window": {"width": 880, "height": 616, "minimumWidth": 720, "minimumHeight": 500, "englishTitle": "Unix Timestamp"}})
         if short == "image-workbench":
             value.update(minimumHostVersion="0.11.37", capabilities=["file.export", "settings.open"],
                          summary="本地压缩、裁剪、拼图与批量处理图片。",

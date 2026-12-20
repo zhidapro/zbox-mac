@@ -161,6 +161,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
                 catch { self.runtime.runs[id]?.send(Message("settings.error", ["message": error.localizedDescription])) }
             }
             if id == "official.reply", message.action == "replies.changed", self?.window?.page == id { self?.window?.refreshReplies(reload: true) }
+            if id == "official.prompt-library", message.action == "prompts.changed", self?.window?.page == id { self?.window?.refreshPromptLibraryData() }
             if message.action == "paste.request", ["official.clipboard", "official.reply"].contains(id) { self?.pasteToTarget(id) }
         }
         synchronizeClipboard()
@@ -386,7 +387,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         guard !quitting else { return }
         // Web apps use the declared action route without native pointer/paste arguments.
         // Screen tools dispatch business actions here; their home routes remain independent.
-        if runtime.manifests[id]?.runtime == "web" || runtime.manifests[id]?.background != nil || ["official.recording", "official.colorpicker", "official.capture-pin", "official.calendar", "official.recorder", "official.notes-export"].contains(id) || (!HostTools.ids.contains(id) && runtime.states[id]?.packagePath != nil) {
+        if runtime.manifests[id]?.runtime == "web" || runtime.manifests[id]?.background != nil || ["official.recording", "official.colorpicker", "official.capture-pin", "official.calendar", "official.recorder", "official.notes-export", "official.network-assistant", "official.hot-news", "official.prompt-library"].contains(id) || (!HostTools.ids.contains(id) && runtime.states[id]?.packagePath != nil) {
             if id == "official.colorpicker", runtime.states[id]?.enabled == true { window?.orderOut(nil) }
             runtime.invokeAction(PluginInvocation(pluginID: id, action: "open"), forAgent: false, userInitiated: true) { [weak self] result in
                 guard let self, !result.ok, result.code != "updating" else { return }

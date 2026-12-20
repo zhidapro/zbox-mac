@@ -22,6 +22,20 @@ System SDK frameworks, SQLite and zlib are linked through macOS. Built app bundl
 
 The [About banner](assets/visual-identity/brand/about-wechat.png) uses the WeChat mark to identify the official account. The WeChat mark belongs to Tencent.
 
+## Prompt Library
+
+The [marketplace icons](assets/visual-identity/prompt-markets) identify [AiShort](https://www.aishort.top/), [prompts.chat](https://prompts.chat/), [PromptBase](https://promptbase.com/), [PromptHero](https://prompthero.com/), [Prompt Engineering Guide](https://www.promptingguide.ai/zh/prompts) and [FlowGPT](https://flowgpt.com/). The icons come from the sites themselves. All marks belong to their respective owners. The directory opens sites in the user's browser and does not bundle their prompt collections.
+
+## Trending News
+
+The [source icons](assets/visual-identity/hot-news) identify the respective services. They use site icons from Weibo, Zhihu, GitHub, AIHOT, Kuaishou and Sina News and shapes from [Simple Icons](https://github.com/simple-icons/simple-icons) (CC0). All marks belong to their respective owners.
+
+The reader requests public rankings from Weibo, [Zhihu](https://www.zhihu.com/hot), Baidu, [GitHub Trending](https://github.com/trending?since=daily), [AIHOT](https://aihot.news/terms), Douyin, [XTikAPI](https://xtikapi.com/zh/trends/xiaohongshu) for Xiaohongshu, [Kuaishou](https://www.kuaishou.com/brilliant), [SoPilot](https://sopilot.net/zh/rank/tweets?range=24h) for X, Sina News and Hacker News. GitHub entries include repository descriptions and daily star counts. The reader combines SoPilot’s 24-hour rankings with its [English category](https://sopilot.net/rank/tweets?range=24h&category=English), deduplicates Chinese and English posts and orders them by reply count. This ranking covers [accounts tracked by SoPilot](https://sopilot.net/data-methodology). The app keeps X posts in memory and opens their original links on X.
+
+If Weibo is unavailable, the reader tries [搜搜热](https://soso.re/weibo), [solarhell's hot-search-crawler](https://solarhell.github.io/hot-search-crawler/latest.json) and [60s](https://60s.viki.moe/v2/weibo) in order. It also uses 搜搜热 as a fallback for [Zhihu](https://soso.re/zhihu) and [Kuaishou](https://soso.re/kuaishou).
+
+The project license does not grant rights to third-party content or services. Check each provider's terms before distribution. AIHOT requires prior written authorization for external commercial use.
+
 ## Translation services
 
 The built-in Youdao and Bing channels in the Translator and screenshot translation use consumer web endpoints. The project has not confirmed that the providers authorize third-party programmatic access through these endpoints or commercial use of this integration. The MIT license covers zbox's own code and grants no right to use the services. Availability and use are governed by the providers' terms. See the [Youdao service terms](https://c.youdao.com/dict/law/youdao_dict_service.html) and [Microsoft Services Agreement](https://www.microsoft.com/zh-cn/servicesagreement/).
