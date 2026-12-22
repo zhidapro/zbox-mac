@@ -46,32 +46,47 @@ class BuildVersionTests(unittest.TestCase):
 
 
 class BuildSigningTests(unittest.TestCase):
+    @staticmethod
+    def signing_fixture(folder, name, bundle_id):
+        app = Path(folder) / (name + ".app")
+        contents = app / "Contents"
+        contents.mkdir(parents=True)
+        (contents / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": bundle_id}))
+        return app
+
+    def release_entitlements(self, name, bundle_id):
+        entitlements = {}
+
+        def run(*args, **kwargs):
+            if "--entitlements" in args:
+                path = Path(args[args.index("--entitlements") + 1])
+                entitlements.update(plistlib.loads(path.read_bytes()))
+
+        with tempfile.TemporaryDirectory() as folder, patch.object(build, "run", side_effect=run):
+            build.sign(self.signing_fixture(folder, name, bundle_id), "release", "A" * 40)
+        return entitlements
+
     def test_microphone_entitlement_covers_responsible_host_and_recorders(self):
         # TCC attributes Process-launched recorder requests to the host.
-        for name in ["zBox", "AudioRecorderPlugin", "RecordingPlugin", "UtilityPlugin"]:
-            with self.subTest(app=name), tempfile.TemporaryDirectory() as folder:
-                entitlements = {}
-
-                def run(*args, **kwargs):
-                    if "--entitlements" in args:
-                        path = Path(args[args.index("--entitlements") + 1])
-                        entitlements.update(plistlib.loads(path.read_bytes()))
-
-                with patch.object(build, "run", side_effect=run):
-                    build.sign(Path(folder) / (name + ".app"), "release", "A" * 40)
-                self.assertEqual(entitlements.get("com.apple.security.device.audio-input", False),
-                                 name != "UtilityPlugin")
+        for name, slug in [("zBox", "host"), ("ZBox Beta", "host"), ("AudioRecorderPlugin", "recorder"),
+                           ("RecordingPlugin", "recording"), ("UtilityPlugin", "reply")]:
+            with self.subTest(app=name):
+                entitlements = self.release_entitlements(name, "com.zhida.prototype." + slug)
+                self.assertEqual(entitlements.get("com.apple.security.device.audio-input", False), slug != "reply")
+                if slug != "host":
+                    self.assertEqual(entitlements.get("com.apple.security.device.camera", False), slug == "recording")
 
     def test_notes_automation_entitlement_is_limited_to_host_and_notes_app(self):
-        for name in ["zBox", "NotesExportPlugin", "UtilityPlugin"]:
-            with self.subTest(app=name), tempfile.TemporaryDirectory() as folder:
-                entitlements = {}
-                def run(*args, **kwargs):
-                    if "--entitlements" in args:
-                        entitlements.update(plistlib.loads(Path(args[args.index("--entitlements") + 1]).read_bytes()))
-                with patch.object(build, "run", side_effect=run):
-                    build.sign(Path(folder) / (name + ".app"), "release", "A" * 40)
-                self.assertEqual(entitlements.get("com.apple.security.automation.apple-events", False), name != "UtilityPlugin")
+        for name, slug in [("zBox", "host"), ("ZBox Beta", "host"), ("NotesExportPlugin", "notes-export"),
+                           ("UtilityPlugin", "reply")]:
+            with self.subTest(app=name):
+                entitlements = self.release_entitlements(name, "com.zhida.prototype." + slug)
+                self.assertEqual(entitlements.get("com.apple.security.automation.apple-events", False), slug != "reply")
+
+    def test_matching_host_filename_alone_does_not_grant_host_entitlements(self):
+        entitlements = self.release_entitlements("zBox", "example.fixture")
+        self.assertNotIn("com.apple.security.device.audio-input", entitlements)
+        self.assertNotIn("com.apple.security.automation.apple-events", entitlements)
 
     def test_responsible_host_bundle_declares_microphone_purpose(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -114,7 +129,7 @@ class BuildSigningTests(unittest.TestCase):
     @patch.object(build, "run")
     def test_nested_code_and_bundle_use_same_certificate(self, run):
         with tempfile.TemporaryDirectory() as folder:
-            app = Path(folder) / "Fixture.app"
+            app = self.signing_fixture(folder, "Fixture", "example.fixture")
             frameworks = app / "Contents/Frameworks"
             frameworks.mkdir(parents=True)
             (frameworks / "libFixture.dylib").touch()

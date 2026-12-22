@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import UtilityPlugin
+@testable import zBox
 
 final class AppSwitchTests: XCTestCase {
     // Quartz global coordinates for a display left of and above the primary display.

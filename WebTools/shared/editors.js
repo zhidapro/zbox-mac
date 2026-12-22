@@ -13,15 +13,21 @@
     function string() {
       const start = offset++;
       while (offset < source.length) {
-        const code = source.charCodeAt(offset++);
-        if (code === 34) return {type: 'string', raw: source.slice(start, offset), start};
+        const code = source.charCodeAt(offset);
         if (code < 32) fail('Control character in string / 字符串包含控制字符');
+        offset++;
+        if (code === 34) return {type: 'string', raw: source.slice(start, offset), start};
         if (code === 92) {
-          const escape = source[offset++];
+          const escape = source[offset];
           if (escape === 'u') {
-            if (!/^[0-9a-fA-F]{4}$/.test(source.slice(offset, offset + 4))) fail('Invalid Unicode escape / Unicode 转义无效');
-            offset += 4;
-          } else if (!escape || !'"\\/bfnrt'.includes(escape)) fail('Invalid escape / 转义无效');
+            offset++;
+            for (let i = 0; i < 4; i++, offset++) {
+              if (!/[0-9a-fA-F]/.test(source[offset] || '')) fail('Invalid Unicode escape / Unicode 转义无效');
+            }
+          } else {
+            if (!escape || !'"\\/bfnrt'.includes(escape)) fail('Invalid escape / 转义无效');
+            offset++;
+          }
         }
       }
       fail('Unterminated string / 字符串未闭合');

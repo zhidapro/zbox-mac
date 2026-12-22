@@ -155,14 +155,6 @@ final class LongCapture {
     private func toggleAutomatic() {
         guard !finishing, !atPixelLimit else { return }
         if automatic { stopAutomatic(); setStatus("自动滚轮已暂停，可继续手动滚动。", "Auto scroll paused. You can continue scrolling manually."); return }
-        guard CGPreflightPostEventAccess() else {
-            setStatus("自动滚轮需要系统辅助功能授权。\n授权后再次点击；也可手动滚动截图。", "Auto scroll requires Accessibility permission.\nAfter allowing access, try again or scroll manually.")
-            if presentReminder(title: "需要辅助功能权限 / Accessibility required", message: status.stringValue,
-                               primary: "返回 / Back", secondary: "系统设置 / Settings") {
-                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
-            }
-            return
-        }
         automatic = true; unchangedFrames = 0; unmatchedFrames = 0
         autoButton?.title = editor?.english == true ? "Pause auto scroll" : "暂停自动滚轮"; autoButton?.selected = true
         autoButton?.setAccessibilityLabel(autoButton?.title)
@@ -181,16 +173,19 @@ final class LongCapture {
     private func postScroll() {
         guard automatic, let editor else { return }
         let rect = editor.selection.offsetBy(dx: editor.display.screen.frame.minX, dy: editor.display.screen.frame.minY)
-        let point = CGPoint(x: rect.midX, y: (NSScreen.screens.first?.frame.maxY ?? 0) - rect.midY)
-        CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
-        Self.scrollEvent(at: point, distance: min(360, rect.height * 0.45))?.post(tap: .cghidEventTap)
+        editor.onScrollStep?(rect)
         awaitingWheelFrame = true
         settleUntil = Date().addingTimeInterval(0.25)
     }
-    static func scrollEvent(at point: CGPoint, distance: CGFloat) -> CGEvent? {
-        let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -Int32(distance), wheel2: 0, wheel3: 0)
-        event?.location = point
-        return event
+    func scrollDenied() {
+        guard automatic, active else { return }
+        stopAutomatic()
+        awaitingWheelFrame = false
+        setStatus("请允许 ZBox 使用辅助功能后重试，也可继续手动滚动。", "Allow ZBox in Accessibility and retry, or keep scrolling manually.")
+        if presentReminder(title: "自动滚动不可用 / Auto scroll unavailable", message: status.stringValue,
+                           primary: "返回 / Back", secondary: "系统设置 / Settings") {
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+        }
     }
     // Browser scroll and reveal animations can outlast delivery of the wheel event.
     // Compare small viewport thumbnails so static pages advance quickly. A continuously

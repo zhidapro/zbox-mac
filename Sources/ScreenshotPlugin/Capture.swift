@@ -60,6 +60,7 @@ final class CaptureSession {
     var english = false { didSet { editors.forEach { $0.english = english } } }
     var translationProvider = "youdao" { didSet { editors.forEach { $0.translationProvider = translationProvider } } }
     let effects = CaptureEffectsState(preferencesURL: ProcessInfo.processInfo.environment["TOOLBOX_WINDOW_STATE_DIRECTORY"].map { URL(fileURLWithPath: $0).deletingLastPathComponent().appendingPathComponent("capture-preferences.json") })
+    var onScrollStep: ((CGRect) -> Void)?
     var onHideHint: (() -> Void)?
     var onEffectsError: ((Error) -> Void)?
     var busy = false
@@ -101,6 +102,7 @@ final class CaptureSession {
                     editor.onOutput = { [weak self] image, action in self?.onOutput?(image, action) }
                     editor.onCancel = { [weak self] in self?.cancel() }
                     editor.onResultClosed = { [weak self] action in self?.close(); self?.onResultClosed?(action) }
+                    editor.onScrollStep = onScrollStep
                     editor.onHideHint = { [weak self] in self?.onHideHint?() }
                     editor.onEffectsError = { [weak self] in self?.onEffectsError?($0) }
                     editor.pinOnSelection = pinOnSelection

@@ -27,7 +27,6 @@ extension HostWindow {
         }
         duration.placeholderString = t("不限时", "Unlimited"); duration.setAccessibilityLabel(t("录屏时长（分钟）", "Duration (minutes)"))
         duration.widthAnchor.constraint(equalToConstant: 140).isActive = true
-        pluginRows(t("系统权限", "System permissions"), [(t("录制权限", "Capture permissions"), t("录屏、麦克风、摄像头与按键显示按需申请系统权限。", "Screen, microphone, camera and keystroke permissions are requested when needed."), ActionButton(t("打开系统设置", "System Settings")) { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!) })], to: base)
         pluginRows(t("录制画面", "Video"), [
             (t("开始录屏", "Start recording"), t("圈选范围后点击开始，倒计时结束即录制。", "Select a region, click Start, then record after the countdown."), ActionButton(t("选择范围", "Select region"), primary: true) { [weak self] in self?.host.openTool(id) }),
             (t("清晰度", "Quality"), t("按选区比例输出，最长边上限 1280 / 1920 / 3840 像素。", "Preserve aspect ratio, up to 1280 / 1920 / 3840 pixels on the longest edge."), choice("quality", [(t("标清", "Standard"), "standard"), (t("高清", "High"), "high"), (t("超清", "Ultra"), "ultra")], "high")),
@@ -44,7 +43,7 @@ extension HostWindow {
         pluginRows(t("显示与保存", "Display & saving"), [
             (t("显示鼠标点击", "Show mouse clicks"), t("录入鼠标点击圆圈提示。", "Include click highlights in the recording."), flag("clicks", settings.clicks)),
             (t("显示光标", "Show cursor"), t("在录制画面中包含鼠标指针。", "Include the mouse pointer."), flag("cursor", settings.cursor)),
-            (t("显示按键", "Show keystrokes"), t("选区下方显示按键，需要辅助功能授权；安全输入期间不显示。", "Show keys at the bottom of the region; requires Accessibility. Hidden during secure input."), flag("keys", settings.keys)),
+            (t("显示按键", "Show keystrokes"), t("由 ZBox 核验辅助功能和输入监控权限。安全输入期间不显示。", "ZBox checks Accessibility and Input Monitoring separately. Keys are hidden during secure input."), flag("keys", settings.keys)),
             (t("保存位置", "Save location"), settings.saveDirectory.path, ActionButton(t("选择目录", "Choose folder")) { [weak self] in
                 let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.canCreateDirectories = true; panel.directoryURL = settings.saveDirectory
                 if panel.runModal() == .OK, let url = panel.url { self?.saveToolSetting(id, key: "saveDirectory", value: url.path) }

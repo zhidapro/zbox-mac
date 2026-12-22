@@ -10,23 +10,101 @@
    python3 scripts/build.py --configuration debug
    ```
 
-3. 用 `open build-debug/zBox.app` 打开产物，试用首页的 JSON助手。已有 zbox 数据时，先退出当前实例，再用以下命令隔离调试数据。也可打开 `zBox.xcodeproj`，选择 `zBox` scheme 后按 `⌘ R`。[构建脚本](../scripts/build.py) · [Xcode scheme](../zBox.xcodeproj/xcshareddata/xcschemes/zBox.xcscheme)
+3. 用 `open build-debug/zBox.app` 打开产物，在「发现」或首页搜索「JSON助手」，安装后打开。已有 zbox 数据时，先退出当前实例，再用以下命令隔离调试数据。也可打开 `zBox.xcodeproj`，选择 `zBox` scheme 后按 `⌘ R`。[构建脚本](../scripts/build.py) · [Xcode scheme](../zBox.xcodeproj/xcshareddata/xcschemes/zBox.xcscheme)
 
    ```sh
    ZBOX_DEV_DATA="$(mktemp -d)"
    TOOLBOX_DATA_ROOT="$ZBOX_DEV_DATA" "$PWD/build-debug/zBox.app/Contents/MacOS/zbox-host"
    ```
 
+## 宿主数据目录
+
+正式版首次启动使用 `~/Library/Application Support/ZBox/`。升级时，宿主先在同一位置将旧目录 `zBox` 原地改名为 `ZBox`，再读取安装记录、业务数据、偏好和使用统计。若这两个目录都不存在，仍会尝试迁移更早的 `ZhidaToolsPrototype`。在区分大小写的磁盘上，如果 `ZBox` 和 `zBox` 同时存在，宿主使用 `ZBox`，保留另一份目录，不自动合并。
+
+Beta 和指定了 `TOOLBOX_DATA_ROOT` 的实例使用各自的目录，跳过正式版迁移。用户导出文件的默认位置仍为 `~/zBox/`。
+
 ## 打包 macOS 安装包
 
-用 `$zbox-package` 核对版本、签名和归档。先备份需要保留的旧产物，再在空的 `dist/` 下生成本地验收包。
+先用 [$zbox-package](../.codex/skills/zbox-package/SKILL.md) 核对版本与签名。宿主和每款轻应用独立定版，官方版本以 [PLUGIN_VERSIONS](../scripts/build.py) 为准。共享资源或依赖变更时，逐项递增所有受影响轻应用的版本。公开过的同一 ID、版本和平台必须保持包内容不变。
+
+在仓库根目录运行以下命令生成本地验收包。两个输出目录都应为空或尚未创建，保留上次发行的完整目录以供复用和对照。
 
 ```sh
-env -u ZBOX_SIGNING_IDENTITY python3 scripts/build.py --configuration release --allow-ad-hoc --dmg
-(cd dist && shasum -a 256 -c SHA256SUMS.txt)
+env -u ZBOX_SIGNING_IDENTITY -u ZBOX_CATALOG_KEY \
+  python3 scripts/build.py --configuration release --allow-ad-hoc --dmg \
+  --build-dir .scratch/new-build --dist-dir .scratch/new-dist
+(cd .scratch/new-dist && shasum -a 256 -c SHA256SUMS.txt)
 ```
 
-应用生成在 `build/zBox.app`。`dist/` 包含 Universal ZIP、DMG、`zbox-update.json`、校验文件、发行说明和构建诊断信息。正式分发用 `--signing-identity` 指定 Developer ID Application 证书，完成 Apple 公证后，以最终 ZIP 和 DMG 更新校验文件，并确认清单里的 ZIP 地址、字节数和摘要。发行标签默认等于宿主版本，带 `v` 时传入 `--release-tag`。[打包 Skill](../.codex/skills/zbox-package/SKILL.md) · [Apple 公证流程](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)
+- **宿主**生成在构建目录的 `zBox.app`，内置基础目录、验签公钥和展示资源。开发用载荷在同级 `Development/Bundled`。ZIP 和 DMG 中均无轻应用包。省略路径参数时沿用 `build/`、`build-debug/` 和 `dist/`。
+- **发行目录**包含 Universal ZIP、DMG、`zbox-update.json`、`SHA256SUMS.txt`、发行说明、构建元数据和独立的 `apps/`。标签默认等于宿主版本，带 `v` 时传入 `--release-tag`。使用 [compare_market.py](../scripts/compare_market.py) 的 `--before 旧发行目录 --after 新发行目录` 比较同版本、架构、签名及压缩方式的归档。旧轻应用按相同 ZIP 压缩设置重新计量。
+- **本地调试**使用 ad-hoc 签名及临时目录密钥。直接打开构建目录的 `zBox.app`，保留旁边的 `apps/` 供离线安装。单独复制应用或挂载 DMG 不会携带本地市场。此模式仅用于开发验收。
+- **正式分发**将 `--allow-ad-hoc` 替换为 `--signing-identity` 和对应的 Developer ID Application 证书名称，另提供目录密钥和序号。宿主与原生轻应用须保持同一开发团队。完成 [Apple 公证](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow) 和 Gatekeeper 核验，确保签名、资源、包内容定稿后才计算摘要。若公证流程更改了归档字节，须重新生成签名目录或宿主更新清单及校验文件。
+
+### 用 ad-hoc 宿主连接现有 COS 市场
+
+选用 `--allow-ad-hoc --cos-market` 时，宿主沿用 `zBox.app` 和 Gitee 更新入口，使用正式版[宿主数据目录](#宿主数据目录)。轻应用从 COS 的 `apps/macos/` 下载，旁边的本地 `apps/` 不参与运行。宿主未获 Apple 公证，macOS 可能阻止打开或要求重新授权。Developer ID 构建沿用上面的正式分发流程。
+
+将 `PREVIOUS` 指向已发布的完整发行目录，`PUBLIC_KEY` 指向先前可信宿主的 `Contents/Resources/Market/public.key` 或由对应的目录签名密钥导出的公钥。构建过程只需公钥。脚本核对签名、有效期、全部轻应用版本及包摘要，原样沿用线上目录及序号，避免客户端拒绝较早的线上目录。
+
+```sh
+OUT="$(mktemp -d "$PWD/.scratch/cos-XXXXXX")"
+env -u ZBOX_SIGNING_IDENTITY python3 scripts/build.py --configuration release \
+  --allow-ad-hoc --cos-market --dmg --catalog-public-key "$PUBLIC_KEY" \
+  --base-catalog "$PREVIOUS/apps/macos/catalog.json" \
+  --build-dir "$OUT/build" --dist-dir "$OUT/dist"
+python3 scripts/verify_market.py --host "$OUT/build/zBox.app" --apps "$OUT/dist/apps" --remote all
+```
+
+后续单独更新轻应用或续签目录时，用下文的 `--market-only` 命令，将 `--signing-identity "$ZBOX_SIGNING_IDENTITY"` 换为 `--allow-ad-hoc` 并取消环境变量 `ZBOX_SIGNING_IDENTITY`。沿用原目录私钥和上一份完整发行目录，递增发布序号。保持已发布版本的文件不变。仅重打宿主时无需重新上传 COS 对象。
+
+### 用 Release Beta 验收 COS 市场
+
+`--beta-market` 仅适用于显式选择 ad-hoc 的 Release 构建。测试宿主为 `ZBox Beta.app`，使用独立的 `~/Library/Application Support/zBox-Beta/`，保留原 Bundle ID，不迁移旧数据，不检查正式宿主更新，也不生成 `zbox-update.json`。避免与日常版同时运行，以免快捷键冲突。测试包未公证，仅供本机验收。
+
+首次构建时创建独立的测试目录签名密钥，后续更新沿用此密钥。私钥留在本机，不能放进仓库、宿主或 COS。
+
+```sh
+KEY="$HOME/.config/zbox/market-beta.key"
+mkdir -p "$(dirname "$KEY")" .scratch
+test -f "$KEY" || swift scripts/catalog_sign.swift generate "$KEY"
+OUT="$(mktemp -d "$PWD/.scratch/beta-XXXXXX")"
+env -u ZBOX_SIGNING_IDENTITY python3 scripts/build.py --configuration release \
+  --allow-ad-hoc --beta-market --catalog-key "$KEY" --dmg \
+  --build-dir "$OUT/build" --dist-dir "$OUT/dist"
+HOST="$OUT/build/ZBox Beta.app"
+MARKET="$OUT/dist/apps/beta"
+```
+
+再次构建时追加 `--base-catalog` 指向上次已发布的测试目录，复用未改版的包和截图。仅更新轻应用可使用 `--market-only`，去掉 `--dmg` 和 `--dist-dir`，改用新构建目录下的 `apps/beta/` 和原测试宿主。
+
+1. 先上传 `$MARKET/macos/packages/` 和 `$MARKET/assets/screenshots/` 到同名的 `apps/beta/` 子路径，版本化文件使用 `Cache-Control: max-age=2592000`。运行 `python3 scripts/verify_market.py --host "$HOST" --apps "$MARKET" --remote packages` 回读核对。
+2. 再上传 `$MARKET/macos/catalog.json` 到 `apps/beta/macos/catalog.json`，使用 `Cache-Control: max-age=60`。将核验命令改为 `--remote all`，检查包含目录在内的全部文件。
+3. 在图形会话运行 `ZBOX_TEST_APP="$HOST" python3 scripts/verify_market_flow.py --beta-catalog "$MARKET/macos/catalog.json"`。可追加 `--legacy-app /path/to/1.1.2/zBox.app` 验证旧版升级。验收使用临时数据目录，不复制本地市场。线上修订版高于内置版本时，还会核对宿主实际缓存的目录。
+
+## 发布与撤回轻应用
+
+1. **管理密钥**。首次配置时在受控环境运行 `swift scripts/catalog_sign.swift generate /安全目录/catalog.key`。妥善备份原始 32 字节 Ed25519 私钥。构建时通过 `--catalog-key` 或 `ZBOX_CATALOG_KEY` 指向同一文件，将私钥保存在仓库和产物目录之外。客户端只包含公钥。签名目录默认有效 90 天，到期前需用更高的 `--catalog-serial` 续签。省略序号时采用当前 Unix 秒数。
+2. **生成候选目录**。首次宿主构建产出全部 24 个包。后续发行添加 `--base-catalog 上次发行目录/apps/macos/catalog.json`，校验旧目录签名并复用未改版的原包和截图。只发轻应用时，在已配置签名环境的终端运行下例。输出在 `.scratch/market-next/apps/`。
+
+   ```sh
+   python3 scripts/build.py --configuration release --market-only \
+     --build-dir .scratch/market-next --base-catalog "$PREVIOUS/apps/macos/catalog.json" \
+     --signing-identity "$ZBOX_SIGNING_IDENTITY" --catalog-key "$ZBOX_CATALOG_KEY" \
+     --catalog-serial "$NEXT_SERIAL"
+   python3 scripts/verify_market.py --apps .scratch/market-next/apps --host "$ZBOX_APP"
+   ```
+
+3. **先发布版本化对象**。取得发布授权后，仅上传新增的 `apps/macos/packages/<id>/<version>.zbox` 和 `apps/assets/screenshots/<id>/<version>.jpeg` 到 [方案约定的 COS 路径](../zbox轻应用市场升级.md#腾讯云-cos-目录与权限)。保留旧对象，禁止覆盖同一版本。仅开放匿名读取，限制列举、写入和删除权限。包设置 `Cache-Control: max-age=2592000`。上一步的核验命令加 `--remote packages`，通过 HTTPS 匿名读取，检查内容、缓存、签名和 Gatekeeper。
+4. **最后发布签名目录**。确认候选包可安装后上传 `apps/macos/catalog.json`，设置 `Cache-Control: max-age=60`。核验命令改用 `--remote all`，确认线上目录和本地签名文件一致。在「发现」和「我的」核对版本、大小和兼容性。以上脚本均不会上传对象。
+5. **撤回异常版本**。用 [reissue_market.py](../scripts/reissue_market.py) 选择已验证的旧版，保持其他条目不变。生成更高序号的目录后，重复核验和发布步骤。需要撤回多款时重复 `--replace`。已安装用户保留当前版本，后续通过更高版本的修复包更新。
+
+   ```sh
+   python3 scripts/reissue_market.py --base-catalog "$CURRENT/apps/macos/catalog.json" \
+     --fallback-catalog "$PREVIOUS/apps/macos/catalog.json" --replace official.screenshot \
+     --catalog-key "$ZBOX_CATALOG_KEY" --catalog-serial "$NEXT_SERIAL" \
+     --build-dir .scratch/market-restored
+   ```
 
 ## 目录与常用脚本
 
@@ -49,9 +127,12 @@ node scripts/test_calendar_web.cjs
 python3 -m unittest discover -s scripts -p 'test_*.py'
 ```
 
-- **改动后重建或打包**。`build.py` 组装宿主，`package_plugin.py` 单独生成 `.zhplugin`。仅在双架构二进制已用当前源码编译时用 `build.py --skip-build`。
-- **验收 ZIP 和 DMG**。`verify_package_contents.py` 接受 `--app`、`--zip` 和 `--dmg`，核对应用载荷和签名。
+- **改动后重建或打包**。`build.py` 组装宿主，`package_plugin.py` 为普通轻应用生成 `.zbox`，旧 `.zhplugin` 仅兼容本地导入。仅在双架构二进制已用当前源码编译时用 `build.py --skip-build`。
+- **验收 ZIP 和 DMG**。`verify_package_contents.py` 接受 `--app`、`--zip` 和 `--dmg`，核对零预装、目录签名、包摘要、原生签名和图标像素。
+- **验收轻应用市场**。在图形会话运行 `ZBOX_TEST_APP="$PWD/build-debug/zBox.app" python3 scripts/verify_market_flow.py`，可加 `--images .scratch/market-views` 保存界面。传入 `--legacy-app /path/to/1.1.2/zBox.app` 可额外验证完整旧版 24 款的离线升级、排序、快捷键和数据保留。脚本复制 ad-hoc 宿主及同级 `apps/` 到临时目录，使用隔离数据检查首启、跳过、空首页搜索、卸载重装、局部下载失败、保留停用状态、批量和独立更新、24 款安装及离线重启。不会写入线上目录。体积对比见[本地验收记录](market-validation.md)。正式发布前另按[真机验收清单](../zbox轻应用市场升级.md#6-实施顺序与验收)复核系统授权。
 - **验收运行行为**。`verify_native_architecture.py` 检查原生运行，`verify_plugin_packages.py` 检查轻应用包生命周期，`verify_web_container_update.py` 检查容器更新，`verify_wechat_renderer.py` 检查排版。登录图形会话后运行，可用 `ZBOX_TEST_APP` 指定应用，默认读取 `build/zBox.app`。
+- **回归全部轻应用入口**。在图形会话运行 `ZBOX_TEST_APP="$PWD/build-debug/zBox.app" python3 scripts/verify_app_catalog.py`。脚本在临时目录安装 24 款轻应用，检查中英文设置分组、停用后的入口和快捷键，以及 8 款 Web 轻应用的鼠标与回车启动、窗口复用和业务操作。追加 `--live-translation` 可向翻译服务发送示例文本 `Hello world`。
+- **回归原生工具**。运行 `ZBOX_TEST_APP="$PWD/build-debug/zBox.app" python3 scripts/verify_native_tools.py`，检查录音、录屏选区、习惯提醒、输入法、快捷回复、备忘录导出和剪贴板。脚本使用独立剪贴板和合成备忘录，不开启音视频采集。传入 `--only recording` 可单测录屏。传入 `--notes-fixture 新目录` 只生成示例库，供 Swift 测试使用。区分大小写的数据目录迁移测试可用 `ZBOX_CASE_SENSITIVE_TMP` 指向区分大小写卷中的可写目录。
 - **回归 Unix时间戳**。在图形会话运行 `ZBOX_TEST_APP="$PWD/build-debug/zBox.app" python3 scripts/verify_timestamp.py`。脚本使用临时配置，检查首页入口、窗口复用、时区和单位设置、夏令时回拨、批量换向、停用升级和独立包导入。单独验证时间转换可运行 `node --test Tests/timestamp.test.cjs`。
 - **回归网络助手**。在图形会话运行 `ZBOX_TEST_APP="$PWD/build-debug/zBox.app" python3 scripts/verify_network_assistant.py`。脚本使用临时配置和合成响应，检查首页和快捷键、取消、本机 IP 与断网显示、IPv4 和 IPv6 分流、报告脱敏、外观切换与停用升级。可加 `--screenshots 目录` 导出界面。实测时，对照 macOS 的 Wi-Fi 或以太网详情核对本机地址、子网掩码和网关。这些信息只在本机读取。目标网站可见出口 IP，公网归属地由 IP.SB 查询。仅返回 HTTPS 耗时的网站不参与出口分组。
 - **回归提示词库**。运行 `swift test --scratch-path .build/source-tests --filter PromptLibrary`。在图形会话运行 `ZBOX_TEST_APP="$PWD/build-debug/zBox.app" python3 scripts/verify_prompt_library.py`，可加 `--screenshots 目录` 导出界面。脚本使用临时配置、示例提示词和独立剪贴板，检查首页入口、窗口复用、组合筛选、变量复制、市场收藏表单、未保存提醒、语言和皮肤切换、停用、升级与重装。提示词保存在 `business/official.prompt-library/library.json`，可在设置中导出 JSON。临时填写的变量值只留在内存中。市场页使用本地图标，点击访问才会打开默认浏览器，收藏时手动粘贴正文。

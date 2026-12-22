@@ -27,9 +27,7 @@ private struct RememberedScope: Codable {
     let all: Bool
     let folders: [String]
     private static var url: URL {
-        let root = ProcessInfo.processInfo.environment["TOOLBOX_WINDOW_STATE_DIRECTORY"]
-            .map { URL(fileURLWithPath: $0, isDirectory: true).deletingLastPathComponent() }
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/zBox/business/official.notes-export", isDirectory: true)
+        let root = ApplicationData.businessDirectory(for: "official.notes-export")
         return root.appendingPathComponent("export-scope.json")
     }
     static func restore() -> Set<String>? {
@@ -46,9 +44,7 @@ private struct RememberedScope: Codable {
 
 private struct DestinationLocation {
     private var bookmarkURL: URL {
-        let root = ProcessInfo.processInfo.environment["TOOLBOX_WINDOW_STATE_DIRECTORY"]
-            .map { URL(fileURLWithPath: $0, isDirectory: true).deletingLastPathComponent() }
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/zBox/business/official.notes-export", isDirectory: true)
+        let root = ApplicationData.businessDirectory(for: "official.notes-export")
         return root.appendingPathComponent("destination.bookmark")
     }
     func save(_ url: URL) throws {

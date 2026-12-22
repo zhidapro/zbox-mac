@@ -19,6 +19,15 @@ test('JSON rejects nonstandard syntax and preserves source with an error offset'
   }
   assert.throws(() => parseJSON('['.repeat(258) + '0' + ']'.repeat(258)), /Nesting limit/);
 });
+test('JSON locates invalid string characters and incomplete escapes in the original text', () => {
+  for (const [source, bad] of [
+    ['{"x":"🙂\\q"}', 'q'], ['{"bad\\u01G0":0}', 'G'], ['"a\nb"', '\n'], ['"a\tb"', '\t'],
+    ['"\\u12"', '"'], ['"\\u12', null], ['"abc\\', null]
+  ]) {
+    const offset = bad === null ? source.length : source.lastIndexOf(bad);
+    assert.throws(() => parseJSON(source), error => error.offset === offset, JSON.stringify(source));
+  }
+});
 test('JSON accepts standard primitives, escaped strings and nesting', () => {
   for (const source of ['null', 'true', '-0', '-0.5e-30', '"a\\n\\u4e2d\\\\\\\""', ' [1, 2, {"a": false}]\r\n']) {
     const formatted = formatJSON(parseJSON(source).tree);

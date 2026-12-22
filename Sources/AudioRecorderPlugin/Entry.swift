@@ -17,7 +17,7 @@ final class RecorderApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var temporary: URL?, saved: URL?, errorText = ""
     var ending = false, eof = false, closePrepared = false
     var finishingForExit = false
-    var root: URL { ProcessInfo.processInfo.environment["TOOLBOX_WINDOW_STATE_DIRECTORY"].map { URL(fileURLWithPath: $0).deletingLastPathComponent() } ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/zBox/business/official.recorder") }
+    var root: URL { ApplicationData.businessDirectory(for: "official.recorder") }
     var english: Bool { context["language"] == "en" }
     func t(_ zh: String, _ en: String) -> String { english ? en : zh }
     var active: Bool { ["authorizing", "recording", "paused", "saving"].contains(state) }

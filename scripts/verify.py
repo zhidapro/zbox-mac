@@ -30,7 +30,7 @@ def bundle_executable(app):
 
 
 def prepare_integration_probes(directory):
-    shutil.copytree(APP.parent / "Development", directory, ignore=shutil.ignore_patterns("dev.web"))
+    shutil.copytree(APP.parent / "Development", directory, ignore=shutil.ignore_patterns("dev.web", "Bundled"))
     shutil.copytree(ROOT / "Tests/IntegrationSupport/web-probe", directory / "dev.web")
 
 
@@ -116,6 +116,8 @@ def verify(client, output, iterations):
         return message["values"]
     def invoke(plugin, command="open", **values):
         return client.command("invoke", dict(plugin=plugin, command=command, **values))
+    for plugin in ("official.screenshot", "official.pin"):
+        expect(client.command("install", {"plugin": plugin}), "ok")
     expect(client.command("window.open"), "opened")
     time.sleep(0.3)
     capture_evidence(client, output / "host-home.png")
@@ -280,7 +282,7 @@ def main():
                     report["defaultManagedBytes"] = size(data)
                     report["defaultCompleteLogicalBytes"] = size(APP) + size(data)
                 if args.ui_only:
-                    client.command("window.open"); time.sleep(1); capture_evidence(client, output / "host-home.png")
+                    client.command("window.open"); time.sleep(1); capture_evidence(client, output / "host-welcome.png")
                 else:
                     if not args.idle_only:
                         report["integration"] = verify(client, output, args.iterations)

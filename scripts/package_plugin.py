@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a .zhplugin (standard ZIP) from a plugin directory; no runtime dependencies."""
+"""Build a .zbox (standard ZIP) from a light app directory."""
 import argparse
 import hashlib
 import json
@@ -7,22 +7,28 @@ from pathlib import Path
 import re
 import stat
 import tempfile
+import unicodedata
 import zipfile
 from urllib.parse import urlsplit
 
 
-def validate_web(manifest):
+def validate_web(manifest, *, official=False):
     if manifest.get("runtime") != "web":
         if manifest.get("web") is not None:
             raise ValueError("native 不支持 web 配置")
         return
     capabilities = set(manifest.get("capabilities", []))
     allowed = {"clipboard.writeText", "clipboard.readText", "network.fetch", "network.request", "settings.read", "settings.open", "storage.readText", "storage.writeText", "file.export"}
+    article = {"archive.manage", "clipboard.writeRichText", "network.image"}
+    if official and manifest.get("id") == "official.wechat-editor":
+        allowed.update(article)
     if not capabilities <= allowed:
         raise ValueError("未知的 Web 能力")
     web = manifest.get("web") or {}
     new = {"clipboard.readText", "network.request", "settings.read", "settings.open"}
     required = (0, 8, 0) if capabilities & new or "requestEndpoints" in web else (0, 7, 0)
+    if capabilities & article:
+        required = (0, 11, 19)
     if "file.export" in capabilities:
         required = (0, 11, 37)
     if 'userConfiguredModels' in web and not isinstance(web['userConfiguredModels'], bool):
@@ -80,14 +86,28 @@ def validate_web(manifest):
 
 
 def package(source, output):
+    return _package(source, output, official_id=None)
+
+
+def package_official(source, output, official_id):
+    """Build script only. Trust comes from the signed catalog, never from the ZIP."""
+    if not official_id.startswith("official."):
+        raise ValueError("官方包 ID 无效")
+    return _package(source, output, official_id=official_id)
+
+
+def _package(source, output, *, official_id):
     source, output = Path(source).resolve(), Path(output).resolve()
     if output == source or source in output.parents:
         raise ValueError("输出包必须放在插件源码目录之外")
-    if output.suffix != ".zhplugin":
-        raise ValueError("输出文件扩展名必须为 .zhplugin")
+    if output.suffix != ".zbox":
+        raise ValueError("输出文件扩展名必须为 .zbox")
     manifest = json.loads((source / "manifest.json").read_text())
     plugin_id = manifest["id"]
-    if not re.fullmatch(r"[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*", plugin_id) or "." not in plugin_id or len(plugin_id) > 100 or plugin_id.startswith(("official.", "dev.")):
+    if official_id and plugin_id != official_id:
+        raise ValueError("官方包 ID 与构建目录不一致")
+    if (not re.fullmatch(r"[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*", plugin_id) or "." not in plugin_id or
+            len(plugin_id) > 100 or (not official_id and plugin_id.startswith(("official.", "dev.")))):
         raise ValueError("ID 无效；official/dev 是保留命名空间，请使用自己的 ID")
     if not manifest.get("icon") or not manifest.get("hoverIcon"):
         raise ValueError("新插件必须提供 icon 和 hoverIcon")
@@ -97,35 +117,53 @@ def package(source, output):
         raise ValueError("version 必须使用 x.y.z 格式")
     if manifest.get("runtime") not in ("web", "native"):
         raise ValueError("runtime 必须为 web 或 native")
-    validate_web(manifest)
-    entry = source / manifest["entry"]
-    if source not in entry.resolve().parents or not entry.is_file():
-        raise ValueError("入口必须是插件目录内的文件")
-    for field in ["icon", "hoverIcon"]:
-        icon = source / manifest[field]
-        if source not in icon.resolve().parents or icon.suffix.lower() != ".png" or not icon.is_file() or icon.stat().st_size > 1024 * 1024:
-            raise ValueError("图标必须是包内不超过 1 MiB 的 PNG 文件")
-    paths = []
+    validate_web(manifest, official=official_id is not None)
+    paths = {}
     total = 0
     for path in sorted(source.rglob("*")):
+        if path.name in {".DS_Store", ".localized"} or path.name.startswith("._"):
+            continue
         mode = path.lstat().st_mode
         if stat.S_ISLNK(mode) or not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
             raise ValueError(f"不支持链接或特殊文件：{path}")
         relative = path.relative_to(source).as_posix()
-        if "\\" in relative or ":" in relative or any(ord(c) < 32 or ord(c) == 127 for c in relative):
+        if (len(relative.encode()) > 1024 or "\\" in relative or ":" in relative
+                or any(unicodedata.category(c) in ("Cc", "Cf") for c in relative)):
             raise ValueError(f"非法文件名：{relative}")
         if path.is_file():
             total += path.stat().st_size
-            paths.append((path, relative))
+            paths[relative] = path
     if len(paths) > 4096 or total > 256 * 1024 * 1024:
         raise ValueError("插件超过 4096 个文件或 256 MiB 展开大小上限")
+    # Match the actual ZIP names. Path.resolve() silently accepts ./, .. and repeated separators.
+    entry = manifest.get("entry")
+    if not isinstance(entry, str) or entry not in paths:
+        raise ValueError("入口必须使用包内文件的相对路径")
+    skins = manifest.get("appearanceIcons")
+    if skins is None:
+        skins = {}
+    if (not isinstance(skins, dict) or len(skins) > 8 or
+            any(len(key) > 100 or not re.fullmatch(r"[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*", key)
+                for key in skins)):
+        raise ValueError("皮肤图标配置无效")
+    for pair in [manifest, *skins.values()]:
+        if not isinstance(pair, dict):
+            raise ValueError("皮肤图标配置无效")
+        for field in ("icon", "hoverIcon"):
+            filename = pair.get(field)
+            icon = paths.get(filename) if isinstance(filename, str) else None
+            if icon is None or icon.suffix.lower() != ".png" or icon.stat().st_size > 1024 * 1024:
+                raise ValueError("图标必须使用包内不超过 1 MiB 的 PNG 文件的相对路径")
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=output.parent, suffix=".zip", delete=False) as temporary:
         temporary_path = Path(temporary.name)
     try:
-        with zipfile.ZipFile(temporary_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-            for path, relative in paths:
-                archive.write(path, relative)
+        with zipfile.ZipFile(temporary_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+            for relative, path in paths.items():
+                # Keep package hashes independent of checkout mtimes and local umasks.
+                info = zipfile.ZipInfo(relative)
+                info.external_attr = (0o100755 if path.stat().st_mode & 0o111 else 0o100644) << 16
+                archive.writestr(info, path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
         if temporary_path.stat().st_size > 128 * 1024 * 1024:
             raise ValueError("压缩包超过 128 MiB")
         digest = hashlib.sha256(temporary_path.read_bytes()).hexdigest()

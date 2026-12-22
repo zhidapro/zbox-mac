@@ -40,7 +40,7 @@ def verify(root, screenshots):
     data = root / "data"
     registry = data / "registry.json"
     settings = data / "business" / PLUGIN / "settings.json"
-    bundled = APP / "Contents/Resources/Bundled" / PLUGIN
+    bundled = APP.parent / "Development/Bundled" / PLUGIN
     version = json.loads((bundled / "manifest.json").read_text())["version"]
     fixture = root / "samples.json"
     fixture.write_text(json.dumps(samples()))
@@ -94,6 +94,7 @@ def verify(root, screenshots):
             return closing(Client(data, root / log))
 
     with start("host.log") as client:
+        expect("install", plugin=PLUGIN)
         assert state()["installed"] and state()["enabled"] and state()["version"] == version
         expect("plugin.inspect", "absent", plugin=PLUGIN)
         expect("context", theme="light", skin="clear-sky", language="zh-CN")
@@ -216,6 +217,8 @@ def verify(root, screenshots):
     records[PLUGIN]["version"] = "0.0.1"
     registry.write_text(json.dumps(records))
     with start("restart.log") as client:
+        assert state()["version"] != version and not state()["enabled"]
+        expect("install", plugin=PLUGIN)
         assert state()["version"] == version and not state()["enabled"]
         assert json.loads(expect("actions.invoke", "error", plugin=PLUGIN, action="open")["json"])["code"] == "unavailable"
         expect("plugin.inspect", "absent", plugin=PLUGIN)
@@ -242,7 +245,7 @@ def verify(root, screenshots):
         path = source / "manifest.json"
         independent = "example.network-assistant"
         path.write_text(json.dumps(dict(json.loads(path.read_text()), id=independent, name="网络助手导入测试")))
-        archive = root / "network-assistant.zhplugin"
+        archive = root / "network-assistant.zbox"
         package(source, archive)
         expect("package.import", "installed", path=str(archive))
         expect("plugin.inspect", "absent", plugin=independent)

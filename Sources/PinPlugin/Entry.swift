@@ -99,11 +99,14 @@ final class PinWindow: NSPanel, NSWindowDelegate {
     private func resize() {
         let toolbarFrame = controls.parent == nil ? nil : controls.frame
         let top = toolbarFrame.map { $0.minY - Self.controlsGap } ?? frame.maxY
-        // Round the height before calculating the origin so AppKit does not move the top edge.
-        let width = max(300, pointSize.width * zoomFactor) + 4
+        // Round both edges around the same center. Independent origin and width rounding
+        // by AppKit would carry a horizontal error into the next zoom.
+        let halfWidth = (max(300, pointSize.width * zoomFactor) + 4) / 2
+        let left = floor(frame.midX - halfWidth)
+        let right = ceil(frame.midX + halfWidth)
         let height = ceil(max(50, pointSize.height * zoomFactor) + 4)
         updatingPlacement = true
-        setFrame(CGRect(x: frame.midX - width / 2, y: top - height, width: width, height: height), display: true)
+        setFrame(CGRect(x: left, y: top - height, width: right - left, height: height), display: true)
         updatingPlacement = false
         if let toolbarFrame { positionControls(keeping: toolbarFrame) }
         updateZoomControls(); picture.needsDisplay = true

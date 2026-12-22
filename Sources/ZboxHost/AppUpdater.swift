@@ -1,6 +1,7 @@
 import AppKit
 import ToolboxUI
 import AppUpdates
+import PluginPackages
 import ToolboxCore
 
 final class AppUpdater: NSObject, URLSessionDownloadDelegate {
@@ -32,7 +33,7 @@ final class AppUpdater: NSObject, URLSessionDownloadDelegate {
     func t(_ zh: String, _ en: String) -> String { english ? en : zh }
     func synchronizeAutomaticChecks() {
         stopAutomaticChecks()
-        guard let host, !host.quitting, host.preferences.automaticUpdateChecks != false else { return }
+        guard !CatalogStore.isBetaMarket, let host, !host.quitting, host.preferences.automaticUpdateChecks != false else { return }
         let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in self?.check() }
         timer.tolerance = 5
         RunLoop.main.add(timer, forMode: .common); automaticTimer = timer
@@ -44,6 +45,11 @@ final class AppUpdater: NSObject, URLSessionDownloadDelegate {
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver); self.wakeObserver = nil }
     }
     func check(manual: Bool = false) {
+        guard !CatalogStore.isBetaMarket else {
+            status = t("测试版不检查正式版宿主更新。", "Beta builds skip production host updates.")
+            if manual { changed?() }
+            return
+        }
         guard let host, !host.quitting, !checking, !busy else { return }
         if !manual {
             guard host.preferences.automaticUpdateChecks != false else { return }

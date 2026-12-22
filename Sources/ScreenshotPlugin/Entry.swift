@@ -67,6 +67,10 @@ final class ScreenshotApp: NSObject, NSApplicationDelegate {
         }
         session.onError = { [weak self] error in self?.failed(error) }
         session.onEffectsError = { [weak self] error in self?.effectsFailed(error) }
+        session.onScrollStep = { [weak self] rect in
+            guard let self, !capturePin, let request else { return }
+            connection.reply(request, "capture.scroll", ScreenRegion.encode(rect))
+        }
         session.onHideHint = { [weak self] in
             guard let self, !hintSavePending else { return }
             hintSavePending = true; session.effects.settings.showToolbarHint = false
@@ -103,6 +107,11 @@ final class ScreenshotApp: NSObject, NSApplicationDelegate {
             guard request == nil else { connection.reply(message, "error", ["code": "busy"]); return }
             request = message; started = monotonicMS(); session.begin(mode: message.values["mode"] ?? "region")
         case "export": session.editors.first(where: { !$0.selection.isEmpty })?.finish(message.values["output"] ?? "pin")
+        case "capture.scrollDenied":
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let request, request.id == message.values["capture"] else { return }
+                session.editors.first(where: { $0.longCapture != nil })?.longCapture?.scrollDenied()
+            }
         case "pin.authorized":
             pinAuthorized = message.values["allowed"] == "true"
             if pinAuthorized { session.editors.first(where: { !$0.selection.isEmpty })?.finish("pin") }

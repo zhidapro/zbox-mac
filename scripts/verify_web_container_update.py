@@ -52,7 +52,7 @@ def main():
 
         relative = f"plugins/{PLUGIN}/current"
         package = root / relative
-        shutil.copytree(resources / "Bundled" / PLUGIN, package)
+        shutil.copytree(verify.APP.parent / "Development/Bundled" / PLUGIN, package)
         manifest = json.loads((package / "manifest.json").read_text())
         assert manifest["preparesClose"] is False
         registry_file = root / "registry.json"

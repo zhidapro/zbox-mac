@@ -1,7 +1,6 @@
 import AppKit
 import AVFoundation
 import ScreenCaptureKit
-import ApplicationServices
 import ToolboxCore
 import ToolboxUI
 
@@ -26,6 +25,8 @@ final class RecordingApp: NSObject, NSApplicationDelegate, NSWindowDelegate, SCR
     var state = "idle"
     var generation = 0
     var recordedAt = Date()
+    private var keySession: String?
+    private var waitingForKeys = false
     var closeWaiters: [Message] = []
     var terminating = false
     var stopWaiters: [Message] = []
@@ -51,6 +52,11 @@ final class RecordingApp: NSObject, NSApplicationDelegate, NSWindowDelegate, SCR
             if opening { showSelection() }
             else { (control ?? panels.first)?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true) }
             connection.reply(message, opening ? "opened" : "ok", ["state": state])
+        case "recording.keys.access":
+            guard waitingForKeys, state == "preparing", message.id == keySession else { return }
+            waitingForKeys = false
+            if message.values["allowed"] != "true" { keySession = nil }
+            countdown(token: generation)
         case "recording.stop":
             guard message.values.isEmpty else { connection.reply(message, "error", ["code": "invalid_arguments"]); return }
             if state == "recording" { stopRecording(); connection.reply(message, "ok", ["state": state]) }
@@ -98,7 +104,7 @@ final class RecordingApp: NSObject, NSApplicationDelegate, NSWindowDelegate, SCR
         selection = view; activeSettings = settings; state = "preparing"; generation += 1
         let token = generation
         selections.forEach { $0.locked = true; $0.toolbar.isHidden = true }
-        Task { @MainActor in
+        Task { @MainActor [self] in
             do {
                 // Request permissions before countdown; no recording or device capture is started here.
                 let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
@@ -106,19 +112,27 @@ final class RecordingApp: NSObject, NSApplicationDelegate, NSWindowDelegate, SCR
                 if activeSettings.microphone != "none", activeSettings.format != "gif" {
                     guard AVCaptureDevice(uniqueID: activeSettings.microphone) != nil else { throw failure(t("所选麦克风已断开，请重新选择设备。", "The selected microphone is disconnected.")) }
                     guard await AVCaptureDevice.requestAccess(for: .audio) else { throw failure(t("麦克风权限未授权，请在系统设置中允许后重试。", "Allow microphone access in System Settings, then retry.")) }
+                    guard generation == token, state == "preparing" else { return }
                 }
                 if activeSettings.camera != "none" {
                     guard AVCaptureDevice(uniqueID: activeSettings.camera) != nil else { throw failure(t("所选摄像头已断开，请重新选择设备。", "The selected camera is disconnected.")) }
                     guard await AVCaptureDevice.requestAccess(for: .video) else { throw failure(t("摄像头权限未授权，请在系统设置中允许后重试。", "Allow camera access in System Settings, then retry.")) }
                 }
-                if activeSettings.keys, !AXIsProcessTrusted() {
-                    _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
-                    throw failure(t("显示按键需要辅助功能授权。授权后重试，或在设置中关闭“显示按键”。", "Keystrokes require Accessibility permission. Allow it and retry, or turn off Show keystrokes."))
-                }
                 guard generation == token, state == "preparing" else { return }
                 let id = (view.screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
                 guard content.displays.contains(where: { $0.displayID == id }) else { throw failure(t("所选显示器已断开。", "The selected display is disconnected.")) }
-                countdown(token: token)
+                if activeSettings.keys {
+                    let request = Message("recording.keys.prepare")
+                    keySession = request.id
+                    waitingForKeys = true
+                    connection.channel.send(request)
+                    // A missing permission reply must never block ordinary recording.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
+                        guard let self, waitingForKeys, generation == token, state == "preparing" else { return }
+                        endKeyDisplay()
+                        countdown(token: token)
+                    }
+                } else { countdown(token: token) }
             } catch { if generation == token { fail(error) } }
         }
     }
@@ -143,7 +157,6 @@ final class RecordingApp: NSObject, NSApplicationDelegate, NSWindowDelegate, SCR
             do {
                 let region = selection.rect.offsetBy(dx: selection.screen.frame.minX, dy: selection.screen.frame.minY)
                 if activeSettings.camera != "none", let device = AVCaptureDevice(uniqueID: activeSettings.camera) { try overlays.startCamera(device, in: region) }
-                if activeSettings.keys { overlays.startKeys(in: region) }
                 showControls(region: region)
                 let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
                 guard generation == token else { return }
@@ -200,6 +213,10 @@ final class RecordingApp: NSObject, NSApplicationDelegate, NSWindowDelegate, SCR
         DispatchQueue.main.async { [weak self] in
             guard let self, self.output === recordingOutput, self.state == "starting" else { return }
             self.state = "recording"; self.recordedAt = Date(); self.updateTime()
+            if let keySession = self.keySession, let view = self.selection {
+                let rect = view.rect.offsetBy(dx: view.screen.frame.minX, dy: view.screen.frame.minY)
+                self.connection.channel.send(Message("recording.keys.started", id: keySession, ScreenRegion.encode(rect)))
+            }
             self.timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.updateTime() }
             if self.terminating || !self.stopWaiters.isEmpty || !self.closeWaiters.isEmpty { self.stopRecording() }
         }
@@ -210,17 +227,22 @@ final class RecordingApp: NSObject, NSApplicationDelegate, NSWindowDelegate, SCR
         timeLabel?.stringValue = "● " + text; status?.button?.title = "● " + text
         if activeSettings.durationMinutes > 0, Double(elapsed) >= activeSettings.durationMinutes * 60 { stopRecording() }
     }
+    private func endKeyDisplay() {
+        if let keySession { connection.channel.send(Message("recording.keys.stopped", id: keySession)) }
+        keySession = nil
+        waitingForKeys = false
+    }
     func stopRecording() {
         guard state == "recording", let stream else { return }
         state = "finishing"; timer?.invalidate(); timer = nil; timeLabel?.stringValue = t("正在保存…", "Saving…")
         selection?.window?.orderOut(nil)
-        overlays.close()
+        endKeyDisplay(); overlays.close()
         Task { @MainActor in do { try await stream.stopCapture() } catch { fail(error) } }
     }
     func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) {
         DispatchQueue.main.async { [weak self] in
             guard let self, self.output === recordingOutput else { return }
-            self.stream = nil; self.output = nil; self.timer?.invalidate(); self.timer = nil; self.overlays.close()
+            self.stream = nil; self.output = nil; self.timer?.invalidate(); self.timer = nil; self.endKeyDisplay(); self.overlays.close()
             self.selection?.window?.orderOut(nil)
             guard let source = self.outputURL, let destination = self.finalURL else { return }
             if self.activeSettings.format == "gif" {
@@ -253,6 +275,7 @@ final class RecordingApp: NSObject, NSApplicationDelegate, NSWindowDelegate, SCR
         connection.channel.send(Message("recording.saved", ["path": url.path]))
         if terminating { NSApp.terminate(nil); return }
         if !closeWaiters.isEmpty || !stopWaiters.isEmpty {
+            resetAfterClosePreparation()
             finishClose(allowed: true)
             if !stopWaiters.isEmpty { stopWaiters.forEach { connection.reply($0) }; stopWaiters.removeAll(); NSApp.terminate(nil) }
             return
@@ -299,7 +322,19 @@ final class RecordingApp: NSObject, NSApplicationDelegate, NSWindowDelegate, SCR
             }
             closeWaiters.append(request)
             if state == "recording" { stopRecording() }
-        } else { generation += 1; cleanup(); connection.reply(request, "close.prepared", ["allowed": "true"]) }
+        } else {
+            cleanup()
+            resetAfterClosePreparation()
+            connection.reply(request, "close.prepared", ["allowed": "true"])
+        }
+    }
+    // Another app can still veto quit after our panels have been closed.
+    private func resetAfterClosePreparation() {
+        generation += 1
+        outputURL = nil
+        finalURL = nil
+        if state != "idle" { connection.channel.send(Message("usage.closed")) }
+        state = "idle"
     }
     func finishClose(allowed: Bool) {
         closeWaiters.forEach { connection.reply($0, "close.prepared", ["allowed": String(allowed)]) }; closeWaiters.removeAll()
@@ -317,7 +352,7 @@ final class RecordingApp: NSObject, NSApplicationDelegate, NSWindowDelegate, SCR
         NSApp.terminate(nil)
     }
     func cleanup() {
-        timer?.invalidate(); timer = nil; overlays.close()
+        timer?.invalidate(); timer = nil; endKeyDisplay(); overlays.close()
         panels.forEach { $0.close() }; panels.removeAll(); selections.removeAll(); selection = nil
         control?.close(); control = nil; timeLabel = nil
         if let status { NSStatusBar.system.removeStatusItem(status) }; status = nil

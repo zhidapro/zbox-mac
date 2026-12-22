@@ -256,8 +256,27 @@ extension HostApp {
             respond()
         case "ui.resize":
             window?.setContentSize(NSSize(width: Double(request.values["width"] ?? "1280") ?? 1280, height: Double(request.values["height"] ?? "824") ?? 824)); respond()
+        case "market.inspect":
+            let installed = runtime.states.filter { $0.value.installed }.keys.sorted()
+            respond("market", ["welcome": String(market.needsWelcome), "installed": installed.joined(separator: ","),
+                               "active": market.progress.keys.sorted().joined(separator: ","),
+                               "failed": market.failures.keys.sorted().joined(separator: ","),
+                               "updates": market.updateIDs.joined(separator: ","), "error": market.catalogError ?? "",
+                               "refreshing": String(market.refreshing), "ids": market.ids.joined(separator: ",")])
+        case "market.refresh": market.refresh(force: true); respond()
+        case "market.cancel": market.cancel(id); respond()
         case "install":
-            do { try runtime.install(id); respond() } catch { respond("error", ["code": "install_failed", "message": error.localizedDescription]) }
+            if id.hasPrefix("official.") {
+                market.install(id) { result in
+                    do {
+                        _ = try result.get()
+                        try self.runtime.finishWelcome()
+                        respond()
+                    } catch { respond("error", ["code": "install_failed", "message": error.localizedDescription]) }
+                }
+            } else {
+                do { try runtime.install(id); respond() } catch { respond("error", ["code": "install_failed", "message": error.localizedDescription]) }
+            }
         case "package.import":
             guard let path = request.values["path"] else { respond("error"); return }
             runtime.importPackage(PluginInstallRequest(file: URL(fileURLWithPath: path))) { result in

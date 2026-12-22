@@ -1,36 +1,52 @@
 import AppKit
+import ImageIO
 import ToolboxCore
 import ToolboxUI
 
+// The downloaded pixel dimensions must never change the user's window size.
+private final class LightAppPreview: NSImageView {
+    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: 260) }
+}
+
 extension HostWindow {
     func pluginDetails(_ body: NSStackView, id: String) {
-        let back = ActionButton(t("返回发现", "Back to Discover"), symbol: "back") { [weak self] in self?.navigate("discover") }
-        back.tone = .text; body.addArrangedSubview(back)
-        let manifest = host.runtime.manifests[id]
-        let name: String
-        if ["official.sql", "official.timestamp", "official.network-assistant", "official.hot-news", "official.prompt-library"].contains(id), let app = HostTools.byID[id] {
-            name = t(app.name, app.english)
+        let origin = marketView.detailsOrigin
+        let backTitle = origin == "home" ? t("返回首页", "Back to Home") :
+            origin == "my" ? t("返回我的", "Back to My") : t("返回发现", "Back to Discover")
+        let back = marketButton(backTitle, key: "back", symbol: "back") { [weak self] in self?.navigate(origin) }
+        body.addArrangedSubview(back)
+
+        let installed = host.runtime.states[id]?.installed == true
+        let current = host.runtime.manifests[id]
+        let info = host.market.info(id)
+        let name = marketName(id, installed: current?.name)
+        let summary = HostTools.byID[id].map(discoverySummary) ?? current?.summary ?? ""
+        add(stack([marketIcon(id, size: 54), heading(name, summary)], vertical: false, spacing: 14), to: body)
+        let actions = stack([], vertical: false, spacing: 10)
+        if installed {
+            let enabled = host.runtime.states[id]?.enabled == true
+            let toggle = marketButton(enabled ? t("停用轻应用", "Disable light app") : t("启用轻应用", "Enable light app"),
+                                      key: "toggle." + id, tone: .standard) { [weak self] in
+                self?.changeAvailability(id, enabled: !enabled)
+            }
+            toggle.isEnabled = host.market.progress[id] == nil && !host.runtime.changingPackages.contains(id)
+            actions.addArrangedSubview(pluginStatusBadge(id))
+            actions.addArrangedSubview(NSView())
+            actions.addArrangedSubview(toggle)
+            if enabled || host.market.hasUpdate(id) || host.market.progress[id] != nil {
+                actions.addArrangedSubview(marketAction(id))
+            }
         } else {
-            name = id == "official.input-source" ? t("输入法切换", "Input Switch") : id == "official.daily-reminder" ? t("习惯提醒", "Habit Reminders") : id == "official.recorder" ? t("录音机", "Voice Recorder") : manifest?.name ?? host.runtime.names[id] ?? id
+            actions.addArrangedSubview(label(t("未安装", "Not installed"), secondary: true))
+            actions.addArrangedSubview(NSView())
+            actions.addArrangedSubview(marketAction(id))
         }
-        let summary: String
-        if ["official.input-source", "official.timestamp", "official.network-assistant", "official.hot-news", "official.prompt-library"].contains(id), let app = HostTools.byID[id] {
-            summary = discoverySummary(app)
-        } else {
-            summary = manifest?.summary ?? HostTools.byID[id]?.summary ?? ""
-        }
-        title(body, name, summary)
-        guard let state = host.runtime.states[id], state.installed else {
-            add(notice(t("此轻应用暂不可用。", "This light app is currently unavailable.")), to: body)
-            return
-        }
-        let action = ActionButton(state.enabled ? t("停用轻应用", "Disable light app") : t("启用轻应用", "Enable light app"), primary: !state.enabled) { [weak self] in
-            self?.host.runtime.setEnabled(id, !state.enabled) { _ in self?.host.refresh() }
-        }
-        add(stack([pluginStatusBadge(id), NSView(), action], vertical: false), to: body)
-        if let failure = host.runtime.failures[id] { add(notice(failure), to: body) }
-        guard let manifest else {
-            add(notice(t("暂时无法读取此轻应用的信息。", "This light app's information is currently unavailable.")), to: body)
+        add(actions, to: body)
+        if let error = host.market.failures[id] ?? host.runtime.failures[id] { add(notice(error), to: body) }
+        if let issue = info?.issue ?? (installed ? nil : host.market.catalogError) { add(notice(issue), to: body) }
+        guard let manifest = info?.manifest ?? current else {
+            add(label(pluginIntroduction(id, summary: summary), size: 13), to: body)
+            body.addArrangedSubview(refreshMarketButton())
             return
         }
         let compatibility = PluginCompatibility.issue(manifest, hostVersion: host.runtime.hostVersion)
@@ -42,8 +58,14 @@ extension HostWindow {
             (t("运行方式", "Runtime"), manifest.runtime == "web" ? t("Web 轻应用 · 本地离线界面", "Web app · Local offline interface") : t("原生轻应用 · 独立进程", "Native app · Separate process")),
             (t("首页入口", "Home entry"), homeEntryDescription(id))
         ]
-        if let version = host.runtime.bundledUpdate(id)?.version {
-            rows.insert((t("随包可用版本", "Bundled version"), version), at: 1)
+        if let info {
+            rows.insert((t("下载大小", "Download size"), downloadSize(info.bytes)), at: 1)
+            if let date = info.publishedAt {
+                rows.insert((t("发布时间", "Release date"), DateFormatter.localizedString(from: date, dateStyle: .medium, timeStyle: .none)), at: 2)
+            }
+            if let version = current?.version, version != manifest.version {
+                rows.insert((t("已安装版本", "Installed version"), version), at: 0)
+            }
         }
         body.addArrangedSubview(label(t("基本信息", "Basic information"), size: 18, weight: .semibold))
         let information = stack([], spacing: 12)
@@ -54,6 +76,19 @@ extension HostWindow {
             add(row, to: information)
         }
         let card = Surface(Style.canvas, border: Style.line, radius: 10); fill(information, in: card, inset: 18); add(card, to: body)
+        if let info {
+            if !info.permissions.isEmpty {
+                body.addArrangedSubview(label(t("权限用途", "Permissions and data use"), size: 18, weight: .semibold))
+                add(label(info.permissions.map(localizedPermission).joined(separator: "\n"), size: 13), to: body)
+            }
+            if !info.notes.isEmpty {
+                body.addArrangedSubview(label(t("更新说明", "Release notes"), size: 18, weight: .semibold))
+                let notes = info.notes == "精简轻应用图标和资源，支持按需安装与独立更新。" ?
+                    t(info.notes, "Smaller icons and resources, on-demand installation and independent updates.") : info.notes
+                add(label(notes, size: 13), to: body)
+            }
+            for url in info.screenshots { addScreenshot(url, title: name, to: body) }
+        }
         body.addArrangedSubview(label(t("详细介绍", "About this app"), size: 18, weight: .semibold))
         add(label(pluginIntroduction(id, summary: summary), size: 13), to: body)
         body.addArrangedSubview(label(t("支持的操作", "Available actions"), size: 18, weight: .semibold))
@@ -62,7 +97,57 @@ extension HostWindow {
             let displayTitle = ["official.sql", "official.timestamp", "official.network-assistant", "official.hot-news", "official.prompt-library"].contains(id) && action.id == "open" ? t(actionTitle, "Open " + name) : actionTitle
             add(label(displayTitle + " · " + (action.requiresUI ? t("需要操作界面", "Requires an interface") : t("无需操作界面", "Runs without an interface")), size: 13), to: body)
         }
-        add(notice(t("内置轻应用随 ZBox 自动升级，更新保留启停状态和业务数据。", "Built-in light apps update with ZBox and keep their enabled state and app data.")), to: body)
+        add(notice(t("安装后不会自动运行。更新会保留启停状态、设置和个人数据。", "Installation will not launch the app. Updates preserve its enabled state, settings and personal data.")), to: body)
+    }
+
+    private func addScreenshot(_ url: URL, title: String, to body: NSStackView) {
+        let preview = LightAppPreview()
+        preview.setAccessibilityLabel(t("轻应用截图", "Light app screenshot") + " · " + title)
+        preview.imageScaling = .scaleProportionallyUpOrDown
+        preview.isHidden = true
+        add(preview, to: body)
+        host.market.loadScreenshot(url) { [weak preview] data in
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 1400
+            ]
+            guard let preview, let data, let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return }
+            preview.image = NSImage(cgImage: image, size: .zero)
+            preview.isHidden = false
+        }
+    }
+
+    // Preserve the signed text for new or changed permission declarations.
+    private func localizedPermission(_ text: String) -> String {
+        guard host.context["language"] == "en" else { return text }
+        switch text {
+        case "截屏需要屏幕录制权限，自动滚动需要辅助功能权限，翻译时访问网络。": return "Capture requires Screen Recording, and automatic scrolling requires Accessibility. Translation uses the network."
+        case "截屏时需要屏幕录制权限。": return "Capture requires Screen Recording."
+        case "按操作读取剪贴板图片或所选文件。": return "Reads the clipboard image or a selected file on request."
+        case "按录制范围和音视频来源申请屏幕录制、麦克风或摄像头权限。显示按键时分别检查辅助功能和输入监控权限。": return "Recording may require Screen Recording, Microphone or Camera depending on the selected sources. Showing keystrokes checks Accessibility and Input Monitoring separately."
+        case "按音源申请麦克风或系统音频录制权限。": return "Requests Microphone or System Audio Recording for the selected source."
+        case "读取屏幕颜色需要屏幕录制权限。": return "Sampling colors requires Screen Recording."
+        case "恢复最小化窗口需要辅助功能权限。": return "Restoring minimized windows requires Accessibility."
+        case "调整窗口位置和大小需要辅助功能权限。": return "Moving or resizing windows requires Accessibility."
+        case "开启采集后才记录剪贴板历史，回填需要辅助功能权限。": return "Clipboard history is opt-in. Pasting requires Accessibility."
+        case "回填快捷语需要辅助功能权限。": return "Pasting phrases requires Accessibility."
+        case "复制提示词时写入剪贴板。": return "Writes copied prompts to the clipboard."
+        case "开启后台提醒后由轻应用弹出提醒窗口。": return "The light app shows a reminder window when background alerts are enabled."
+        case "启用自动切换后在本机读取前台应用和输入源。": return "Automatic switching checks the foreground app and input source locally."
+        case "导出时通过自动化访问备忘录并写入所选目录。": return "Export uses Automation to read Notes and writes to your selected folder."
+        case "在本机处理文本，可复制或导出结果。": return "Processes text locally. Results can be copied or exported."
+        case "在本机转换，复制结果时写入剪贴板。": return "Converts locally and writes copied results to the clipboard."
+        case "检查公网 IP 和连通性时访问远程站点。": return "Contacts remote sites for public IP and connectivity checks."
+        case "在本机比对，复制结果时写入剪贴板。": return "Compares locally and writes copied results to the clipboard."
+        case "节假日数据更新时需要联网。": return "Uses the network to update holidays."
+        case "查看热点时联网获取所选渠道的热榜。": return "Retrieves trending topics from the selected sources online."
+        case "翻译时向所选服务发送原文，可在设置中启用读取剪贴板。": return "Sends source text to selected translation services. Reading the clipboard is opt-in."
+        case "保存文章时写入所选目录，并按需下载外链图片。": return "Saves to the selected folder and downloads linked images as needed."
+        case "在本机读取所选图片并保存处理结果。": return "Reads selected images and saves results locally."
+        default: return text
+        }
     }
 
     func compatibilityRange(_ manifest: Manifest) -> String {

@@ -2,7 +2,7 @@ import Foundation
 import CoreGraphics
 import Darwin
 
-public struct Message: Codable {
+public struct Message: Codable, Sendable {
     public var version = 1
     public var id: String
     public var action: String

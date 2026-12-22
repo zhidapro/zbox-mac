@@ -5,6 +5,14 @@ import ToolboxCore
 
 final class QuitShortcutTests: XCTestCase {
     @MainActor func testPluginCloseVetoCancelsQuitWithoutStoppingPlugin() async throws {
+        try await verifyCloseVeto(forUpdate: false)
+    }
+
+    @MainActor func testOfficialEditorVetoCancelsHostUpdate() async throws {
+        try await verifyCloseVeto(forUpdate: true)
+    }
+
+    @MainActor private func verifyCloseVeto(forUpdate: Bool) async throws {
         _ = NSApplication.shared
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -23,15 +31,16 @@ final class QuitShortcutTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: entry.path)
         let host = HostApp()
         host.runtime = try PluginRuntime(dataRootOverride: root, bundledRoot: root)
-        var manifest = Manifest(id: "dev.veto", name: "Unsaved editor", runtime: "native", entry: "veto.sh", capabilities: [])
+        var manifest = Manifest(id: forUpdate ? "official.json" : "dev.veto", name: "Unsaved editor", runtime: "native", entry: "veto.sh", capabilities: [])
         manifest.preparesClose = true
         let run = try PluginRun(entry: entry, directory: root, windowStateDirectory: root)
         defer { if run.process.isRunning { run.process.terminate() } }
         host.runtime.manifests[manifest.id] = manifest; host.runtime.runs[manifest.id] = run
         let cancelled = expectation(description: "Quit cancelled by unsaved editor")
-        host.quit(cancelled: { cancelled.fulfill() })
+        host.quit(forUpdate: forUpdate, cancelled: { cancelled.fulfill() })
         await fulfillment(of: [cancelled], timeout: 5)
         XCTAssertFalse(host.quitting); XCTAssertFalse(host.exitApproved)
+        XCTAssertFalse(host.runtime.stoppingForExit)
         XCTAssertTrue(run.process.isRunning)
         XCTAssertTrue(host.runtime.runs[manifest.id] === run)
     }

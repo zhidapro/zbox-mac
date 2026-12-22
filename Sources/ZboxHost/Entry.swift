@@ -61,13 +61,20 @@ private final class StatusMenuSeparator: NSView {
     }
 }
 
-@main
+@main @preconcurrency @MainActor
 final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     var runtime: PluginRuntime!
     private var launchWindow: NSWindow?
     private var showAfterLaunch = false
     private var terminateAfterLaunch = false
     lazy var updater = AppUpdater(host: self)
+    lazy var desktopActions = DesktopActions(host: self)
+    lazy var recordingKeys = RecordingKeyDisplay(host: self)
+    let captureScroll = CaptureScroll()
+    lazy var market = LightAppMarket(runtime: runtime)
+    var pendingPackageImports: [URL] = []
+    var importingPackage = false
+    private var authorizingPin = false
     var window: HostWindow?
     var status: NSStatusItem?
     var floatingLauncher: FloatingLauncher?
@@ -100,7 +107,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
     }
     func applicationDidFinishLaunching(_ notification: Notification) {
         showAfterLaunch = !CommandLine.arguments.contains("--background")
-        // A slow first installation or upgrade may outlive the first screen refresh.
+        // Restoring a large library can outlive the first screen refresh.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
             guard let self, runtime == nil, showAfterLaunch, !terminateAfterLaunch else { return }
             showLaunchWindow()
@@ -140,6 +147,8 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
             preferences.shortcuts[id] = nil
         }
         synchronizePluginOrder()
+        market.changed = { [weak self] in self?.window?.marketChanged() }
+        market.refresh()
         runtime.changed = { [weak self] in self?.window?.invalidateHomeIcons(); self?.refresh() }
         runtime.processChanged = { [weak self] id in self?.refresh(processID: id) }
         runtime.usageChanged = { [weak self] in self?.window?.refreshStatistics() }
@@ -151,6 +160,8 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
             self?.lastExternalPID = app.processIdentifier
         }
         runtime.event = { [weak self] id, message in
+            self?.desktopActions.receive(id, message: message)
+            if id == "official.recording" { self?.recordingKeys.receive(message) }
             if message.action == "settings.open", message.values.isEmpty, self?.runtime.states[id]?.installed == true {
                 self?.showWindow()
                 if self?.window?.page != id { self?.window?.navigate(id) }
@@ -181,14 +192,8 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         }
         updater.changed = { [weak self] in self?.window?.refreshUpdate() }
         if showAfterLaunch { showWindow() }
+        processNextImport()
         if ProcessInfo.processInfo.environment["TOOLBOX_TESTING"] != "1" {
-            if !runtime.automaticUpdateFailures.isEmpty {
-                let english = context["language"] == "en"
-                let details = runtime.automaticUpdateFailures.keys.sorted().map { id in
-                    (runtime.names[id] ?? id) + "：" + runtime.automaticUpdateFailures[id]!
-                }.joined(separator: "\n\n")
-                _ = presentReminder(title: english ? "Some built-in apps were not updated" : "部分内置轻应用未能升级", message: (english ? "Previous versions and data were kept.\n\n" : "已保留原版本和数据。\n\n") + details, primary: english ? "Back" : "返回")
-            }
             updater.synchronizeAutomaticChecks()
             let errorFile = runtime.dataRoot.appendingPathComponent("update-error.txt")
             if let message = try? String(contentsOf: errorFile, encoding: .utf8) {
@@ -235,6 +240,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
             if window.isMiniaturized || !window.isVisible { window.pendingRuntimeRender = true }
             else { window.render() }
         }
+        recordingKeys.reconcile()
         synchronizeClipboard(); synchronizeLayoutHover()
         if !quitting { runtime.restoreBackgroundApps() }
     }
@@ -244,6 +250,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         do { _ = try runtime.start("official.clipboard") } catch { lastStatus = "多剪切板启动失败：\(error.localizedDescription)" }
     }
     func synchronizeLayoutHover() {
+        defer { desktopActions.synchronize() }
         let id = "official.layout"
         guard !quitting, !runtime.changingPackages.contains(id), runtime.states[id]?.installed == true, runtime.states[id]?.enabled == true,
               runtime.runs[id] == nil, runtime.launchFailures[id] == nil,
@@ -254,6 +261,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
     func savePreferences() {
         try? JSONEncoder().encode(preferences).write(to: preferencesURL, options: .atomic)
         applyContext(context); runtime.broadcast(context); setupMenu(); synchronizeFloatingLauncher()
+        desktopActions.languageChanged()
     }
     func setupMenu() {
         let appMenu = NSMenu(); let root = NSMenuItem(); root.submenu = NSMenu()
@@ -421,7 +429,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         } else if id == "official.clipboard" || id == "official.reply" {
             pasteTargets[id] = pasteAccessibilityGranted ? (fromShortcut ? PasteTarget.capture(trackInput: id == "official.reply") : PasteTarget.capture(pid: externalPID)) : nil
         }
-        let pid = id == "official.layout" ? layoutTargetPID : pasteTargets[id]?.pid ?? 0
+        let pid = id == "official.layout" ? externalPID : pasteTargets[id]?.pid ?? 0
         let mouse = NSEvent.mouseLocation
         let values = ["targetPID": String(pid), "mouseX": String(Double(mouse.x)), "mouseY": String(Double(mouse.y))]
         if id == "official.clipboard", runtime.states[id]?.enabled == true, !runtime.clipboardCollectionApproved {
@@ -429,12 +437,8 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
             guard presentReminder(title: english ? "Start clipboard collection?" : "开始采集剪切板？",
                                   message: english ? "Clipboard history saves copied text, images, and file references on this Mac, including when its panel is closed." : "多剪切板会将复制的文本、图片和文件引用保存在本机，关闭面板后仍会继续采集。",
                                   primary: english ? "Cancel" : "取消", secondary: english ? "Start collection" : "开始采集") else { return }
-            // Enabling an already enabled clipboard app records the explicit opt-in.
-            runtime.setEnabled(id, true) { [weak self] allowed in
-                if allowed { self?.invoke(id, values: values) }
-                else if let failure = self?.runtime.failures[id] { showError(failure) }
-            }
-            return
+            do { try runtime.approveClipboardCollection() }
+            catch { showError(error.localizedDescription); return }
         }
         invoke(id, values: values)
     }
@@ -472,13 +476,15 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
             if id == "official.switch", let data = try? JSONEncoder().encode(preferences.appPaths ?? [:]), let apps = String(data: data, encoding: .utf8) {
                 run.send(Message("configure", ["tool": id, "data": runtime.businessRoot(id).path, "apps": apps]))
             }
-            run.send(Message(action, values), timeout: action == "pin.file" ? nil : 15) { [weak self] message in
+            let callback: (Message) -> Void = { [weak self] message in
                 reply?(message)
                 if message.action == "error" {
                     self?.lastStatus = message.values["code"] ?? "轻应用动作失败"
                     if self?.testing == nil { showError(self?.lastStatus ?? "轻应用动作失败") }
                 }
             }
+            if desktopActions.invoke(run, id: id, action: action, values: values, reply: callback) { return }
+            run.send(Message(action, values), timeout: action == "pin.file" ? nil : 15, reply: callback)
         } catch { reply?(Message("error", ["code": "unavailable"])); if testing == nil { showError("轻应用未安装或未启用。请在“我的”中管理。") } }
     }
     func capture(exercise: Bool = false, values: [String: String] = [:], reply: ((Message) -> Void)? = nil) {
@@ -497,10 +503,24 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
                     response.values["hostElapsedMS"] = String(monotonicMS() - triggerMS)
                     reply?(response); return
                 }
+                if message.action == "capture.scroll" {
+                    captureScroll.step(message, from: run, host: self)
+                    return
+                }
                 if message.action == "pin.request" {
-                    let allowed = authorizePin()
-                    run.send(Message("pin.authorized", ["allowed": String(allowed)]))
-                    if !allowed { reply?(Message("pin.unavailable")) }
+                    guard !authorizingPin else { return }
+                    guard !quitting, runtime.permits(run, id: "official.screenshot", capability: "screen.capture") else {
+                        run.send(Message("pin.authorized", ["allowed": "false"]))
+                        return
+                    }
+                    authorizingPin = true
+                    authorizePin { [weak self, weak run] allowed in
+                        self?.authorizingPin = false
+                        guard let self, let run, run.replies[request.id] != nil else { return }
+                        let proceed = allowed && !quitting && runtime.permits(run, id: "official.screenshot", capability: "screen.capture")
+                        run.send(Message("pin.authorized", ["allowed": String(proceed)]))
+                        if !proceed { reply?(Message("pin.unavailable")) }
+                    }
                     return
                 }
                 if message.action == "artifact" {
@@ -525,8 +545,12 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         } catch { reply?(Message("error", ["code": "unavailable"])); if testing == nil { showError("截图未安装或未启用。") } }
     }
     func handoff(run: PluginRun, request: Message, artifact: Message, reply: ((Message) -> Void)?) {
-        guard runtime.states["official.pin"]?.enabled == true, runtime.states["official.pin"]?.installed == true else {
-            reply?(Message("error", ["code": "pin_unavailable"])); return
+        guard !quitting, runtime.runs["official.screenshot"] === run,
+              runtime.states["official.pin"]?.enabled == true, runtime.states["official.pin"]?.installed == true else {
+            captureStarted[request.id] = nil
+            reply?(Message("error", ["code": "pin_unavailable"]))
+            run.stop {}
+            return
         }
         let file = run.directory.appendingPathComponent("result.png")
         invoke("official.pin", action: "pin.open", values: ["path": file.path]) { [weak self] response in
@@ -537,18 +561,34 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
             result.values["screenshotPeakFootprintBytes"] = artifact.values["peakFootprintBytes"]
             captureStarted[request.id] = nil
             reply?(result); lastStatus = response.action == "pin.shown" ? "截图已交给贴图" : "贴图未能打开"
-            runtime.stop("official.screenshot") {}; refresh()
+            run.stop {}; refresh()
         }
     }
-    func authorizePin() -> Bool {
-        if runtime.states["official.pin"]?.enabled != true || runtime.states["official.pin"]?.installed != true {
-            guard testing == nil, presentReminder(title: "贴图尚未启用", message: "安装或启用贴图后，可将截图放在桌面上继续参考。", primary: "返回截图", secondary: "启用并创建贴图") else { return false }
-            do {
-                if runtime.states["official.pin"]?.installed != true { try runtime.install("official.pin") }
-                runtime.states["official.pin"]?.enabled = true; try runtime.persist()
-            } catch { showError("贴图安装失败：\(error.localizedDescription)"); return false }
+    private func authorizePin(completion: @escaping (Bool) -> Void) {
+        let id = "official.pin"
+        let installed = runtime.states[id]?.installed == true
+        if installed, runtime.states[id]?.enabled == true { completion(true); return }
+        guard testing == nil else { completion(false); return }
+        let en = context["language"] == "en"
+        let size = market.info(id).map { ByteCountFormatter.string(fromByteCount: Int64($0.bytes), countStyle: .file) }
+        let message = installed
+            ? (en ? "Enable Pin Display to keep this screenshot on your desktop." : "启用贴图展示后，可将截图放在桌面上继续参考。")
+            : (en ? "Download Pin Display to keep this screenshot on your desktop." : "需要下载「贴图展示」才能将截图放在桌面上。") + (size.map { " (\($0))" } ?? "")
+        let action = installed ? (en ? "Enable and Pin" : "启用并创建贴图") : (en ? "Install and Pin" : "安装并创建贴图")
+        guard presentReminder(title: en ? "Pin Display" : "贴图展示", message: message,
+                              primary: en ? "Back to Capture" : "返回截图", secondary: action) else { completion(false); return }
+        if installed {
+            runtime.setEnabled(id, true, completion: completion)
+        } else {
+            market.install(id) { result in
+                switch result {
+                case .success: completion(true)
+                case .failure(let error):
+                    completion(false)
+                    if !(error is CancellationError) { showError(error.localizedDescription) }
+                }
+            }
         }
-        return true
     }
     private var updateSessionsURL: URL { runtime.dataRoot.appendingPathComponent("update-sessions.json") }
     func quit(forUpdate: Bool = false, beforeExit: (() throws -> Void)? = nil, cancelled: (() -> Void)? = nil, failed: ((Error) -> Void)? = nil) {
@@ -557,20 +597,31 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         quitting = true
         let ids = Array(runtime.runs.keys)
         let sessions = forUpdate ? runtime.updateSessions() : [:]
-        let confirm = ids.filter { sessions[$0] == nil }
+        // Restoring windows after an update does not preserve unsaved edits.
+        // Stop pending replacements before asking each editor for its own decision.
+        market.cancelAll()
         func prepare(_ index: Int) {
-            if index == confirm.count { stopAll(); return }
-            runtime.prepare(confirm[index]) { [weak self] allowed in
+            if index == ids.count { stopAll(); return }
+            runtime.prepare(ids[index]) { [weak self] allowed in
                 guard let self else { return }
-                if allowed { prepare(index + 1) } else { quitting = false; cancelled?() }
+                if allowed { prepare(index + 1) }
+                else {
+                    quitting = false
+                    synchronizeClipboard()
+                    synchronizeLayoutHover()
+                    cancelled?()
+                }
             }
         }
         func stopAll() {
-            guard !ids.isEmpty else { finish(); return }
-            var remaining = ids.count
-            for id in ids {
-                guard let run = runtime.runs[id] else { remaining -= 1; if remaining == 0 { finish() }; continue }
-                run.stop(forUpdate: sessions[id] != nil) { remaining -= 1; if remaining == 0 { finish() } }
+            runtime.stoppingForExit = true
+            recordingKeys.stop()
+            desktopActions.synchronize()
+            let active = Array(runtime.runs.values)
+            guard !active.isEmpty else { finish(); return }
+            var remaining = active.count
+            for run in active {
+                run.stop { remaining -= 1; if remaining == 0 { finish() } }
             }
         }
         func finish() {
@@ -579,6 +630,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
                 try beforeExit?()
             } catch {
                 quitting = false
+                runtime.stoppingForExit = false
                 if forUpdate { try? FileManager.default.removeItem(at: updateSessionsURL); runtime.resumeUpdateSessions(sessions) }
                 synchronizeClipboard(); synchronizeLayoutHover(); failed?(error); return
             }

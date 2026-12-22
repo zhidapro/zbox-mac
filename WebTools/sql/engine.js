@@ -76,6 +76,11 @@ const SQL = (() => {
     });
   }
 
+  function endsOperand(token) {
+    return token && (['identifier','number','string'].includes(token.type) ||
+      token.raw === ')' || ['END','NULL','TRUE','FALSE','CURRENT_DATE','CURRENT_TIMESTAMP'].includes(token.key));
+  }
+
   function format(tokens, mode, casing, indent) {
     const unit = indent === 'tab' ? '\t' : ' '.repeat(Number(indent));
     let pending = '', prev, length = 0, previousBinary = false, removedComment = false;
@@ -104,9 +109,7 @@ const SQL = (() => {
         const lastBreak = pending.lastIndexOf('\n');
         gap = !removedComment ? pending : lastBreak < 0 ? ' ' : pending.slice(lastBreak);
       }
-      const operand = prev && (['identifier','number','string'].includes(prev.type) ||
-        prev.raw === ')' || ['END','NULL','TRUE','FALSE','CURRENT_DATE','CURRENT_TIMESTAMP'].includes(prev.key));
-      const binary = binaryOperators.has(raw) && operand;
+      const binary = binaryOperators.has(raw) && endsOperand(prev);
       let frame = frames.at(-1);
       const nested = !prev || prev.raw === '(';
       if (mode === 'format') {
@@ -149,12 +152,12 @@ const SQL = (() => {
   }
 
   function grammarInput(text, tokens) {
-    let previous, changes = [], copied = 0;
+    let previous, changes = [], copied = 0, needsOperand = false, afterModifier = false;
+    const modifierGroups = [];
     for (const token of tokens) {
       if (token.type === 'space' || token.type === 'comment') continue;
       // The ANSI parser accepts some clause keywords as unquoted operands.
-      if (previous && binaryOperators.has(previous.raw) && previous.raw !== '*' &&
-          ['FROM','WHERE','GROUP','HAVING','ORDER'].includes(token.key)) {
+      if (needsOperand && ['FROM','WHERE','GROUP','HAVING','ORDER'].includes(token.key)) {
         throw Object.assign(new Error('Expected an expression, found: ' + token.raw), {
           start: token.start, end: token.start + token.raw.length
         });
@@ -168,6 +171,16 @@ const SQL = (() => {
           copied = token.start + 1;
         }
       }
+      // Require a left operand before treating a wildcard or a name like
+      // t.like as an operator. TOP (10) and DISTINCT ON (id) can precede *.
+      needsOperand = token.raw === '*' ? !afterModifier && endsOperand(previous)
+        : binaryOperators.has(token.raw) ||
+          (['AND','OR','LIKE'].includes(token.key) && endsOperand(previous)) ||
+          (token.key === 'LIKE' && previous?.key === 'NOT');
+      const followsTop = /^TOP$/i.test(previous?.raw);
+      if (token.raw === '(') modifierGroups.push(followsTop || previous?.key === 'ON');
+      afterModifier = token.raw === ')' ? modifierGroups.pop()
+        : (followsTop && token.type === 'number') || (afterModifier && /^(PERCENT|WITH|TIES)$/i.test(token.raw));
       previous = token;
     }
     return changes.length ? changes.join('') + text.slice(copied) : text;

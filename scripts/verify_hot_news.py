@@ -42,7 +42,7 @@ def verify(root, screenshots):
     data = root / "data"
     business = data / "business" / PLUGIN
     registry = data / "registry.json"
-    manifest = APP / "Contents/Resources/Bundled" / PLUGIN / "manifest.json"
+    manifest = APP.parent / "Development/Bundled" / PLUGIN / "manifest.json"
     version = json.loads(manifest.read_text())["version"]
 
     def state():
@@ -89,6 +89,7 @@ def verify(root, screenshots):
         return {p.stem for p in (business / "boards").glob("*.json")}
 
     with closing(Client(data, root / "host.log")) as client:
+        expect("install", plugin=PLUGIN)
         assert state()["installed"] and state()["enabled"] and state()["version"] == version
         expect("plugin.inspect", "absent", plugin=PLUGIN)
         expect("context", theme="light", skin="clear-sky", language="zh-CN")
@@ -219,6 +220,8 @@ def verify(root, screenshots):
     records[PLUGIN]["version"] = "1.1.0"
     registry.write_text(json.dumps(records))
     with closing(Client(data, root / "restart.log")) as client:
+        assert state()["version"] != version and not state()["enabled"]
+        expect("install", plugin=PLUGIN)
         assert state()["version"] == version and not state()["enabled"]
         assert json.loads((business / "settings.json").read_text()) == prefs and saved() == CACHED
         assert json.loads(expect("actions.invoke", "error", plugin=PLUGIN, action="open")["json"])["code"] == "unavailable"

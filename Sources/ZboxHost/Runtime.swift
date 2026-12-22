@@ -19,6 +19,7 @@ final class PluginRun {
     let output = Pipe()
     let directory: URL
     var channel: Channel!
+    fileprivate var verifiedPublisherID: String?
     var ready = false
     var queued: [Message] = []
     var replies: [String: (Message) -> Void] = [:]
@@ -79,7 +80,7 @@ final class PluginRun {
         }
         onEvent?(message)
         if let callback = replies[message.id] {
-            if !["overlay.ready", "pin.request"].contains(message.action) {
+            if !["overlay.ready", "pin.request", "capture.scroll"].contains(message.action) {
                 replies.removeValue(forKey: message.id); timers.removeValue(forKey: message.id)?.cancel()
             }
             callback(message)
@@ -104,6 +105,14 @@ final class PluginRun {
         }
         if ready { channel.send(message) } else { queued.append(message) }
     }
+    /// Ignore a late reply to a cancelled request without stopping the editor.
+    func cancelRequest(_ id: String) {
+        queued.removeAll { $0.id == id }
+        timers.removeValue(forKey: id)?.cancel()
+        replies.removeValue(forKey: id)?(Message("cancelled", id: id))
+        scheduleIdleStop()
+    }
+
     private func scheduleIdleStop() {
         guard let idleTimeout, idleTimer == nil, ready, replies.isEmpty, !windowPresented, !stopping, !finalized else { return }
         let timer = Timer(timeInterval: idleTimeout, repeats: false) { [weak self] _ in
@@ -154,18 +163,20 @@ final class PluginRuntime {
     let development: URL?
     var states: [String: PluginState] = [:]
     var runs: [String: PluginRun] = [:]
+    var stoppingForExit = false
+    private var updateCloseRequests = [String: String]()
     var launchFailures: [String: String] = [:]
     private var uninstallFailures: [String: String] = [:]
     var failures: [String: String] { launchFailures.merging(uninstallFailures) { _, removal in removal } }
     // Installation must not execute background actions, even when their preference defaults on.
     var deferredBackgroundStarts: Set<String> = []
-    var automaticUpdateFailures: [String: String] = [:]
+    private(set) var needsWelcome = false
+    private let hasFixtureSource: Bool
     var context = ["theme": "system", "language": "zh-CN"]
     var changed: (() -> Void)?
     var processChanged: ((String) -> Void)?
     var event: ((String, Message) -> Void)?
     var manifests: [String: Manifest] = [:]
-    private(set) var bundledUpdateProgress: (completed: Int, total: Int)?
     private let installationQueue = DispatchQueue(label: "zbox.plugin.install", qos: .userInitiated)
     private(set) var changingPackages: Set<String> = []
     private var webContainerVerified = false
@@ -187,18 +198,39 @@ final class PluginRuntime {
         return names
     }
 
+    static func resolveDataRoot(in support: URL, override: URL?, environment: [String: String], beta: Bool) throws -> URL {
+        if let override { return override }
+        if let path = environment["TOOLBOX_DATA_ROOT"] { return URL(fileURLWithPath: path) }
+        if beta { return support.appendingPathComponent("zBox-Beta", isDirectory: true) }
+
+        let current = ApplicationData.root(in: support)
+        let fm = FileManager.default
+        // On case-insensitive volumes both spellings exist. Check the stored name before
+        // deciding whether to rename. On case-sensitive volumes never merge two profiles.
+        if fm.fileExists(atPath: current.path),
+           try current.resourceValues(forKeys: [.nameKey]).name == current.lastPathComponent {
+            return current
+        }
+        for name in ["zBox", "ZhidaToolsPrototype"] {
+            let old = support.appendingPathComponent(name, isDirectory: true)
+            var isDirectory: ObjCBool = false
+            guard fm.fileExists(atPath: old.path, isDirectory: &isDirectory), isDirectory.boolValue else { continue }
+            // Rename the entire profile atomically, before opening SQLite or reading the registry.
+            guard renamex_np(old.path, current.path, UInt32(RENAME_EXCL)) == 0 else {
+                throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSFilePathErrorKey: old.path])
+            }
+            break
+        }
+        return current
+    }
+
     init(dataRootOverride: URL? = nil, bundledRoot: URL? = nil, hostVersionOverride: String? = nil, startUsageTimer: Bool = true) throws {
         hostVersion = hostVersionOverride ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.0"
         let env = ProcessInfo.processInfo.environment
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let legacy = support.appendingPathComponent("ZhidaToolsPrototype")
-        let current = support.appendingPathComponent("zBox")
-        if dataRootOverride == nil, env["TOOLBOX_DATA_ROOT"] == nil, !FileManager.default.fileExists(atPath: current.path), FileManager.default.fileExists(atPath: legacy.path) {
-            try FileManager.default.moveItem(at: legacy, to: current)
-        }
-        dataRoot = dataRootOverride ?? env["TOOLBOX_DATA_ROOT"].map { URL(fileURLWithPath: $0) }
-            ?? current
+        dataRoot = try Self.resolveDataRoot(in: support, override: dataRootOverride, environment: env, beta: CatalogStore.isBetaMarket)
         sessionRoot = dataRoot.appendingPathComponent("sessions", isDirectory: true)
+        hasFixtureSource = bundledRoot != nil
         defaults = bundledRoot ?? Bundle.main.resourceURL!.appendingPathComponent("Bundled", isDirectory: true)
         development = env["TOOLBOX_FIXTURES"].map { URL(fileURLWithPath: $0, isDirectory: true) }
         try FileManager.default.createDirectory(at: dataRoot, withIntermediateDirectories: true)
@@ -218,11 +250,9 @@ final class PluginRuntime {
                 try PackageTransaction(root: dataRoot, id: id).recover(lastCommit: states[id]?.transaction)
             }
         }
-        if FileManager.default.fileExists(atPath: registry.path) {
-            try migratePackages()
-        } else {
-            for id in OfficialTools.preinstalled { try install(id) }
-        }
+        // A legacy registry (including an empty one) always represents an existing profile.
+        needsWelcome = !FileManager.default.fileExists(atPath: registry.path)
+        if !needsWelcome { try migratePackages() }
         for (id, state) in states where state.installed {
             do {
                 if let path = state.packagePath {
@@ -236,18 +266,15 @@ final class PluginRuntime {
                 manifests[id] = manifest
             } catch { launchFailures[id] = "轻应用文件无效或缺失，请重新导入：\(error.localizedDescription)" }
         }
-        // Update before registering shortcuts or starting any enabled background plugins.
-        for id in bundledUpdateIDs {
-            do { try install(id, enabled: states[id]?.enabled == true) }
-            catch { automaticUpdateFailures[id] = error.localizedDescription }
-        }
-        // Register newly bundled apps without reviving legacy uninstall records or opting into their features.
-        for id in HostTools.ids where states[id] == nil && FileManager.default.fileExists(atPath: defaults.appendingPathComponent(id + "/manifest.json").path) {
-            do { try install(id) }
-            catch { NSLog("Could not register bundled light app %@: %@", id, error.localizedDescription) }
-        }
         if startUsageTimer { scheduleUsageCheckpoints() }
     }
+    /// Skipping commits an empty registry. Uninstalling the last app keeps that decision.
+    func finishWelcome() throws {
+        guard needsWelcome else { return }
+        try writeRegistry(states)
+        needsWelcome = false
+    }
+
     func scheduleUsageCheckpoints() {
         usageTimer?.invalidate()
         usageTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
@@ -286,14 +313,29 @@ final class PluginRuntime {
                     .sorted { $0.lastPathComponent.compare($1.lastPathComponent, options: .numeric) == .orderedDescending }.first
             }
             guard let source else { launchFailures[id] = "轻应用文件缺失，请重新安装。"; continue }
-            let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: source.appendingPathComponent("manifest.json")))
-            guard manifest.id == id else { throw WireError.invalid }
-            _ = try manifest.resolvedEntry(in: source)
+            let manifest: Manifest
+            do {
+                manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: source.appendingPathComponent("manifest.json")))
+                guard manifest.id == id else { throw WireError.invalid }
+                _ = try manifest.resolvedEntry(in: source)
+            } catch {
+                launchFailures[id] = "轻应用文件无效或缺失，请重新安装。 / Invalid or missing light app files."
+                continue
+            }
             try commitPackage(source, manifest: manifest, enabled: state.enabled, sha256: state.sha256)
             if source.standardizedFileURL.path != package(id).standardizedFileURL.path { try? FileManager.default.removeItem(at: source) }
         }
     }
-    private func commitPackage(_ source: URL, manifest: Manifest, enabled: Bool, sha256: String? = nil, bundled: Bool = false) throws {
+    private enum Origin {
+        case imported, market(OfficialRelease)
+
+        var official: Bool {
+            if case .imported = self { return false }
+            return true
+        }
+    }
+
+    private func commitPackage(_ source: URL, manifest: Manifest, enabled: Bool, sha256: String? = nil, origin: Origin = .imported) throws {
         let fm = FileManager.default, id = manifest.id
         guard PluginPackage.validID(id), runs[id] == nil else { throw WireError.invalid }
         let relative = "plugins/\(id)/current", destination = dataRoot.appendingPathComponent(relative)
@@ -307,12 +349,12 @@ final class PluginRuntime {
            fm.fileExists(atPath: previous.path) {
             let old = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: previous.appendingPathComponent("manifest.json")))
             if old.runtime == "native" {
-                if manifest.runtime == "web", bundled {
+                if manifest.runtime == "web", case .market(let release) = origin {
                     try BundledRuntimeMigration.validate(old: old, next: manifest, current: old.resolvedEntry(in: previous),
-                        source: source, bundledRoot: defaults, container: webContainer)
+                        release: release, container: webContainer)
                 } else {
                     let legacyBundle = (old.entry as NSString).deletingLastPathComponent
-                    let renamed = bundled && legacyBundle.hasSuffix(".app/Contents/MacOS")
+                    let renamed = origin.official && legacyBundle.hasSuffix(".app/Contents/MacOS")
                         && manifest.entry == legacyBundle + "/zbox-" + (id == "official.daily-reminder" ? "habit" : String(id.dropFirst("official.".count)))
                     guard manifest.runtime == "native", manifest.entry == old.entry || renamed else { throw CodeIdentity.Mismatch() }
                     try CodeIdentity.validateUpdate(current: old.resolvedEntry(in: previous), candidate: manifest.resolvedEntry(in: staging))
@@ -342,7 +384,6 @@ final class PluginRuntime {
         }
         if states[id]?.installed != true, manifest.background != nil { deferredBackgroundStarts.insert(id) }
         states = next; manifests[id] = manifest; launchFailures[id] = nil; uninstallFailures[id] = nil
-        automaticUpdateFailures[id] = nil
         if let previous, previous.standardizedFileURL.path != destination.standardizedFileURL.path, previous.standardizedFileURL.path != destination.deletingLastPathComponent().standardizedFileURL.path { try? fm.removeItem(at: previous) }
     }
 
@@ -353,7 +394,7 @@ final class PluginRuntime {
         try writeRegistry(states); changed?()
     }
     func install(_ id: String, enabled: Bool = true) throws {
-        guard !changingPackages.contains(id), runs[id] == nil, HostTools.ids.contains(id) || ["dev.native", "dev.web"].contains(id) else { throw WireError.invalid }
+        guard !changingPackages.contains(id), runs[id] == nil, (hasFixtureSource && HostTools.ids.contains(id)) || ["dev.native", "dev.web"].contains(id) else { throw WireError.invalid }
         let source = (id.hasPrefix("dev.") ? development : defaults)?.appendingPathComponent(id, isDirectory: true)
         guard let source else { throw WireError.invalid }
         let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: source.appendingPathComponent("manifest.json")))
@@ -361,67 +402,36 @@ final class PluginRuntime {
         _ = try manifest.resolvedEntry(in: source)
         if let issue = PluginCompatibility.issue(manifest, hostVersion: hostVersion) { throw PluginPackageError("安装存在不兼容风险，\(manifest.name)可能无法使用：\(issue)。请使用兼容的软件或轻应用版本。") }
         if manifest.runtime == "web" { try ensureWebContainer() }
-        try commitPackage(source, manifest: manifest, enabled: enabled, bundled: !id.hasPrefix("dev.")); changed?()
+        try commitPackage(source, manifest: manifest, enabled: enabled, origin: .imported); changed?()
     }
 
-    func bundledUpdate(_ id: String) -> Manifest? {
-        guard HostTools.ids.contains(id), states[id]?.installed == true,
-              let data = try? Data(contentsOf: defaults.appendingPathComponent(id + "/manifest.json")),
-              let manifest = try? JSONDecoder().decode(Manifest.self, from: data),
-              let next = manifest.version.flatMap(PluginCompatibility.version),
-              let current = PluginCompatibility.version(manifests[id]?.version ?? "0.0.0"), current.lexicographicallyPrecedes(next) else { return nil }
-        return manifest
-    }
-    func updateBundled(_ id: String, completion: @escaping (Result<String, Error>) -> Void) {
-        guard bundledUpdateProgress == nil else { completion(.failure(PluginPackageError("正在升级轻应用，请稍后重试。 / App updates are in progress. Please try again later."))); return }
-        performBundledUpdate(id, completion: completion)
-    }
-    var bundledUpdateIDs: [String] { HostTools.ids.filter { bundledUpdate($0) != nil } }
-    @discardableResult
-    func updateAllBundled(completion: @escaping ([String: Result<String, Error>]) -> Void) -> Bool {
-        guard bundledUpdateProgress == nil else { return false }
-        let ids = bundledUpdateIDs
-        var results: [String: Result<String, Error>] = [:]
-        bundledUpdateProgress = (0, ids.count); changed?()
-        func next(_ index: Int) {
-            guard index < ids.count else {
-                bundledUpdateProgress = nil; changed?(); completion(results); return
-            }
-            performBundledUpdate(ids[index]) { [self] result in
-                results[ids[index]] = result
-                bundledUpdateProgress = (index + 1, ids.count); changed?()
-                DispatchQueue.main.async { next(index + 1) }
-            }
-        }
-        DispatchQueue.main.async { next(0) }
-        return true
-    }
-    private func performBundledUpdate(_ id: String, completion: @escaping (Result<String, Error>) -> Void) {
-        guard let manifest = bundledUpdate(id) else { completion(.failure(PluginPackageError("没有可用的轻应用更新。"))); return }
-        if let issue = PluginCompatibility.issue(manifest, hostVersion: hostVersion) { completion(.failure(PluginPackageError("更新存在不兼容风险：" + issue))); return }
-        replacePackage(defaults.appendingPathComponent(id), manifest: manifest, bundled: true, completion: completion)
-    }
-    private func replacePackage(_ source: URL, manifest: Manifest, sha256: String? = nil, bundled: Bool = false, completion: @escaping (Result<String, Error>) -> Void) {
+    private func replacePackage(_ source: URL, manifest: Manifest, sha256: String? = nil,
+                                origin: Origin = .imported, validate: @escaping () throws -> Void = {}, completion: @escaping (Result<String, Error>) -> Void) {
         let id = manifest.id, enabled = states[manifest.id]?.installed == true ? states[manifest.id]!.enabled : true
         guard changingPackages.insert(id).inserted else { completion(.failure(WireError.invalid)); return }
-        let resume = bundled ? updateSessions()[id] : nil
+        let resume = origin.official ? updateSessions()[id] : nil
         let commit = { [self] in
             let result = Result {
+                try validate()
                 _ = try manifest.resolvedEntry(in: source)
                 if manifest.runtime == "web" { try ensureWebContainer() }
-                try commitPackage(source, manifest: manifest, enabled: enabled, sha256: sha256, bundled: bundled)
+                try commitPackage(source, manifest: manifest, enabled: enabled, sha256: sha256, origin: origin)
                 return id
             }
             changingPackages.remove(id)
             if let resume { resumeUpdateSessions([id: resume]) }
             changed?(); completion(result)
         }
-        if bundled, let run = runs[id] {
-            run.stop(forUpdate: true, completion: commit)
-        } else if runs[id] != nil {
-            prepare(id) { [self] allowed in
-                guard allowed else { changingPackages.remove(id); completion(.failure(PluginPackageError("更新已取消，原版本及数据已保留。"))); return }
-                stop(id, completion: commit)
+        if runs[id] != nil {
+            prepare(id, updating: origin.official) { [self] allowed in
+                do {
+                    try validate()
+                    guard allowed else { throw PluginPackageError("更新已取消，原版本及数据已保留。 / Update cancelled. Your version and data were kept.") }
+                    stop(id, completion: commit)
+                } catch {
+                    changingPackages.remove(id)
+                    completion(.failure(error))
+                }
             }
         } else { commit() }
     }
@@ -434,6 +444,7 @@ final class PluginRuntime {
         }
     }
     func resumeUpdateSessions(_ sessions: [String: Bool]) {
+        guard !stoppingForExit else { return }
         restoreBackgroundApps()
         for (id, show) in sessions where HostTools.byID[id] != nil && states[id]?.installed == true && states[id]?.enabled == true {
             do {
@@ -468,20 +479,33 @@ final class PluginRuntime {
         }
         webContainerVerified = true
     }
-    /// Local import and a future marketplace download share this entry point.
-    /// Expensive validation/extraction stays off the UI queue; commits are serialized here.
     func importPackage(_ request: PluginInstallRequest, completion: @escaping (Result<String, Error>) -> Void) {
-        let staging = dataRoot.appendingPathComponent(".install", isDirectory: true)
+        preparePackage({ try PluginPackage.prepare(request, stagingRoot: $0) }, origin: .imported, completion: completion)
+    }
+
+    func installOfficial(_ release: OfficialRelease, file: URL, validate: @escaping () throws -> Void,
+                         completion: @escaping (Result<String, Error>) -> Void) {
+        preparePackage({ try PluginPackage.prepareOfficial(file: file, release: release, stagingRoot: $0) },
+                       origin: .market(release), validate: validate, completion: completion)
+    }
+
+    // The private snapshot, extraction and publisher checks stay off the UI queue. Keep the
+    // verified payload alive while a running app asks the user about unsaved documents.
+    private func preparePackage(_ prepare: @escaping (URL) throws -> PreparedPlugin, origin: Origin,
+                                validate: @escaping () throws -> Void = {},
+                                completion: @escaping (Result<String, Error>) -> Void) {
+        let staging = sessionRoot.appendingPathComponent("install", isDirectory: true)
         installationQueue.async {
-            let result = Result { try PluginPackage.prepare(request, stagingRoot: staging) }
+            let result = Result { try prepare(staging) }
             DispatchQueue.main.async { [self] in
                 do {
+                    try validate()
                     let prepared = try result.get(), manifest = prepared.manifest
-                    if manifest.runtime == "web" { try ensureWebContainer() }
                     if let issue = PluginCompatibility.issue(manifest, hostVersion: hostVersion) {
-                        throw PluginPackageError("更新存在不兼容风险，\(manifest.name)可能无法使用：\(issue)。原版本及数据已保留。")
+                        throw PluginPackageError(issue)
                     }
-                    replacePackage(prepared.root.appendingPathComponent("payload"), manifest: manifest, sha256: prepared.sha256) { [prepared] result in
+                    replacePackage(prepared.root.appendingPathComponent("payload"), manifest: manifest, sha256: prepared.sha256,
+                                   origin: origin, validate: validate) { [prepared] result in
                         withExtendedLifetime(prepared) { completion(result) }
                     }
                 } catch { completion(.failure(error)) }
@@ -492,8 +516,28 @@ final class PluginRuntime {
     // Existing enabled installs already opted in before app availability and collection were separated.
     var clipboardCollectionApproved: Bool { states["official.clipboard"]?.clipboardCollectionApproved != false }
     func businessRoot(_ id: String) -> URL { dataRoot.appendingPathComponent("business/\(id)", isDirectory: true) }
+    /// A request arrives on a private pipe belonging to this exact process. Bind its
+    /// publisher check to the process lifetime, never to an ID supplied in a message.
+    func permits(_ run: PluginRun, id: String, capability: String) -> Bool {
+        // A pending close prompt can be vetoed. The current session stays active
+        // until approval, when stop() revokes access before terminating the process.
+        guard !stoppingForExit, runs[id] === run, run.process.isRunning, !run.stopping,
+              states[id]?.installed == true, states[id]?.enabled == true,
+              HostTools.byID[id] != nil, let manifest = manifests[id], manifest.id == id,
+              manifest.runtime == "native", manifest.capabilities.contains(capability) else { return false }
+        if run.verifiedPublisherID != id {
+            do {
+                let root = package(id)
+                guard try manifest.resolvedEntry(in: root) == run.process.executableURL else { return false }
+                try OfficialPublisher.validate(manifest, in: root)
+                run.verifiedPublisherID = id
+            } catch { return false }
+        }
+        return true
+    }
+
     func start(_ id: String) throws -> PluginRun {
-        guard !changingPackages.contains(id), states[id]?.installed == true, states[id]?.enabled == true, let installed = manifests[id] else { throw WireError.invalid }
+        guard !stoppingForExit, !changingPackages.contains(id), states[id]?.installed == true, states[id]?.enabled == true, let installed = manifests[id] else { throw WireError.invalid }
         guard id != "official.clipboard" || clipboardCollectionApproved else { throw WireError.invalid }
         if let issue = PluginCompatibility.issue(installed, hostVersion: hostVersion) { throw PluginPackageError(issue) }
         if let run = runs[id], run.process.isRunning, !run.stopping { return run }
@@ -514,7 +558,7 @@ final class PluginRuntime {
         run.onEvent = { [weak self, weak run] message in
             guard let self, let run, runs[id] === run else { return }
             switch message.action {
-            case "opened", "pin.shown", "pin.empty", "usage.opened": run.windowPresented = true
+            case "opened", "overlay.ready", "pin.shown", "pin.empty", "usage.opened": run.windowPresented = true
             case "usage.closed": run.windowPresented = false
             case "ok" where id == "official.pin":
                 if let hidden = message.values["hidden"] { run.windowPresented = hidden != "true" }
@@ -543,13 +587,23 @@ final class PluginRuntime {
             run.send(Message("settings", settingsValues(id)))
         }
         if OfficialTools.utilities.contains(id) {
-            run.send(Message("configure", ["tool": id, "data": businessRoot(id).path]))
+            let root = DesktopActions.configurationRoot(manifest, business: businessRoot(id), session: directory)
+            run.send(Message("configure", ["tool": id, "data": root.path]))
         }
         processChanged?(id); return run
     }
-    func prepare(_ id: String, decision: String? = nil, completion: @escaping (Bool) -> Void) {
-        guard manifests[id]?.runtime == "web" || manifests[id]?.preparesClose == true || id == "official.reply", let run = runs[id] else { completion(true); return }
-        run.send(Message("prepareClose", decision.map { ["decision": $0] } ?? [:]), timeout: nil) { message in
+    func cancelMarketPreparation(_ id: String) {
+        guard let token = updateCloseRequests[id] else { return }
+        runs[id]?.cancelRequest(token)
+    }
+
+    func prepare(_ id: String, decision: String? = nil, updating: Bool = false, completion: @escaping (Bool) -> Void) {
+        guard manifests[id]?.runtime == "web" || manifests[id]?.preparesClose == true || id == "official.reply",
+              let run = runs[id], !run.stopping else { completion(true); return }
+        let request = Message("prepareClose", decision.map { ["decision": $0] } ?? [:])
+        if updating { updateCloseRequests[id] = request.id }
+        run.send(request, timeout: nil) { [weak self] message in
+            if updating { self?.updateCloseRequests[id] = nil }
             completion(message.action == "close.prepared" && message.values["allowed"] == "true")
         }
     }
@@ -557,27 +611,26 @@ final class PluginRuntime {
         guard let run = runs[id] else { completion(); return }
         run.stop(completion: completion)
     }
+    /// A separate user decision, never implied by installing or enabling the app.
+    func approveClipboardCollection() throws {
+        let id = "official.clipboard"
+        guard !changingPackages.contains(id), states[id]?.installed == true,
+              states[id]?.enabled == true else { throw WireError.invalid }
+        var next = states
+        next[id]?.clipboardCollectionApproved = true
+        try writeRegistry(next)
+        states = next
+        changed?()
+    }
     func setEnabled(_ id: String, _ enabled: Bool, decision: String? = nil, completion: @escaping (Bool) -> Void) {
         guard !changingPackages.contains(id), states[id]?.installed == true else { completion(false); return }
         func saveState() -> Bool {
             guard var updated = states[id], updated.installed else { return false }
             updated.enabled = enabled
-            if enabled, id == "official.clipboard" { updated.clipboardCollectionApproved = true }
             var next = states
             do {
-                if enabled, id == "official.layout" {
-                    let tx = PackageTransaction(root: dataRoot, id: id)
-                    try tx.begin(lastCommit: updated.transaction)
-                    defer { tx.discardUnjournaled() }
-                    let settings = try PluginSettingsFile(root: businessRoot(id))
-                    try tx.apply(.settings, path: updated.packagePath ?? "plugins/\(id)/current", settings: settings, changes: ["hoverEnabled": "true"]) { token in
-                        updated.transaction = token; next[id] = updated
-                        try writeRegistry(next)
-                    }
-                } else {
-                    next[id] = updated
-                    try writeRegistry(next)
-                }
+                next[id] = updated
+                try writeRegistry(next)
                 states = next
                 if enabled { deferredBackgroundStarts.remove(id); launchFailures[id] = nil; uninstallFailures[id] = nil }
                 changed?(); return true
@@ -614,7 +667,7 @@ final class PluginRuntime {
                         next[id]?.transaction = token
                         try writeRegistry(next)
                     }
-                    states = next; manifests[id] = nil; launchFailures[id] = nil; uninstallFailures[id] = nil; automaticUpdateFailures[id] = nil
+                    states = next; manifests[id] = nil; launchFailures[id] = nil; uninstallFailures[id] = nil
                     changingPackages.remove(id); changed?(); completion(true)
                 } catch {
                     uninstallFailures[id] = (context["language"] == "en" ? "Could not uninstall the light app: " : "轻应用卸载失败：") + error.localizedDescription

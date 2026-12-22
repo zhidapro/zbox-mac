@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const {test} = require('node:test');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const ImageEngine = require('../WebTools/image-workbench/engine.js');
@@ -75,3 +76,87 @@ assert.deepEqual(rect(), {x: 200, y: 0, w: 650, h: 650});
 run('compare = true; updateCropBox()');
 assert.equal(element('#cropBox').hidden, true);
 console.log('Crop and grid preview interaction checks passed');
+
+test('batch rename expands only template tags, keeping the original name literal', () => {
+  run("current = 'rename'; options.rename.template = '{原名}_{序号}_{日期}_{时间}_{原名}'");
+  const nameFor = run('nameFor');
+  const time = new Date(2026, 0, 2, 3, 4, 5);
+  for (const base of ['A.B', '$&', '$$', "$'", '原图{序号}{日期}{时间}']) {
+    const item = {file: {name: base + '.PNG'}};
+    assert.equal(nameFor(item, 1, time), base + '_02_20260102_030405_' + base + '.PNG');
+  }
+});
+
+function input(key, value, valid = true) {
+  const type = typeof value === 'string' ? 'select-one' : 'number';
+  element('#controls').oninput({target: {dataset: {key}, type, value, validity: {valid}}});
+}
+
+test('switching compression to quality ignores an invalid hidden target', () => {
+  run("current = 'compress'; options.compress = defaults()");
+  input('mode', 'target');
+  input('target', 0, false);
+  assert.throws(() => run('preparedOptions()'), /invalid_arguments/);
+  input('mode', 'quality');
+  assert.equal(run('preparedOptions().quality'), 80);
+});
+
+test('switching resize to percentage ignores invalid hidden pixel dimensions', () => {
+  run("current = 'resize'; options.resize = defaults()");
+  input('width', -1, false);
+  assert.throws(() => run('preparedOptions()'), /invalid_arguments/);
+  input('resizeMode', 'percent');
+  assert.equal(run('preparedOptions().percent'), 80);
+});
+
+test('locked dimensions never show zero for a valid one-pixel side', () => {
+  run("current = 'resize'; options.resize = defaults(); items[0].image = {width: 100, height: 10}");
+  input('width', 1);
+  assert.equal(Number(element('#height').value), 1);
+  run('items[0].image = {width: 10, height: 100}');
+  input('height', 1);
+  assert.equal(Number(element('#width').value), 1);
+});
+
+test('locked batch resize uses the last edited side for preview and worker output', async () => {
+  let response;
+  const worker = vm.createContext({
+    postMessage(result) { response = result; },
+    OffscreenCanvas: class {
+      getContext() { return {drawImage() {}}; }
+      async convertToBlob({type}) { return {type}; }
+    }
+  });
+  worker.self = worker;
+  for (const script of ['image-worker.js', 'engine.js']) {
+    vm.runInContext(fs.readFileSync(require.resolve('../WebTools/image-workbench/' + script), 'utf8'), worker);
+  }
+  const engine = vm.runInContext('ImageEngine', worker);
+  async function check(width, height, expected) {
+    const settings = run('preparedOptions()');
+    const image = {width, height, close() {}};
+    const preview = engine.renderSingle(image, 'resize', settings);
+    assert.deepEqual([preview.width, preview.height], expected);
+    await worker.onmessage({data:{tool:'resize', files:[{type:'image/png'}], images:[image], settings}});
+    assert.equal(response.error, undefined);
+    const [result] = response.results;
+    assert.deepEqual([result.width, result.height], expected);
+  }
+  run("current = 'resize'; options.resize = defaults(); items[0].image = {width: 500, height: 1000}");
+  input('height', 399);
+  assert.equal(Number(element('#width').value), 200);
+  await check(500, 1000, [200, 399]);
+  run('items[0].image = {width: 1200, height: 600}; controls()');
+  assert.equal(run('opt("width")'), 798);
+  await check(1200, 600, [798, 399]);
+  run('items[0].image = {width: 10, height: 100}; controls()');
+  input('height', 1);
+  await check(10, 100, [1, 1]);
+  input('width', 30);
+  await check(500, 1000, [30, 60]);
+  run('items[0].image = {width: 8, height: 256}; controls()');
+  input('width', 1080);
+  await check(8, 256, [8, 256]);
+  input('height', -1, false);
+  assert.throws(() => run('preparedOptions()'), /invalid_arguments/);
+});

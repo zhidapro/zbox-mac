@@ -80,6 +80,17 @@ final class LightAppHover: NSObject {
 }
 
 final class DiscoveryCard: Surface {
+    // Treat the whole card as the details button except for the explicit actions.
+    weak var details: NSButton?
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        return hit is NSButton ? hit : self
+    }
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) {
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { details?.performClick(nil) }
+    }
+
     lazy var hoverState = LightAppHover(view: self)
     override func updateTrackingAreas() { super.updateTrackingAreas(); hoverState.updateTrackingAreas() }
     override func mouseEntered(with event: NSEvent) { hoverState.refresh() }
@@ -175,9 +186,12 @@ final class LauncherTile: NSView, NSDraggingSource {
     static func trackPointer(in window: NSWindow, at location: NSPoint) {
         guard window.isKeyWindow, let root = window.contentView else { return }
         let point = root.superview?.convert(location, from: nil) ?? location
-        let tile = root.hitTest(point) as? LauncherTile
+        let hit = root.hitTest(point)
+        let tile = hit as? LauncherTile
         if tile !== clicked { clicked = nil }
         guard let tile, tile !== clicked, !tile.pressed, !tile.dragged else {
+            // Home search results also include discovery cards with their own hover tracking.
+            if hit is DiscoveryCard || hit is NSButton { return }
             LightAppHover.clear(in: window)
             return
         }
@@ -275,6 +289,9 @@ final class HostWindow: NSWindow {
     var page = "home"
     private var settingsReturnPage = "my"
     var query = ""
+    var permissionLabels: [SystemPermission: NSTextField] = [:]
+    var welcome = WelcomeSelection()
+    var marketView = MarketViewState()
     var marketCategory = 0
     var marketQuery = ""
     var homeQuery = ""
@@ -292,6 +309,9 @@ final class HostWindow: NSWindow {
     weak var promptCount: NSTextField?
     weak var promptExport: ActionButton?
     var homeResults: NSStackView?
+    private weak var homeSearchHeader: NSTextField?
+    private weak var homeSuggestions: NSStackView?
+    private weak var addHomeTile: NSView?
     private var homeTiles: [String: LauncherTile] = [:]
     private var homeRows: [NSStackView] = []
     private var visibleHomeIDs: [String]?
@@ -320,6 +340,8 @@ final class HostWindow: NSWindow {
         title = Self.productName; titleVisibility = .hidden; titlebarAppearsTransparent = true
         minSize = CGSize(width: 900, height: 600); isReleasedWhenClosed = false
         collectionBehavior = .fullScreenNone
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshPermissionLabels(_:)), name: NSApplication.didBecomeActiveNotification, object: nil)
+        if host.runtime != nil, host.market.needsWelcome { page = "welcome" }
         center(); render()
         WindowPlacement.remember(self, directory: host.runtime.dataRoot.appendingPathComponent("window-state", isDirectory: true))
     }
@@ -334,11 +356,34 @@ final class HostWindow: NSWindow {
         if destination != page, host.runtime.manifests[destination] != nil {
             settingsReturnPage = page == "home" ? "home" : "my"
         }
-        page = destination; query = ""; homeQuery = ""; selectedSection = nil; render()
+        if destination.hasPrefix("details:"), !page.hasPrefix("details:") {
+            marketView.detailsOrigin = page
+            marketView.originOffset = scroll?.contentView.bounds.origin
+        }
+        let returning = page.hasPrefix("details:") && destination == marketView.detailsOrigin
+        page = destination; query = ""; selectedSection = nil
+        if !returning && !page.hasPrefix("details:") { homeQuery = "" }
+        if !returning && page == "my" { marketView.filter = .all }
+        render()
+        if returning, let offset = marketView.originOffset, let scroll {
+            scroll.contentView.scroll(to: offset)
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
+        if destination == "discover" { host.market.refresh() }
     }
     override func performClose(_ sender: Any?) { miniaturize(sender) }
     override func resignKey() { LightAppHover.clear(in: self); super.resignKey() }
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, [36, 76].contains(event.keyCode),
+           (page == "home" && !homeQuery.isEmpty) || (page == "discover" && !marketQuery.isEmpty),
+           let editor = search?.currentEditor() as? NSTextView, firstResponder === editor, !editor.hasMarkedText() {
+            if page == "home", let first = visibleHomeIDs?.first {
+                host.launchHomeTool(first)
+            } else if let first = marketView.firstSearchMatch {
+                navigate("details:" + first)
+            }
+            return
+        }
         if page == "home", event.type == .mouseMoved {
             LauncherTile.trackPointer(in: self, at: event.locationInWindow)
         }
@@ -353,6 +398,9 @@ final class HostWindow: NSWindow {
     }
     func render() {
         pendingRuntimeRender = false
+        marketView.reset(for: host.market)
+        let editing = search?.currentEditor() as? NSTextView
+        let selection = renderedPage == page && firstResponder === editing ? editing?.selectedRange() : nil
         acceptsMouseMovedEvents = page == "home"
         homeTiles.removeAll(); homeRows.removeAll(); visibleHomeIDs = nil; previewMove = nil
         if let inputSourceObserver { DistributedNotificationCenter.default().removeObserver(inputSourceObserver); self.inputSourceObserver = nil }
@@ -362,13 +410,27 @@ final class HostWindow: NSWindow {
         let innerOffset = preserve ? settingsScroll?.contentView.bounds.origin : nil
         renderedPage = page
         if let observer { NotificationCenter.default.removeObserver(observer); self.observer = nil }
-        categories.removeAll(); categoryButtons.removeAll()
+        categories.removeAll(); categoryButtons.removeAll(); permissionLabels.removeAll()
         settingsBody = nil; categoryList = nil; settingsScroll = nil
         search = nil; homeResults = nil; marketResults = nil; replyResults = nil
         let root = HostBackdrop(Style.workspace); root.wantsLayer = true; contentView = root
         let header = WindowHeader(Style.surface); header.region = .header; windowHeader = header; header.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(header)
         let caption = label(Self.productName, size: 12, secondary: true)
         caption.translatesAutoresizingMaskIntoConstraints = false; header.addSubview(caption)
+        NSLayoutConstraint.activate([
+            header.topAnchor.constraint(equalTo: root.topAnchor), header.leadingAnchor.constraint(equalTo: root.leadingAnchor), header.trailingAnchor.constraint(equalTo: root.trailingAnchor), header.heightAnchor.constraint(equalToConstant: 44),
+            caption.centerXAnchor.constraint(equalTo: header.centerXAnchor), caption.centerYAnchor.constraint(equalTo: header.centerYAnchor)
+        ])
+        line(in: header)
+        if page == "welcome" {
+            renderWelcome(in: root, below: header)
+            root.layoutSubtreeIfNeeded()
+            if let outerOffset, let scroll {
+                scroll.contentView.scroll(to: outerOffset)
+                scroll.reflectScrolledClipView(scroll.contentView)
+            }
+            return
+        }
         let aboutButton = ActionButton("", symbol: "info") { [weak self] in self?.navigate("about") }
         aboutButton.iconOnly = true; aboutButton.glyphSize = 16
         aboutButton.widthAnchor.constraint(equalToConstant: LightAppWindowChrome.buttonSize.width).isActive = true
@@ -382,15 +444,13 @@ final class HostWindow: NSWindow {
         headerActions.translatesAutoresizingMaskIntoConstraints = false; header.addSubview(headerActions)
         let sidebar = HostBackdrop(Style.sidebar); sidebar.region = .sidebar; sidebar.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(sidebar)
         NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: root.topAnchor), header.leadingAnchor.constraint(equalTo: root.leadingAnchor), header.trailingAnchor.constraint(equalTo: root.trailingAnchor), header.heightAnchor.constraint(equalToConstant: 44),
-            caption.centerXAnchor.constraint(equalTo: header.centerXAnchor), caption.centerYAnchor.constraint(equalTo: header.centerYAnchor),
             headerActions.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -12), headerActions.centerYAnchor.constraint(equalTo: header.centerYAnchor),
             sidebar.leadingAnchor.constraint(equalTo: root.leadingAnchor), sidebar.topAnchor.constraint(equalTo: header.bottomAnchor), sidebar.bottomAnchor.constraint(equalTo: root.bottomAnchor), sidebar.widthAnchor.constraint(equalToConstant: 208)
         ])
         let brand = stack([Assets.brand(size: 38), label(Self.productName, size: 18, weight: .semibold)], vertical: false, spacing: 10)
         brand.translatesAutoresizingMaskIntoConstraints = false; sidebar.addSubview(brand)
         let nav = stack([], spacing: 5); nav.translatesAutoresizingMaskIntoConstraints = false; sidebar.addSubview(nav)
-        let active = page.hasPrefix("details:") ? "discover" : ["home", "discover", "statistics"].contains(page) ? page : "my"
+        let active = page.hasPrefix("details:") ? marketView.detailsOrigin : ["home", "discover", "statistics"].contains(page) ? page : "my"
         for (id, zh, en, icon) in [("home", "首页", "Home", "home"), ("discover", "发现", "Discover", "compass"), ("statistics", "统计", "Statistics", "chart"), ("my", "我的", "My", "user")] {
             let button = ActionButton(t(zh, en), symbol: icon) { [weak self] in self?.navigate(id) }
             button.tone = .navigation; button.selected = id == active; button.font = .systemFont(ofSize: 14, weight: id == active ? .semibold : .regular)
@@ -452,7 +512,6 @@ final class HostWindow: NSWindow {
         line(in: sidebar, horizontal: false)
         let footerDivider = Surface(Style.line); footerDivider.translatesAutoresizingMaskIntoConstraints = false; sidebar.addSubview(footerDivider)
         NSLayoutConstraint.activate([footerDivider.heightAnchor.constraint(equalToConstant: 1), footerDivider.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 15), footerDivider.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -15), footerDivider.bottomAnchor.constraint(equalTo: sidebarFooter.topAnchor, constant: -16)])
-        line(in: header)
 
         let body = stack([], spacing: 23); body.translatesAutoresizingMaskIntoConstraints = false
         if page == "general" || host.runtime.names[page] != nil {
@@ -510,6 +569,10 @@ final class HostWindow: NSWindow {
         else if page == "feedback" { feedback(body) }
         root.layoutSubtreeIfNeeded()
         if let outerOffset { scroll.contentView.scroll(to: outerOffset); scroll.reflectScrolledClipView(scroll.contentView) }
+        if let selection, let search, NSMaxRange(selection) <= (search.stringValue as NSString).length {
+            makeFirstResponder(search)
+            (search.currentEditor() as? NSTextView)?.setSelectedRange(selection)
+        }
         root.display()
     }
     func line(in parent: NSView, horizontal: Bool = true) {
@@ -538,18 +601,27 @@ final class HostWindow: NSWindow {
     }
     func home(_ body: NSStackView) {
         let search = searchField(t("搜索轻应用", "Search light apps"), value: homeQuery, action: #selector(searchHome(_:))); self.search = search
-        add(stack([heading(t("首页", "Home"), t("单击图标打开轻应用，拖动可调整顺序。", "Click to open a tool. Drag to reorder.")), NSView(), search], vertical: false, spacing: 20), to: body)
+        let hint = host.runtime.states.values.contains(where: \.installed)
+            ? t("单击图标打开轻应用，拖动可调整顺序。", "Click to open a light app. Drag to reorder.")
+            : t("在这里打开你安装的轻应用。", "Open the light apps you install here.")
+        add(stack([heading(t("首页", "Home"), hint), NSView(), search], vertical: false, spacing: 20), to: body)
         let results = LauncherGrid()
         results.orientation = .vertical; results.alignment = .leading; results.spacing = 10
         results.registerForDraggedTypes([LauncherTile.type])
         results.preview = { [weak self] in self?.previewHomeDrag($0, at: $1) ?? false }
         results.drop = { [weak self] in self?.finishHomeDrag(commit: true) ?? false }
         results.cancel = { [weak self] in _ = self?.finishHomeDrag(commit: false) }
+        let section = label("", size: 14, weight: .semibold, secondary: true)
+        homeSearchHeader = section; add(section, to: body)
         homeResults = results; add(results, to: body)
+        let suggestions = stack([], spacing: 12)
+        homeSuggestions = suggestions; add(suggestions, to: body)
         updateHomeTools()
     }
     @objc func searchHome(_ field: NSSearchField) {
-        homeQuery = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines); updateHomeTools()
+        homeQuery = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        updateHomeTools()
+        scroll?.contentView.scroll(to: .zero)
     }
     func homeShortcut(_ id: String) -> (title: String, configured: Bool, help: String) {
         if id == "official.input-source" { return (t("进入设置", "Settings"), false, t("管理应用输入法规则。", "Manage input source rules.")) }
@@ -578,36 +650,32 @@ final class HostWindow: NSWindow {
     }
     func updateHomeTools() {
         guard let body = homeResults else { return }
-        let installed = host.preferences.order.filter { host.runtime.states[$0]?.installed == true && (host.runtime.states[$0]?.enabled == true || HostTools.entry($0) == .settings) }
-        let names = host.runtime.names
-        let ids = installed.filter { id in
-            if homeQuery.isEmpty || (names[id] ?? id).localizedCaseInsensitiveContains(homeQuery) { return true }
-            switch id {
-            case "official.input-source": return "Input Switch 输入法切换".localizedCaseInsensitiveContains(homeQuery)
-            case "official.daily-reminder": return "Habit Reminders".localizedCaseInsensitiveContains(homeQuery)
-            case "official.prompt-library": return "提示词库 提示词管理 提示词市场 Prompt Library promptlibrary tishiciku".localizedCaseInsensitiveContains(homeQuery)
-            case "official.network-assistant": return "Network Assistant 网络助手 本机 IP 本机IP 局域网 网关 子网掩码 公网 IP IPv4 IPv6 网站连通性 网站分流".localizedCaseInsensitiveContains(homeQuery)
-            case "official.hot-news": return "热点新闻 热搜 热榜 Trending News Hot News hotnews redianxinwen".localizedCaseInsensitiveContains(homeQuery)
-            case "official.timestamp": return "Unix Timestamp Unix时间戳 Unix 时间戳 日期时间转换".localizedCaseInsensitiveContains(homeQuery)
-            default: return false
-            }
+        let installed = host.preferences.order.filter {
+            host.runtime.states[$0]?.installed == true && (host.runtime.states[$0]?.enabled == true || HostTools.entry($0) == .settings)
         }
-        guard ids != visibleHomeIDs else { return }
+        let names = host.runtime.names
+        let ids = installed.filter { matchesMarketApp($0, query: homeQuery, name: names[$0]) }
+        let searching = !homeQuery.isEmpty
+        homeSearchHeader?.isHidden = !searching || ids.isEmpty
+        homeSearchHeader?.stringValue = t("已安装", "Installed") + " · \(ids.count)"
+        body.isHidden = ids.isEmpty
+        if let suggestions = homeSuggestions {
+            homeRecommendations(suggestions, hasTiles: !ids.isEmpty)
+        }
         visibleHomeIDs = ids
-        body.arrangedSubviews.filter { !($0 is NSStackView) }.forEach { $0.removeFromSuperview() }
         let showsShortcuts = host.preferences.showHomeShortcuts != false
         for id in ids where homeTiles[id] == nil {
-            let shortcut = homeShortcut(id)
+            let shortcut = host.runtime.states[id]?.enabled == false
+                ? (title: t("已停用 · 设置", "Disabled · Settings"), configured: false, help: t("可打开设置。", "Open settings."))
+                : homeShortcut(id)
             let manifest = host.runtime.manifests[id], root = host.runtime.package(id)
-            let tile = LauncherTile(id: id, name: id == "official.daily-reminder" ? t("习惯提醒", "Habit Reminders") : id == "official.translator" ? t("外语翻译", "Translator") : names[id] ?? id, icon: HostTools.icons[id] ?? "box", imageForState: { [weak self] hovered, dark in self?.homeImage(manifest, root: root, hovered: hovered, dark: dark) }, shortcut: shortcut, shortcutUnavailable: shortcut.configured && host.shortcutFailures[id] != nil, showsShortcut: showsShortcuts)
+            let tile = LauncherTile(id: id, name: marketName(id, installed: names[id]), icon: HostTools.icons[id] ?? "box", imageForState: { [weak self] hovered, dark in self?.homeImage(manifest, root: root, hovered: hovered, dark: dark) }, shortcut: shortcut, shortcutUnavailable: shortcut.configured && host.shortcutFailures[id] != nil, showsShortcut: showsShortcuts)
             tile.open = { [weak self] in self?.host.launchHomeTool(id) }
             tile.dragEnded = { [weak self] in _ = self?.finishHomeDrag(commit: false) }
             homeTiles[id] = tile
         }
         previewMove = nil
         layoutHomeTiles(ids, in: body)
-        if installed.isEmpty { body.addArrangedSubview(label(t("暂无可用轻应用，可前往发现页查看。", "No light apps available on Home. Browse Discover for light apps."), secondary: true)) }
-        else if ids.isEmpty { body.addArrangedSubview(label(t("没有找到相关轻应用，请尝试其他关键词。", "No matching tools. Try another keyword."), secondary: true)) }
     }
 
     func previewHomeDrag(_ source: LauncherTile, at location: NSPoint) -> Bool {
@@ -640,7 +708,8 @@ final class HostWindow: NSWindow {
     }
 
     private func layoutHomeTiles(_ ids: [String], in body: NSStackView) {
-        let rowCount = (ids.count + 2) / 3
+        let canAdd = !ids.isEmpty && homeQuery.isEmpty && host.market.ids.contains { host.runtime.states[$0]?.installed != true }
+        let rowCount = (ids.count + (canAdd ? 1 : 0) + 2) / 3
         while homeRows.count > rowCount { homeRows.removeLast().removeFromSuperview() }
         for index in 0..<rowCount {
             if index == homeRows.count {
@@ -650,9 +719,15 @@ final class HostWindow: NSWindow {
             let row = homeRows[index]
             for column in 0..<3 {
                 let position = index * 3 + column
-                let tile = position < ids.count ? homeTiles[ids[position]] : nil
+                let tile: NSView?
+                if position < ids.count {
+                    tile = homeTiles[ids[position]]
+                } else if canAdd && position == ids.count {
+                    tile = addHomeTile ?? addLightAppTile()
+                    addHomeTile = tile
+                } else { tile = nil }
                 let current = row.arrangedSubviews.indices.contains(column) ? row.arrangedSubviews[column] : nil
-                if let current, tile === current || (tile == nil && !(current is LauncherTile)) { continue }
+                if let current, tile === current || (tile == nil && !(current is LauncherTile) && current !== addHomeTile) { continue }
                 current?.removeFromSuperview()
                 tile?.removeFromSuperview()
                 row.insertArrangedSubview(tile ?? NSView(), at: column)
@@ -673,20 +748,6 @@ final class HostWindow: NSWindow {
         return NSImage(cgImage: bitmap, size: .zero)
     }
 
-    private func bundledHomeIcon(for id: String, path: String, installed file: URL) -> NSImage? {
-        guard let app = HostTools.byID[id] else { return nil }
-        let skin = (path as NSString).deletingLastPathComponent
-        let filename = (path as NSString).lastPathComponent
-        guard ["clear-sky", "rose-white", "lavender", "minimal", "minimal-dark"].contains(skin),
-              ["icon.png", "icon-hover.png"].contains(filename) else { return nil }
-        let original = host.runtime.defaults.appendingPathComponent(id).appendingPathComponent(path)
-        // Different installed versions can carry different artwork for the same path.
-        guard let bundled = try? Data(contentsOf: original, options: .mappedIfSafe),
-              let installed = try? Data(contentsOf: file, options: .mappedIfSafe), installed == bundled else { return nil }
-        let suffix = filename == "icon-hover.png" ? "-hover" : ""
-        return Assets.image("tools/\(skin)/\(app.icon)\(suffix)-120.png")
-    }
-
     private func homeImage(_ manifest: Manifest?, root: URL, hovered: Bool, dark: Bool) -> NSImage? {
         guard let manifest else { return nil }
         func load(_ path: String?) -> NSImage? {
@@ -696,7 +757,7 @@ final class HostWindow: NSWindow {
             let base = root.resolvingSymlinksInPath().standardizedFileURL
             let file = base.appendingPathComponent(path).resolvingSymlinksInPath().standardizedFileURL
             guard file.path.hasPrefix(base.path + "/"),
-                  let image = bundledHomeIcon(for: manifest.id, path: path, installed: file) ?? loadHomeIcon(file) else { return nil }
+                  let image = loadHomeIcon(file) else { return nil }
             homeIcons.setObject(image, forKey: key)
             return image
         }
@@ -708,118 +769,6 @@ final class HostWindow: NSWindow {
         guard let manifest = host.runtime.manifests[id] else { return nil }
         return Assets.packageImage(manifest, root: host.runtime.package(id), hovered: hovered)
     }
-    func menuCard(_ title: String, subtitle: String = "", icon: String, neutral: Bool = false, image: NSImage? = nil, hoverImage: NSImage? = nil, updateVersion: String? = nil, action: @escaping () -> Void) -> NSView {
-        let button = CardButton(action: action)
-        let text = stack(subtitle.isEmpty ? [label(title, size: 13, weight: .semibold)] : [label(title, size: 14, weight: .semibold), label(subtitle, size: 12, secondary: true)], spacing: 3)
-        if let updateVersion {
-            let update = label(t("有新版本", "Update available"), size: 11, weight: .medium)
-            update.textColor = Style.blue; text.addArrangedSubview(update)
-            button.toolTip = t("可升级至 \(updateVersion)", "Update to \(updateVersion)")
-        }
-        let picture: NSView
-        if !neutral {
-            let view = NSImageView(); view.image = image ?? Assets.toolImage(icon) ?? NSImage(systemSymbolName: "shippingbox", accessibilityDescription: nil)
-            button.lightApp = true; button.hoverState.configure(view, hoverImage: hoverImage ?? (image == nil ? Assets.toolImage(icon, hovered: true) : nil))
-            view.widthAnchor.constraint(equalToConstant: 40).isActive = true; view.heightAnchor.constraint(equalToConstant: 40).isActive = true; picture = view
-        } else { picture = toolIcon(icon, neutral: neutral) }
-        let content = stack([picture, text, NSView(), IconView("chevron", size: 15, color: Style.muted)], vertical: false, spacing: subtitle.isEmpty ? 10 : 13)
-        content.translatesAutoresizingMaskIntoConstraints = false; button.addSubview(content)
-        NSLayoutConstraint.activate([content.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 17), content.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -17), content.topAnchor.constraint(equalTo: button.topAnchor, constant: 17), content.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: -17), button.heightAnchor.constraint(greaterThanOrEqualToConstant: subtitle.isEmpty ? 90 : 78)])
-        button.setAccessibilityLabel(title); return button
-    }
-    func my(_ body: NSStackView) {
-        title(body, t("我的", "My"), t("管理你的轻应用，把工具调成顺手的样子。", "Manage your light apps and make them work your way."))
-        let preferences = label(t("设置与关于", "Settings and about"), size: 18, weight: .semibold)
-        body.addArrangedSubview(preferences); body.setCustomSpacing(12, after: preferences)
-        let settingsCards = [
-            menuCard(t("通用设置", "General settings"), subtitle: t("启动、后台运行、外观与语言", "Startup, background, appearance and language"), icon: "settings", neutral: true) { [weak self] in self?.navigate("general") },
-            menuCard(t("关于我们", "About us"), subtitle: t("了解 ZBox", "Meet ZBox"), icon: "info", neutral: true) { [weak self] in self?.navigate("about") }
-        ]
-        add(grid(settingsCards, columns: 2), to: body)
-        settingsCards[1].heightAnchor.constraint(equalTo: settingsCards[0].heightAnchor).isActive = true
-        let ids = host.preferences.order.filter { host.runtime.states[$0]?.installed == true && host.runtime.states[$0]?.enabled == true }
-        let discover = ActionButton(t("发现更多", "Discover more"), symbol: "plus", primary: true) { [weak self] in self?.navigate("discover") }
-        discover.font = .systemFont(ofSize: 12, weight: .medium); discover.heightAnchor.constraint(equalToConstant: 30).isActive = true
-        let count = t("\(ids.count) 个", ids.count == 1 ? "1 app" : "\(ids.count) apps")
-        add(stack([label(t("已启用的应用", "Enabled apps"), size: 18, weight: .semibold), label(count, size: 12, secondary: true), NSView(), discover], vertical: false, spacing: 8), to: body)
-        add(grid(ids.map { id in
-            let version = host.runtime.manifests[id]?.version ?? host.runtime.states[id]?.version ?? t("旧版", "Legacy")
-            return menuCard(host.runtime.names[id] ?? id, subtitle: t("版本 \(version)", "Version \(version)"), icon: HostTools.icons[id] ?? "box", image: pluginImage(id), hoverImage: pluginImage(id, hovered: true), updateVersion: host.runtime.bundledUpdate(id)?.version) { [weak self] in self?.navigate(id) }
-        }, columns: 3), to: body)
-        body.addArrangedSubview(stack([IconView("settings", size: 18, color: Style.muted), label(t("点击轻应用可进入设置。可前往发现页启用其他轻应用。", "Choose a light app to open its settings. Go to Discover to enable other light apps."), size: 12, secondary: true)], vertical: false, spacing: 8))
-    }
-    func discover(_ body: NSStackView, header: NSStackView) {
-        let search = searchField(t("搜索轻应用", "Search light apps"), value: marketQuery, action: #selector(searchMarket(_:))); self.search = search
-        let head = stack([heading(t("发现", "Discover"), t("浏览轻应用，查看介绍和启用状态。", "Browse light apps, read about them, and check their status.")), NSView(), search], vertical: false, spacing: 20)
-        add(head, to: header)
-        let chips = stack([], vertical: false, spacing: 8)
-        let categoryNames = [t("全部", "All"), t("办公效率", "Productivity"), t("研发设计", "Development"), t("内容创作", "Content Creation"), t("生活日常", "Everyday")]
-        let ids = HostTools.ids.filter { host.runtime.states[$0]?.installed == true }
-        for (index, title) in categoryNames.enumerated() {
-            let count = index == 0 ? ids.count + discoveredImportedApps.count : ids.filter { HostTools.category($0) == index }.count
-            let name = "\(title) \(count)"
-            let chip = ActionButton(name) { [weak self] in self?.marketCategory = index; self?.render() }; chip.tone = .chip; chip.selected = marketCategory == index; chips.addArrangedSubview(chip)
-        }
-        add(stack([chips, NSView()], vertical: false, spacing: 12), to: header)
-        let results = stack([], spacing: 23); marketResults = results; add(results, to: body)
-        updateMarketTools()
-    }
-    func discoverySummary(_ item: HostTools.App) -> String {
-        switch item.id {
-        case "official.input-source": return t(item.summary, "Select input sources automatically for each app, preserving temporary manual choices.")
-        case "official.recorder": return t(item.summary, "Record microphone and system audio, pause, resume and save automatically.")
-        case "official.notes-export": return t(item.summary, "Export notes and attachments as Markdown or HTML.")
-        case "official.prompt-library": return t(item.summary, "Organize prompts with groups and tags, fill variables, copy prompts and explore marketplaces.")
-        case "official.wechat-editor": return t(item.summary, "Edit, save and format articles for WeChat.")
-        case "official.sql": return t(item.summary, "Format, minify and clean standard SQL and locate syntax errors.")
-        case "official.network-assistant": return t(item.summary, "View your local IP and public IPv4, check connectivity and compare website exits.")
-        case "official.hot-news": return t(item.summary, "Browse and search trending stories by source. Open articles and topics in your browser.")
-        case "official.timestamp": return t(item.summary, "Convert between Unix timestamps and dates, including batches and time zones.")
-        case "official.image-workbench": return t(item.summary, "Compress, crop, combine and batch-process images locally.")
-        default: return item.summary
-        }
-    }
-    func updateMarketTools() {
-        guard let body = marketResults else { return }
-        body.arrangedSubviews.forEach { body.removeArrangedSubview($0); $0.removeFromSuperview() }
-        let visible = HostTools.catalog.filter { item in
-            let id = item.id
-            guard host.runtime.states[id]?.installed == true else { return false }
-            let category = HostTools.category(id)
-            return (marketCategory == 0 || marketCategory == category) && (marketQuery.isEmpty || (item.name + item.summary + item.english).localizedCaseInsensitiveContains(marketQuery))
-        }
-        add(grid(visible.map { item in
-            let id = item.id
-            let categoryName = ["", t("办公效率", "Productivity"), t("研发设计", "Development"), t("内容创作", "Content Creation"), t("生活日常", "Everyday")][HostTools.category(id)]
-            let picture = NSImageView(); picture.image = Assets.toolImage(item.icon) ?? NSImage(systemSymbolName: "shippingbox", accessibilityDescription: nil)
-            picture.widthAnchor.constraint(equalToConstant: 36).isActive = true; picture.heightAnchor.constraint(equalToConstant: 36).isActive = true
-            let top = stack([picture, stack([label(id == "official.input-source" ? t("输入法切换", "Input Switch") : id == "official.daily-reminder" ? t("习惯提醒", "Habit Reminders") : id == "official.recorder" ? t("录音机", "Voice Recorder") : id == "official.notes-export" ? t("导出备忘录", "Export Notes") : id == "official.wechat-editor" ? t("公众号排版", "WeChat Formatter") : id == "official.image-workbench" ? t("图像处理", "Image Studio") : ["official.sql", "official.timestamp", "official.network-assistant", "official.hot-news", "official.prompt-library"].contains(id) ? t(item.name, item.english) : item.name, size: 15, weight: .semibold), label(categoryName, size: 12, secondary: true)], spacing: 3)], vertical: false, spacing: 12)
-            let details = ActionButton(t("查看详情", "Details"), symbol: "chevron") { [weak self] in
-                self?.navigate("details:" + id)
-            }; details.tone = .text; details.identifier = NSUserInterfaceItemIdentifier("details." + id)
-            let description = label(discoverySummary(item), size: 12, secondary: true)
-            description.heightAnchor.constraint(greaterThanOrEqualToConstant: 42).isActive = true
-            let content = stack([top, description, stack([details, NSView(), pluginStatusBadge(id)], vertical: false)], spacing: 13)
-            let card = DiscoveryCard(Style.surface, border: Style.line, radius: 10); fill(content, in: card, inset: 15)
-            card.hoverState.configure(picture, hoverImage: Assets.toolImage(item.icon, hovered: true))
-            for view in content.arrangedSubviews { view.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true }
-            card.heightAnchor.constraint(greaterThanOrEqualToConstant: 170).isActive = true
-            return card
-        }, columns: 3, gap: 16), to: body)
-        let imported = marketCategory == 0 ? discoveredImportedApps.filter { marketQuery.isEmpty || $0.value.name.localizedCaseInsensitiveContains(marketQuery) } : []
-        for (id, manifest) in imported {
-            let details = ActionButton(t("查看详情", "Details")) { [weak self] in self?.navigate("details:" + id) }
-            let metadata = stack([label(manifest.name, size: 15, weight: .semibold), NSView(), details, pluginStatusBadge(id)], vertical: false)
-            add(metadata, to: body)
-        }
-        if visible.isEmpty && imported.isEmpty { body.addArrangedSubview(label(t("没有找到相关轻应用。", "No matching light apps."), secondary: true)) }
-    }
-    private var discoveredImportedApps: [(key: String, value: Manifest)] {
-        host.runtime.manifests.filter { id, _ in
-            host.runtime.states[id]?.installed == true && !HostTools.ids.contains(id) && !id.hasPrefix("dev.")
-        }.sorted { $0.value.name < $1.value.name }
-    }
-    @objc func searchMarket(_ field: NSSearchField) { marketQuery = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines); updateMarketTools() }
     func back(_ body: NSStackView) {
         let destination = host.runtime.manifests[page] != nil ? settingsReturnPage : "my"
         let title = destination == "home" ? t("返回首页", "Back to Home") : t("返回我的", "Back to My")
@@ -859,7 +808,7 @@ final class HostWindow: NSWindow {
         guard value != query else { return }
         query = value; selectedSection = nil; replyResults = nil
         if let observer { NotificationCenter.default.removeObserver(observer); self.observer = nil }
-        categories.removeAll(); categoryButtons.removeAll()
+        categories.removeAll(); categoryButtons.removeAll(); permissionLabels.removeAll()
         for stack in [settingsBody, categoryList].compactMap({ $0 }) {
             stack.arrangedSubviews.forEach { stack.removeArrangedSubview($0); $0.removeFromSuperview() }
         }
@@ -873,8 +822,8 @@ final class HostWindow: NSWindow {
         let routed = !["home", "general", "my", "discover", "statistics", "about", "feedback"].contains(page)
         let grouped = Dictionary(grouping: indexes) { index -> String in
             let row = rows[index]
+            if title == t("系统权限", "System permissions") { return title }
             if row.0.contains("提醒") || row.0.contains("Confirm before") { return t("应用提醒", "App reminders") }
-            if title.contains("权限") || ["System permissions", "System permission"].contains(title) { return t("系统权限", "System permissions") }
             if ["底部窗口", "Bottom panel", "浮窗与操作", "外观界面"].contains(title) { return t("外观界面", "Appearance") }
             if ["历史保留", "Retention"].contains(title) { return t("应用数据", "App data") }
             return t("基础设置", "Basic settings")
@@ -995,6 +944,9 @@ final class HostWindow: NSWindow {
         section(t("桌面浮窗", "Desktop launcher"), subtitle: t("点击唤出、拖动移动、长按截图、拖入文件。", "Click to open, drag to move, hold to capture, or drop files."), rows: [
             (t("显示桌面浮窗", "Show desktop launcher"), t("可拖动并停留在屏幕任意位置。", "Drag and leave the launcher anywhere on your screen."), toggle(host.preferences.floatingLauncher == true) { [weak self] in self?.host.preferences.floatingLauncher = $0; self?.host.savePreferences() })
         ])
+        section(t("系统权限", "System permissions"),
+                subtitle: t("授权仅在使用相关功能时请求。轻应用独立请求的权限请在系统设置中核对。", "Access is requested when you use a feature. Verify access for independent light apps in System Settings."),
+                rows: permissionRows())
         let theme = Popup([(t("跟随系统", "System"), "system"), (t("浅色", "Light"), "light"), (t("深色", "Dark"), "dark")], selected: host.preferences.theme) { [weak self] in self?.host.preferences.theme = $0; self?.host.savePreferences(); self?.render() }
         let skin = Popup([(t("晴空蓝", "Sky Blue"), "clear-sky"), (t("暖白色", "Warm White"), "warm-workbench"), (t("玫瑰白", "Rose White"), "rose-white"), (t("薰衣草", "Lavender"), "lavender"), (t("极简风", "Minimal"), "minimal"), (t("经典蓝", "Classic Blue"), "classic")], selected: host.preferences.skin ?? "classic") { [weak self] in self?.host.preferences.skin = $0; self?.host.savePreferences(); self?.render() }
         skin.identifier = NSUserInterfaceItemIdentifier("general.skin")
@@ -1013,7 +965,7 @@ final class HostWindow: NSWindow {
     }
     func pluginSettings(_ body: NSStackView, id: String) {
         guard let storedName = host.runtime.names[id] else { return }
-        let name = id == "official.daily-reminder" ? t("习惯提醒", "Habit Reminders") : id == "official.translator" ? t("外语翻译", "Translator") : id == "official.screenshot" ? t("屏幕截图", "Screenshot") : storedName
+        let name = marketName(id, installed: storedName)
         let capture = id == "official.screenshot", pin = id == "official.pin"
         backAndSearch(body, title: id == "official.recorder" ? t("录音机设置", "Recorder settings") : t(name + "设置", name + " settings"), subtitle: capture ? t("随手截取，清晰表达。", "Capture freely. Share clearly.") : pin ? "把参考留在视线里。" : t("管理轻应用的使用方式。", "Manage how you use this light app."))
         pluginSettingsContent(id)
@@ -1026,13 +978,13 @@ final class HostWindow: NSWindow {
     func pluginSettingsContent(_ id: String) {
         pluginGroups.removeAll()
         guard let storedName = host.runtime.names[id], let state = host.runtime.states[id] else { return }
-        let name = id == "official.daily-reminder" ? t("习惯提醒", "Habit Reminders") : id == "official.translator" ? t("外语翻译", "Translator") : id == "official.screenshot" ? t("屏幕截图", "Screenshot") : storedName
+        let name = marketName(id, installed: storedName)
         let capture = id == "official.screenshot", pin = id == "official.pin"
 
         let base = stack([label(t("基础设置", "Basic settings"), size: 18, weight: .semibold), label(id == "official.recorder" ? t("管理录音机的启用状态与使用偏好。", "Manage Voice Recorder and its preferences.") : t("管理\(name)的启用状态与使用偏好。", "Manage \(name) and its preferences."), size: 12, secondary: true)], spacing: 8)
         let statePanel = Surface(Style.canvas, border: Style.line, radius: 8)
         let enabledSwitch = toggle(state.enabled) { [weak self] enabled in
-            self?.host.runtime.setEnabled(id, enabled) { _ in self?.host.refresh() }
+            self?.changeAvailability(id, enabled: enabled)
         }
         enabledSwitch.setAccessibilityLabel(t("启用轻应用", "Enable light app"))
         let stateControl = stack([pluginStatusBadge(id), enabledSwitch], vertical: false, spacing: 12)
@@ -1042,9 +994,6 @@ final class HostWindow: NSWindow {
         base.setCustomSpacing(26, after: base.arrangedSubviews.last!)
         add(statePanel, to: base); statePanel.isHidden = !matches("基础设置 启用轻应用 停用后释放快捷键与监听，保留已保存的设置。")
         if let failure = host.runtime.failures[id] { add(notice(failure), to: base) }
-        if let failure = host.runtime.automaticUpdateFailures[id] {
-            add(notice(t("自动升级未完成，已保留原版本：", "Automatic update did not finish; the previous version was kept: ") + failure), to: base)
-        }
         for (key, failure) in host.shortcutFailures where key == id || key.hasPrefix(id + ":") { add(notice(failure), to: base) }
         if capture {
             screenshotSettings(to: base)
@@ -1080,12 +1029,9 @@ final class HostWindow: NSWindow {
             let range = "ZBox ≥ " + (manifest.minimumHostVersion ?? "0.1.0") + (manifest.maximumHostVersion.map { " · ≤ " + $0 } ?? "")
             pluginRows(t("版本与兼容性", "Version & compatibility"), [(t("轻应用版本", "App version"), (manifest.version ?? t("旧版", "Legacy")) + " · " + range, badge(manifest.runtime == "web" ? "WEB" : t("原生", "Native"), neutral: true))], to: base)
         }
-        if let update = host.runtime.bundledUpdate(id) {
-            pluginRows(t("轻应用更新", "App update"), [(t("可用版本", "Available version"), update.version ?? "", ActionButton(t("更新轻应用", "Update app"), primary: true) { [weak self] in
-                self?.host.runtime.updateBundled(id) { result in
-                    switch result { case .success: self?.render(); case .failure(let error): showError(error.localizedDescription) }
-                }
-            })], to: base)
+        if host.market.hasUpdate(id), let update = host.market.info(id) {
+            pluginRows(t("轻应用更新", "App update"), [(t("可用版本", "Available version"), update.manifest.version ?? "", marketAction(id))], to: base)
+            if let failure = host.market.failures[id] { add(notice(failure), to: base) }
         }
         if host.runtime.manifests[id]?.runtime == "web", host.runtime.manifests[id]?.preparesClose != false, host.runtime.manifests[id]?.web?.window?.readOnly != true, id != "official.json" {
             let reminder = toggle(readToolSettings(id)["confirmBeforeClosing"] == "true") { [weak self] in
@@ -1094,6 +1040,7 @@ final class HostWindow: NSWindow {
             reminder.setAccessibilityLabel(t("关闭前提醒", "Confirm before closing"))
             pluginRows(t("关闭提醒", "Close confirmation"), [(t("关闭前提醒", "Confirm before closing"), t("有输入内容时，关闭前弹窗确认。关闭提醒后将直接退出，当前输入不会保留。", "Confirm before closing when there is input. With this off, closing discards the current input immediately."), reminder)], to: base)
         }
+        pluginRows(t("系统权限", "System permissions"), permissionRows(for: id), to: base)
         if query.isEmpty || containsMatch(base) { add(base, to: settingsBody!); categories[t("基础设置", "Basic settings")] = base }
         if id == "official.wechat-editor" {
             let group = pluginGroup(t("应用数据", "App data"))
@@ -1145,6 +1092,7 @@ final class HostWindow: NSWindow {
         case t("启动与后台", "Startup & background"): return ("settings", Style.blue)
         case t("通用快捷键", "General shortcuts"): return ("keyboard", Style.violet)
         case t("桌面浮窗", "Desktop launcher"): return ("monitor", Style.adaptive(0x3B7BF8, 0x93B6FF, clearSky: 0x279D98))
+        case t("系统权限", "System permissions"): return ("shield", Style.adaptive(0x279D98, 0x93B6FF))
         case t("外观与语言", "Appearance & language"): return ("colorpicker", Style.amber)
         default: return nil
         }
@@ -1342,7 +1290,12 @@ final class CardButton: NSControl {
     override func draw(_ dirtyRect: NSRect) {
         let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 10, yRadius: 10)
         (hoverState.hovered ? (lightApp ? Style.soft : Style.canvas) : Style.surface).setFill(); path.fill()
-        (hoverState.hovered && !lightApp ? Style.adaptive(0xA8C4FF, 0x5073AB) : Style.line).setStroke(); path.stroke()
+        if window?.firstResponder === self { Style.link.setStroke() }
+        // In an installed-app row the surrounding list provides the outline.
+        // Keep a constant edge so hovering only changes the interior.
+        else if lightApp { Style.surface.setStroke() }
+        else { (hoverState.hovered ? Style.adaptive(0xA8C4FF, 0x5073AB) : Style.line).setStroke() }
+        path.stroke()
     }
     override func updateTrackingAreas() {
         super.updateTrackingAreas(); hoverState.updateTrackingAreas()

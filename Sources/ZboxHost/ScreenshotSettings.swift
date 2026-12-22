@@ -12,10 +12,6 @@ extension HostWindow {
             (t("完成动作", "Default action"), t("复制到剪贴板；仅点击保存时生成 PNG 文件。", "Copy to the clipboard; save a PNG only when you choose Save."), badge("PNG", neutral: true)),
             (t("截图翻译服务", "Translation service"), t("本地识别，仅文字发送至选定服务。中文默认译成英文，其他语言译成简体中文。", "OCR runs locally; only text is sent to this service. Chinese translates to English; other languages to Simplified Chinese."), Popup([(t("有道翻译（默认）", "Youdao (default)"), "youdao"), (t("Bing 翻译", "Bing Translator"), "bing")], selected: ScreenshotSettings(values).translationProvider) { [weak self] in self?.saveToolSetting(id, key: "translationProvider", value: $0) })
         ], to: base)
-        pluginRows(t("系统权限", "System permissions"), [
-            (t("屏幕录制权限", "Screen Recording"), t("首次截图时按需请求系统授权。", "Requested when capturing."), ActionButton(t("打开系统设置", "System Settings")) { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!) }),
-            (t("辅助功能", "Accessibility"), t("自动滚动长截图时使用。", "Used for automatic scrolling capture."), ActionButton(t("打开系统设置", "System Settings")) { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) })
-        ], to: base)
         if matches(t("外观界面 默认圆角大小 背景图片 纯色 背景色 四边间距 输出预览 工具栏下方展示提示条", "Appearance Default corner radius Background image Solid color Padding Output preview Toolbar hints")) {
             let appearance = ScreenshotAppearanceView(values: values, english: host.context["language"] == "en") { [weak self] changes in
                 guard let self else { return }

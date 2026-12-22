@@ -81,11 +81,14 @@ final class PinWindowTests: XCTestCase {
         let toolbar = try XCTUnwrap(window.childWindows?.first)
         toolbar.contentView?.layoutSubtreeIfNeeded()
         let anchor = toolbar.frame
+        let centerX = window.frame.midX
+        let pixel = 1 / window.backingScaleFactor
         for _ in 0..<20 {
             for zoom in [1.1, 1.1, 0.9, 0.1, 4.0] {
                 window.zoom(by: zoom)
                 toolbar.contentView?.layoutSubtreeIfNeeded()
                 XCTAssertEqual(toolbar.frame, anchor)
+                XCTAssertEqual(window.frame.midX, centerX, accuracy: pixel)
             }
         }
         window.setFrameOrigin(NSPoint(x: window.frame.minX + 20, y: window.frame.minY - 20))
@@ -95,6 +98,7 @@ final class PinWindowTests: XCTestCase {
         for zoom in [1.1, 0.9, 2.0, 0.5] {
             window.zoom(by: zoom)
             XCTAssertEqual(toolbar.frame, movedAnchor)
+            XCTAssertEqual(window.frame.midX, centerX + 20, accuracy: pixel)
         }
         let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
         window.keyDown(with: event)

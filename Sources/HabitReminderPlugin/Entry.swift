@@ -50,7 +50,7 @@ final class HabitApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Observa
     var today: String { HabitCalendar.day(now, calendar: calendar) }
     var english: Bool { context["language"] == "en" }
     var preferences: HabitPreferences { HabitPreferences(settings) }
-    var root: URL { ProcessInfo.processInfo.environment["TOOLBOX_WINDOW_STATE_DIRECTORY"].map { URL(fileURLWithPath: $0).deletingLastPathComponent() } ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/zBox/business/official.daily-reminder") }
+    var root: URL { ApplicationData.businessDirectory(for: "official.daily-reminder") }
     func t(_ zh: String, _ en: String) -> String { english ? en : zh }
     static func main() { signal(SIGPIPE, SIG_IGN); let app = NSApplication.shared, delegate = HabitApp(); app.delegate = delegate; app.setActivationPolicy(.accessory); app.run() }
     func applicationDidFinishLaunching(_ notification: Notification) {

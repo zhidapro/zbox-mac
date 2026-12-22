@@ -37,6 +37,20 @@ final class AnnotationInteractionTests: XCTestCase {
         let image = try XCTUnwrap(editor.rendered())
         return try XCTUnwrap(image.dataProvider?.data) as Data
     }
+    func testToolbarStacksFitTheirControlsBeforeFirstLayoutAndToolChanges() throws {
+        let editor = try editor()
+        let bars = editor.subviews.compactMap { $0 as? NSStackView }
+        let properties = try XCTUnwrap(bars.first { $0 is ToolProperties })
+        for bar in bars {
+            XCTAssertGreaterThanOrEqual(bar.frame.width, bar.fittingSize.width, String(describing: bar))
+            XCTAssertGreaterThanOrEqual(bar.frame.height, bar.fittingSize.height, String(describing: bar))
+        }
+        for tool in ["rectangle", "highlight", "pencil", "text"] {
+            editor.chooseTool(tool)
+            XCTAssertGreaterThanOrEqual(properties.frame.width, properties.fittingSize.width, tool)
+            editor.layoutSubtreeIfNeeded()
+        }
+    }
     func testToolbarKeepsOrderAndIconActionsHaveTooltips() throws {
         let editor = try editor()
         let toolbar = try XCTUnwrap(editor.subviews.compactMap { $0 as? NSStackView }.first {

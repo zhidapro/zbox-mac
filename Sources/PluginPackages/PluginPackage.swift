@@ -9,8 +9,7 @@ public struct PluginPackageError: LocalizedError {
     public init(_ message: String) { self.message = message }
 }
 
-/// A future catalog client downloads this release, then passes the local file and
-/// release to the same installer. Catalog authentication is the caller's responsibility.
+/// Expected metadata for a third-party package. These values never grant official status.
 public struct PluginRelease: Codable {
     public let id: String
     public let version: String
@@ -59,7 +58,19 @@ public enum PluginPackage {
     }
 
     public static func validate(_ manifest: Manifest, in root: URL) throws {
-        guard validID(manifest.id), manifest.id.contains("."), !manifest.id.hasPrefix("official."), !manifest.id.hasPrefix("dev."),
+        try validate(manifest, in: root, official: nil)
+    }
+
+    private static func validate(_ manifest: Manifest, in root: URL, official: OfficialRelease?) throws {
+        if let official {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            guard try encoder.encode(manifest) == encoder.encode(official.manifest) else {
+                throw PluginPackageError("轻应用清单与签名目录不一致。 / Manifest does not match the signed catalog.")
+            }
+        }
+        guard validID(manifest.id), manifest.id.contains("."), !manifest.id.hasPrefix("dev."),
+              !manifest.id.hasPrefix("official.") || official?.id == manifest.id,
               !manifest.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, manifest.name.count <= 80,
               let version = manifest.version,
               version.range(of: "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$", options: .regularExpression) != nil, version.count <= 32,
@@ -85,11 +96,17 @@ public enum PluginPackage {
         }
         let actions = manifest.declaredActions
         let reserved = Set(["context", "configure", "stop", "prepareClose", "inspect", "action.invoke", "action.result", "ready", "error", "windows.list", "windows.focus", "settings.patch", "settings.error"])
+        func validActionField(_ id: String) -> Bool {
+            // Signed official IPC already uses camel case (reminders.pauseToday, sourceID).
+            // Keep the original lowercase grammar for IDs and third-party actions.
+            if official == nil { return validID(id) }
+            return id.count <= 100 && id.range(of: "^[a-z][a-zA-Z0-9]*(?:[.-][a-zA-Z0-9]+)*$", options: .regularExpression) != nil
+        }
         guard !actions.isEmpty, actions.count <= 64, Set(actions.map(\.id)).count == actions.count,
               actions.contains(where: { $0.id == "open" }),
-              actions.allSatisfy({ validID($0.id) && !reserved.contains($0.id) && !$0.id.hasPrefix("web.") &&
+              actions.allSatisfy({ validActionField($0.id) && !reserved.contains($0.id) && !$0.id.hasPrefix("web.") &&
                   !$0.title.isEmpty && $0.title.count <= 100 && $0.input.count <= 64 &&
-                  $0.input.keys.allSatisfy({ validID($0) }) && $0.output.keys.allSatisfy({ validID($0) }) &&
+                  $0.input.keys.allSatisfy(validActionField) && $0.output.keys.allSatisfy(validActionField) &&
                   (manifest.runtime != "web" || $0.requiresUI) }),
               actions.first(where: { $0.id == "open" })?.input.isEmpty == true else {
             throw PluginPackageError("动作清单无效；需要无参数的 open 动作，Web 动作必须声明 requiresUI。")
@@ -100,17 +117,33 @@ public enum PluginPackage {
     }
 
     public static func prepare(_ request: PluginInstallRequest, stagingRoot: URL) throws -> PreparedPlugin {
+        guard ["zbox", "zhplugin"].contains(request.file.pathExtension.lowercased()) else {
+            throw PluginPackageError("请选择 .zbox 轻应用包。 / Select a .zbox light app package.")
+        }
+        return try prepare(request, stagingRoot: stagingRoot, official: nil)
+    }
+
+    public static func prepareOfficial(file: URL, release: OfficialRelease, stagingRoot: URL) throws -> PreparedPlugin {
+        try release.checkEligibility()
+        let expected = PluginRelease(id: release.id, version: release.version, downloadURL: release.downloadURL, sha256: release.sha256)
+        return try prepare(PluginInstallRequest(file: file, release: expected), stagingRoot: stagingRoot, official: release)
+    }
+
+    private static func prepare(_ request: PluginInstallRequest, stagingRoot: URL, official: OfficialRelease?) throws -> PreparedPlugin {
         let fm = FileManager.default
         let info = try request.file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
         guard info.isRegularFile == true, let size = info.fileSize, size > 0, size <= maxArchiveBytes else {
             throw PluginPackageError("轻应用包为空或超过 128 MiB。")
+        }
+        if let official, official.bytes != size {
+            throw PluginPackageError("轻应用包大小与签名目录不一致。 / Package size does not match the signed catalog.")
         }
         // Work on a private snapshot: hash and extraction must see the same bytes.
         let root = stagingRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         var keep = false
         defer { if !keep { try? fm.removeItem(at: root) } }
-        let archiveURL = root.appendingPathComponent("package.zip")
+        let archiveURL = root.appendingPathComponent("package.zbox")
         let handle = try FileHandle(forReadingFrom: request.file)
         defer { try? handle.close() }
         let data = try handle.read(upToCount: maxArchiveBytes + 1) ?? Data()
@@ -155,12 +188,13 @@ public enum PluginPackage {
         let manifestURL = payload.appendingPathComponent("manifest.json")
         guard (try manifestURL.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Int.max) <= 65_536 else { throw PluginPackageError("manifest.json 超过 64 KiB。") }
         let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: manifestURL))
-        try validate(manifest, in: payload)
+        try validate(manifest, in: payload, official: official)
         if let release = request.release, release.id != manifest.id || release.version != manifest.version {
             throw PluginPackageError("轻应用 ID 或版本与目录记录不一致。")
         }
         if manifest.runtime == "native" {
             try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: payload.appendingPathComponent(manifest.entry).path)
+            if official != nil { try OfficialPublisher.validate(manifest, in: payload) }
         }
         // PreparedPlugin owns this directory until the runtime commits its payload.
         try fm.removeItem(at: archiveURL)

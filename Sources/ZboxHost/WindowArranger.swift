@@ -2,7 +2,7 @@ import AppKit
 import ApplicationServices
 import ToolboxCore
 
-enum UtilityError: LocalizedError {
+enum LayoutError: LocalizedError {
     case message(String)
     var errorDescription: String? { if case .message(let text) = self { return text }; return nil }
 }
@@ -33,24 +33,22 @@ final class WindowArranger {
         var layout: String?
         var originalDisplay: UInt32
     }
-    var histories: [History] = []
-    func perform(_ action: String, pid: pid_t) throws -> String? {
-        guard OfficialTools.layouts.contains(action) else { throw UtilityError.message("未知排列动作 / Unknown layout") }
-        guard pid > 0, pid != getpid(), let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else {
-            throw UtilityError.message("没有可操作的原应用窗口，请从目标应用使用快捷键。 / No target app. Use a shortcut from the target window.")
+    private(set) var histories: [History] = []
+    @MainActor func perform(_ action: String, app: NSRunningApplication, permitted: () -> Bool) async throws -> String? {
+        guard OfficialTools.layouts.contains(action) else { throw LayoutError.message("未知排列动作 / Unknown layout") }
+        let pid = app.processIdentifier
+        guard pid > 0, pid != getpid(), !app.isTerminated else {
+            throw LayoutError.message("没有可操作的原应用窗口，请从目标应用使用快捷键。 / No target app. Use a shortcut from the target window.")
         }
-        let trusted = ProcessInfo.processInfo.environment["TOOLBOX_TESTING"] == "1" ? AXIsProcessTrusted() : AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
-        guard trusted else {
-            throw UtilityError.message("请在系统设置 → 隐私与安全性 → 辅助功能中授权桌面排列，然后重试。 / Allow Accessibility for Window layout in System Settings, then retry.")
-        }
+        guard permitted(), AXIsProcessTrusted() else { throw CancellationError() }
         let application = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(application, 0.2)
-        guard let window = targetWindow(in: application) else {
-            throw UtilityError.message("目标应用没有可排列的窗口。 / No accessible target window.")
+        guard let window = try await targetWindow(in: application, permitted: permitted) else {
+            throw LayoutError.message("目标应用没有可排列的窗口。 / No accessible target window.")
         }
-        return try perform(action, window: window)
+        return try await perform(action, window: window, permitted: permitted)
     }
-    private func targetWindow(in application: AXUIElement) -> AXUIElement? {
+    @MainActor private func targetWindow(in application: AXUIElement, permitted: () -> Bool) async throws -> AXUIElement? {
         func available(_ window: AXUIElement) -> Bool {
             guard AXAccess.value(window, kAXMinimizedAttribute) as? Bool != true,
                   let rect = AXAccess.rect(window) else { return false }
@@ -60,21 +58,23 @@ final class WindowArranger {
         // Retry only the requested app; never fall back to another app's window.
         let deadline = ProcessInfo.processInfo.systemUptime + 0.5
         repeat {
+            guard permitted() else { throw CancellationError() }
             for key in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
                 if let window = AXAccess.element(application, key), available(window) { return window }
             }
             if let window = AXAccess.elements(application, kAXWindowsAttribute).first(where: available) { return window }
             guard ProcessInfo.processInfo.systemUptime < deadline else { return nil }
-            Thread.sleep(forTimeInterval: 0.05)
+            try await Task.sleep(for: .milliseconds(50))
         } while true
     }
     // Hover menus retain the exact window, including unfocused windows of the same app.
-    func perform(_ action: String, window: AXUIElement) throws -> String? {
+    @MainActor func perform(_ action: String, window: AXUIElement, permitted: () -> Bool) async throws -> String? {
+        guard permitted() else { throw CancellationError() }
         guard OfficialTools.layouts.contains(action), AXIsProcessTrusted(), let current = AXAccess.rect(window) else {
-            throw UtilityError.message("窗口不可用或辅助功能权限已撤销。 / Window unavailable or Accessibility permission revoked.")
+            throw LayoutError.message("窗口不可用或辅助功能权限已撤销。 / Window unavailable or Accessibility permission revoked.")
         }
         guard (AXAccess.value(window, "AXFullScreen") as? Bool) != true else {
-            throw UtilityError.message("请先退出目标窗口的系统全屏。 / Exit system full screen first.")
+            throw LayoutError.message("请先退出目标窗口的系统全屏。 / Exit system full screen first.")
         }
         let height: CGFloat = NSScreen.screens.first?.frame.maxY ?? 0
         var screens: [CGRect] = []
@@ -87,7 +87,7 @@ final class WindowArranger {
             if a.minX == b.minX { return a.minY < b.minY }
             return a.minX < b.minX
         }
-        guard !screens.isEmpty else { throw UtilityError.message("显示器不可用 / Display unavailable") }
+        guard !screens.isEmpty else { throw LayoutError.message("显示器不可用 / Display unavailable") }
         // A spanning window belongs to the display with the largest intersection.
         let index = screens.indices.max { a, b in
             func area(_ r: CGRect) -> CGFloat { r.isNull ? 0 : r.width * r.height }
@@ -104,16 +104,16 @@ final class WindowArranger {
         if !WindowLayout.close(current, history.last) { history = History(window: window, original: current, last: current, originalDisplay: display?.uint32Value ?? 0) }
         var target = current
         if action == "restore" {
-            guard let entry else { throw UtilityError.message("当前窗口没有可恢复的排列记录。 / No layout to restore.") }
+            guard let entry else { throw LayoutError.message("当前窗口没有可恢复的排列记录。 / No layout to restore.") }
             guard WindowLayout.close(current, histories[entry].last) else {
-                histories.remove(at: entry); throw UtilityError.message("窗口已手动移动，恢复基准已重置。 / Window moved manually; restore baseline reset.")
+                histories.remove(at: entry); throw LayoutError.message("窗口已手动移动，恢复基准已重置。 / Window moved manually; restore baseline reset.")
             }
             target = history.original
             guard NSScreen.screens.contains(where: { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == history.originalDisplay }) else {
-                throw UtilityError.message("原显示器已断开，无法恢复。 / Original display disconnected.")
+                throw LayoutError.message("原显示器已断开，无法恢复。 / Original display disconnected.")
             }
         } else if action == "previous" || action == "next" {
-            guard screens.count > 1 else { throw UtilityError.message("当前只有一台显示器。 / Only one display is connected.") }
+            guard screens.count > 1 else { throw LayoutError.message("当前只有一台显示器。 / Only one display is connected.") }
             let next = (index + (action == "next" ? 1 : screens.count - 1)) % screens.count
             if let layout = history.layout, layout != "center" { target = WindowLayout.frame(layout, current: current, work: screens[next]) }
             else { target = WindowLayout.move(current, from: screens[index], to: screens[next]) }
@@ -134,9 +134,10 @@ final class WindowArranger {
         // AX setters may return before the app has applied the new frame.
         for _ in 0..<10 {
             if let actual = AXAccess.rect(window), WindowLayout.close(actual, target) { break }
-            Thread.sleep(forTimeInterval: 0.02)
+            try await Task.sleep(for: .milliseconds(20))
+            guard permitted() else { throw CancellationError() }
         }
-        guard let actual = AXAccess.rect(window) else { throw UtilityError.message("目标窗口已关闭。 / Target window closed.") }
+        guard let actual = AXAccess.rect(window) else { throw LayoutError.message("目标窗口已关闭。 / Target window closed.") }
         let destination = screens.first { $0.contains(CGPoint(x: target.midX, y: target.midY)) }
         let movedAcross = crossing && move == .success && destination?.contains(CGPoint(x: actual.midX, y: actual.midY)) == true
         let applied = WindowLayout.close(actual, target) || movedAcross

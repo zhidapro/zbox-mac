@@ -29,6 +29,7 @@ final class CaptureEditor: NSView, NSTextViewDelegate {
     var onOutput: ((CGImage, String) -> Void)?
     var onCancel: (() -> Void)?
     var onResultClosed: ((String) -> Void)?
+    var onScrollStep: ((CGRect) -> Void)?
     var onHideHint: (() -> Void)?
     var onEffectsError: ((Error) -> Void)?
     let effects: CaptureEffectsState
@@ -146,8 +147,12 @@ final class CaptureEditor: NSView, NSTextViewDelegate {
         addSubview(delete); historyButtons["delete"] = delete
         let surface = Surface(Style.surface, border: Style.line, radius: 9); surface.autoresizingMask = [.width, .height]
         toolbar.addSubview(surface, positioned: .below, relativeTo: nil)
-        toolbar.edgeInsets = NSEdgeInsets(top: 6, left: 7, bottom: 6, right: 7); addSubview(toolbar)
-        addSubview(properties); addSubview(effectsBar)
+        toolbar.edgeInsets = NSEdgeInsets(top: 6, left: 7, bottom: 6, right: 7)
+        // AppKit checks even hidden stacks before the first layout pass positions them.
+        for bar in [toolbar, properties, effectsBar] {
+            bar.frame.size = bar.fittingSize
+            addSubview(bar)
+        }
         effectsBar.isHidden = true
         effectsBar.onError = { [weak self] in self?.onEffectsError?($0) }
         properties.onChange = { [weak self] style in self?.applyStyle(style) }

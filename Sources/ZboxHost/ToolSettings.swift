@@ -79,10 +79,6 @@ extension HostWindow {
         reminder.setAccessibilityLabel(t("关闭前提醒", "Confirm before closing"))
         pluginRows(t("关闭提醒", "Close confirmation"), [(t("关闭前提醒", "Confirm before closing"), t("导出途中关闭时询问是否停止。已导出的文件会保留。", "Ask before stopping an export when closing. Completed files are kept."), reminder)], to: base)
         pluginRows(t("使用方式", "Usage"), [(t("打开导出备忘录", "Open Export Notes"), t("选择文件夹、格式和保存位置，手动导出。", "Choose folders, format and a destination, then export."), ActionButton(t("打开", "Open"), primary: true) { [weak self] in self?.host.openTool("official.notes-export") })], to: base)
-        pluginRows(t("系统权限", "System permissions"), [
-            (t("备忘录自动化", "Notes automation"), t("读取备忘录时按需请求；拒绝后可在系统设置的自动化中调整。", "Requested when needed; manage access in System Settings under Automation."), badge(t("按需授权", "As needed"), neutral: true)),
-            (t("备忘录数据访问", "Notes data access"), t("读取时按需请求访问；若系统拒绝，可在系统设置中手动授予完全磁盘访问权限。", "Requested when needed; if access is denied, Full Disk Access can be granted in System Settings."), badge(t("按需授权", "As needed"), neutral: true))
-        ], to: base)
     }
     func businessSettings(_ id: String, to base: NSStackView) {
         let description: String
@@ -107,7 +103,7 @@ extension HostWindow {
         pluginRows(t("使用方式", "Usage"), [(t("使用方式", "Usage"), description, usage)], to: base)
         if id == "official.layout" {
             pluginRows(t("绿色按钮菜单", "Green button menu"), [
-                (t("悬停显示排列菜单", "Show layout menu on hover"), t("启用轻应用时自动开启；首次安装需手动开启。按住 ⌘ 使用系统菜单，移出菜单或按 Esc 关闭。需要辅助功能权限。", "Turns on when enabling the tool; enable manually after first install. Hold ⌘ for the system menu. Move away or press Esc to dismiss. Requires Accessibility."), toggle(readToolSettings(id)["hoverEnabled"] == "true") { [weak self] in self?.saveToolSetting(id, key: "hoverEnabled", value: String($0)) })
+                (t("悬停显示排列菜单", "Show layout menu on hover"), t("手动开启后，悬停在绿色按钮上即可排列窗口。按住 ⌘ 使用系统菜单，移出菜单或按 Esc 关闭。需要辅助功能权限。", "Enable to show layouts over the green button. Hold ⌘ for the system menu. Move away or press Esc to dismiss. Requires Accessibility."), toggle(readToolSettings(id)["hoverEnabled"] == "true") { [weak self] in self?.saveToolSetting(id, key: "hoverEnabled", value: String($0)) })
             ], to: base)
         }
         if id == "official.clipboard" {
@@ -129,11 +125,6 @@ extension HostWindow {
         }
         if id == "official.json" {
             pluginRows(t("编辑器", "Editor"), [(t("默认缩进", "Default indentation"), t("应用到当前及新打开的 JSON 编辑器。", "Applied to current and future JSON editor sessions."), Popup([(t("2空格", "2 spaces"), "2"), (t("4空格", "4 spaces"), "4"), (t("制表符", "Tab"), "tab")], selected: host.preferences.jsonIndent ?? "2") { [weak self] in self?.host.preferences.jsonIndent = $0; self?.host.savePreferences() })], to: base)
-        }
-        if id == "official.reply" {
-            pluginRows(t("系统权限", "System permissions"), [(t("辅助功能", "Accessibility"), t("通过快捷键打开后，向原输入框粘贴短语需要此权限。复制短语随时可用。", "Required to paste into the original field after opening with a shortcut. Copy is always available."), ActionButton(t("打开系统设置", "System Settings")) { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) })], to: base)
-        } else if ["official.switch", "official.layout", "official.clipboard"].contains(id) {
-            pluginRows(t("系统权限", "System permissions"), [(t("辅助功能", "Accessibility"), t("窗口排列、最小化恢复和回填原窗口需要系统授权；拒绝后仍可复制。", "Required for arranging, restoring minimized windows and pasting to a target. Copy remains available."), ActionButton(t("打开系统设置", "System Settings")) { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) })], to: base)
         }
     }
     func applicationIcon(_ path: String) -> NSView {
@@ -160,7 +151,10 @@ extension HostWindow {
     func saveToolSetting(_ id: String, key: String, value: String) {
         do {
             try host.runtime.patchSettings(id, changes: [key: value])
-            if id == "official.layout" { host.synchronizeLayoutHover() }
+            if id == "official.layout" {
+                host.synchronizeLayoutHover()
+                if key == "hoverEnabled", value == "true" { host.desktopActions.requestLayoutAccess() }
+            }
             host.runtime.deferredBackgroundStarts.remove(id)
             host.runtime.restoreBackgroundApps()
             render()

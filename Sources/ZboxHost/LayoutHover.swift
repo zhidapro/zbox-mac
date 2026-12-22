@@ -5,12 +5,12 @@ import ToolboxUI
 
 /// Owns only the green-button entry point; geometry and history stay in WindowArranger.
 final class LayoutHover {
-    weak var app: UtilityApp?
+    weak var app: DesktopActions?
     private var timer: Timer?
     private var monitors: [Any] = []
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     private var anchor: NSPanel?
-    private let popover = NSPopover()
+    private lazy var popover = NSPopover()
     private var target: AXUIElement?
     private var button: AXUIElement?
     private var targetFrame = CGRect.zero
@@ -20,36 +20,21 @@ final class LayoutHover {
     private var dismissedButtonFrame: CGRect?
     private var lastPoint: CGPoint?
     private var lastHitCheck: TimeInterval = 0
-    private var lastTrustCheck: TimeInterval = 0
-    private var trusted = false
+    private var session = UUID()
     private var usageOpen = false
     private var rows: [LayoutMenuButton] = []
     private(set) var enabled = false
     var visible: Bool { popover.isShown }
     var targetPID: pid_t { var pid: pid_t = 0; if let target { AXUIElementGetPid(target, &pid) }; return pid }
 
-    init(app: UtilityApp) { self.app = app }
-    func reload() {
-        guard let app else { return }
-        let data = try? Data(contentsOf: app.dataRoot.appendingPathComponent("settings.json"))
-        let settings = data.flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
-        guard settings["hoverEnabled"] == "true" else { stop(); return }
-        guard !enabled else { return }
+    init(app: DesktopActions) { self.app = app }
+    deinit { stop() }
+
+    func start() {
+        guard !enabled, app?.hoverPermitted == true else { return }
         enabled = true
-        trusted = AXIsProcessTrusted()
-        if !trusted {
-            if ProcessInfo.processInfo.environment["TOOLBOX_TESTING"] != "1" {
-                _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
-            }
-            app.connection.channel.send(Message("error", ["code": app.t("绿色按钮菜单需要辅助功能权限，请在系统设置中授权桌面排列。", "Green button menu needs Accessibility permission for Window layout in System Settings.")]))
-        }
+        session = UUID()
         timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.tick() }
-        let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown, .scrollWheel]
-        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] event in self?.handle(event) }) { monitors.append(monitor) }
-        if let monitor = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] event in
-            let escape = self?.visible == true && event.type == .keyDown && event.keyCode == 53
-            self?.handle(event); return escape ? nil : event
-        }) { monitors.append(monitor) }
         for (center, name) in [(NSWorkspace.shared.notificationCenter, NSWorkspace.activeSpaceDidChangeNotification),
                                (NSWorkspace.shared.notificationCenter, NSWorkspace.didActivateApplicationNotification),
                                (NotificationCenter.default, NSApplication.didChangeScreenParametersNotification)] {
@@ -59,15 +44,27 @@ final class LayoutHover {
             }))
         }
     }
+    // Mouse and Escape dismissal only need events while the pointer is over a green button or menu.
+    private func monitorDismissal() {
+        let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown, .scrollWheel]
+        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] event in self?.handle(event) }) { monitors.append(monitor) }
+        if let monitor = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] event in
+            let escape = self?.visible == true && event.type == .keyDown && event.keyCode == 53
+            self?.handle(event); return escape ? nil : event
+        }) { monitors.append(monitor) }
+    }
     func stop() {
+        guard enabled else { return }
         enabled = false; timer?.invalidate(); timer = nil
         dismissedButtonFrame = nil
-        monitors.forEach(NSEvent.removeMonitor); monitors.removeAll(); dismiss()
+        dismiss()
         observers.forEach { $0.0.removeObserver($0.1) }; observers.removeAll()
     }
     func dismiss() {
-        if usageOpen { app?.connection.channel.send(Message("usage.closed")); usageOpen = false }
-        popover.close(); rows.removeAll(); anchor?.close(); anchor = nil
+        monitors.forEach(NSEvent.removeMonitor); monitors.removeAll()
+        if usageOpen { app?.hoverUsage(open: false); usageOpen = false }
+        if anchor != nil { popover.close() }
+        rows.removeAll(); anchor?.close(); anchor = nil
         target = nil; button = nil; outside = nil; lastPoint = nil
     }
     private func handle(_ event: NSEvent) {
@@ -86,10 +83,8 @@ final class LayoutHover {
     }
     private func tick() {
         let now = ProcessInfo.processInfo.systemUptime
-        if now - lastTrustCheck > 1 {
-            lastTrustCheck = now; trusted = AXIsProcessTrusted()
-        }
-        guard trusted, now >= suppressedUntil, !NSEvent.modifierFlags.contains(.command) else { dismiss(); return }
+        guard app?.hoverPermitted == true else { stop(); return }
+        guard now >= suppressedUntil, !NSEvent.modifierFlags.contains(.command) else { dismiss(); return }
         let point = NSEvent.mouseLocation
         if let dismissedButtonFrame {
             guard !dismissedButtonFrame.contains(point) else { return }
@@ -151,7 +146,15 @@ final class LayoutHover {
             dismiss()
             // A copied NSEvent retains our anchor's WindowServer target. Create a
             // fresh click after mouse-up and removal, preserving modifiers/count.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
+            let current = session
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak self] in
+                // A drag off the button or a newly overlapping window must never
+                // turn the user's release into a click on an unrelated control.
+                var next: AXUIElement?
+                guard let self, enabled, session == current, app?.hoverPermitted == true,
+                      app?.accessibilityGranted == true, rect.contains(point),
+                      AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &next) == .success,
+                      let next, CFEqual(hit, next), AXAccess.rect(hit) == rect else { return }
                 for type in right ? [CGEventType.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp] {
                     let click = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: right ? .right : .left)
                     click?.flags = flags; click?.setIntegerValueField(.mouseEventClickState, value: Int64(count))
@@ -160,6 +163,7 @@ final class LayoutHover {
             }
         }
         panel.contentView = view; anchor = panel; panel.orderFrontRegardless()
+        monitorDismissal()
         // Re-hit-test the stationary pointer against the new anchor so the original
         // button receives mouse-exit and cancels its pending native hover menu.
         CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: quartz, mouseButton: .left)?.post(tap: .cghidEventTap)
@@ -167,7 +171,6 @@ final class LayoutHover {
     private func showMenu() {
         guard let app, let target, let anchor, let view = anchor.contentView else { return }
         let groups = [["left", "right", "top", "bottom"], ["topLeft", "topRight", "bottomLeft", "bottomRight"], ["maximize", "center", "restore"], ["previous", "next"]]
-        let english = ["left": "Left", "right": "Right", "top": "Top", "bottom": "Bottom", "topLeft": "Top left", "topRight": "Top right", "bottomLeft": "Bottom left", "bottomRight": "Bottom right", "maximize": "Maximize", "center": "Center", "restore": "Restore", "previous": "Previous display", "next": "Next display"]
         let body = stack([], spacing: 2)
         for (index, group) in groups.enumerated() {
             if index > 0 {
@@ -177,8 +180,7 @@ final class LayoutHover {
                 if body.arrangedSubviews.count > 1 { body.setCustomSpacing(6, after: body.arrangedSubviews[body.arrangedSubviews.count - 2]) }
             }
             for action in group {
-                let name = OfficialTools.layoutNames[OfficialTools.layouts.firstIndex(of: action)!]
-                let row = LayoutMenuButton(action: action, title: app.t(name, english[action]!), invoke: { [weak self] in self?.perform(action) })
+                let row = LayoutMenuButton(action: action, title: DesktopPanel.title(action, translate: app.t), invoke: { [weak self] in self?.perform(action) })
                 rows.append(row)
                 if action == "previous" || action == "next" { row.isEnabled = NSScreen.screens.count > 1 }
                 if action == "restore" { row.isEnabled = app.arranger.histories.contains { CFEqual($0.window, target) && WindowLayout.close($0.last, targetFrame) } }
@@ -191,23 +193,31 @@ final class LayoutHover {
         popover.contentViewController = controller; popover.contentSize = controller.preferredContentSize
         popover.behavior = .applicationDefined; popover.animates = false
         popover.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
-        usageOpen = true; app.connection.channel.send(Message("usage.opened"))
+        usageOpen = true; app.hoverUsage(open: true)
     }
     private func perform(_ action: String) {
         guard let app, let target else { return }
         suppressedUntil = ProcessInfo.processInfo.systemUptime + 0.5; dismiss()
-        do {
-            guard try app.arranger.perform(action, window: target) != nil else { return }
-            var pid: pid_t = 0; AXUIElementGetPid(target, &pid)
-            NSRunningApplication(processIdentifier: pid)?.activate(options: [])
-            AXUIElementPerformAction(target, kAXRaiseAction as CFString)
-        } catch {
-            _ = presentReminder(title: app.t("无法排列窗口", "Cannot arrange window"), message: error.localizedDescription, primary: app.t("知道了", "OK"))
+        let current = session
+        app.arrange { [weak self, weak app] in
+            guard let self, let app else { return }
+            let permitted = {
+                self.enabled && self.session == current && app.hoverPermitted && app.accessibilityGranted
+            }
+            do {
+                guard try await app.arranger.perform(action, window: target, permitted: permitted) != nil, permitted() else { return }
+                var pid: pid_t = 0; AXUIElementGetPid(target, &pid)
+                NSRunningApplication(processIdentifier: pid)?.activate(options: [])
+                AXUIElementPerformAction(target, kAXRaiseAction as CFString)
+            } catch is CancellationError { return }
+            catch {
+                _ = presentReminder(title: app.t("无法排列窗口", "Cannot arrange window"), message: error.localizedDescription, primary: app.t("知道了", "OK"))
+            }
         }
     }
     func inspectForTesting() throws -> [String: String] {
         guard ProcessInfo.processInfo.environment["TOOLBOX_TESTING"] == "1" else { throw WireError.invalid }
-        var values = ["enabled": String(enabled), "visible": String(visible), "trusted": String(trusted), "targetPID": String(targetPID)]
+        var values = ["enabled": String(enabled), "visible": String(visible), "trusted": String(app?.accessibilityGranted == true), "targetPID": String(targetPID)]
         if let target { values["targetTitle"] = AXAccess.value(target, kAXTitleAttribute) as? String ?? "" }
         if let view = popover.contentViewController?.view, visible {
             if let window = view.window { values["windowNumber"] = String(window.windowNumber) }

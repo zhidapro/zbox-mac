@@ -10,30 +10,34 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
+
+import market
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "assets/visual-identity"
-HOST_VERSION = "1.1.2"
+SKINS = ("clear-sky", "rose-white", "lavender", "minimal", "minimal-dark")
+HOST_VERSION = "2.0.3"
 MINIMUM_BUNDLED_HOST_VERSION = "1.1.1"
 PLUGIN_VERSIONS = {
-    "official.prompt-library": "1.0.0",
-    "official.timestamp": "1.0.2",
-    "official.hot-news": "1.2.0",
-    "official.sql": "1.0.9",
-    "official.wechat-editor": "2.0.12",
-    "official.image-workbench": "1.6.11",
-    "official.notes-export": "1.5.11",
-    "official.network-assistant": "1.1.0",
-    "official.input-source": "1.4.10",
-    "official.daily-reminder": "1.7.12",
-    "official.translator": "2.4.10",
-    "official.recorder": "1.8.11",
-    "official.calendar": "1.8.8",
-    "official.screenshot": "1.16.2", "official.recording": "1.6.15",
-    "official.colorpicker": "1.6.10", "official.pin": "1.8.11",
-    "official.capture-pin": "3.5.13", "official.switch": "3.4.16",
-    "official.layout": "3.4.18", "official.clipboard": "3.4.14",
-    "official.reply": "3.5.7", "official.diff": "1.7.11", "official.json": "1.7.15",
+    "official.prompt-library": "1.0.1",
+    "official.timestamp": "1.0.3",
+    "official.hot-news": "1.2.1",
+    "official.sql": "1.0.11",
+    "official.wechat-editor": "2.0.13",
+    "official.image-workbench": "1.6.13",
+    "official.notes-export": "1.5.13",
+    "official.network-assistant": "1.1.1",
+    "official.input-source": "1.4.11",
+    "official.daily-reminder": "1.7.14",
+    "official.translator": "2.4.11",
+    "official.recorder": "1.8.13",
+    "official.calendar": "1.8.9",
+    "official.screenshot": "1.16.4", "official.recording": "1.6.17",
+    "official.colorpicker": "1.6.11", "official.pin": "1.8.12",
+    "official.capture-pin": "3.5.15", "official.switch": "3.4.17",
+    "official.layout": "3.4.19", "official.clipboard": "3.4.15",
+    "official.reply": "3.5.8", "official.diff": "1.7.13", "official.json": "1.7.17",
 }
 
 
@@ -65,6 +69,43 @@ def app_icon(source, destination):
     shutil.rmtree(iconset)
 
 
+def optimize_icons(build):
+    """Lossless deflate optimization once per skin, shared by host and package staging."""
+    output = build / "Development/IconCache"
+    for skin in ("png", *SKINS):
+        files = sorted((ART / "tools" / skin).glob("*-120.png"))
+        folder = output / skin
+        folder.mkdir(parents=True)
+        run("xcrun", "pngcrush", "-q", "-d", str(folder), *map(str, files), stdout=subprocess.DEVNULL)
+        for file in files:
+            candidate = folder / file.name
+            if not candidate.exists() or candidate.stat().st_size >= file.stat().st_size:
+                shutil.copy2(file, candidate)
+
+
+LIGHT_APP_GLYPHS = {
+    "UtilityPlugin": {"trash", "down", "copy"},
+    "PinPlugin": {"pin"},
+    "ScreenshotPlugin": {"arrow", "back", "capture", "capture-effects", "capture-scroll", "capture-translate",
+                         "copy", "download", "ellipse", "highlight", "line", "mosaic", "ocr", "pencil", "pin",
+                         "redo", "refresh", "square", "step", "text", "trash", "undo"},
+    "PromptLibraryPlugin": {"chevron", "clock", "compass", "copy", "down", "edit", "external", "globe",
+                            "grid", "more", "plus", "search", "undo", "warn"},
+    "HotNewsPlugin": {"chevron", "clock", "external", "grid", "refresh", "reply", "search", "warn"},
+}
+
+
+def ui_artwork(name, destination):
+    if name == "zBox":
+        shutil.copytree(ART / "ui", destination, ignore=shutil.ignore_patterns(".*", "sprite.svg", "capture-*.svg"))
+        return
+    # Shared window controls plus the glyphs referenced by this executable.
+    glyphs = {"settings", "folder", "close"}.union(LIGHT_APP_GLYPHS.get(name, set()))
+    destination.mkdir(parents=True)
+    for glyph in sorted(glyphs):
+        shutil.copy2(ART / f"ui/{glyph}.svg", destination)
+
+
 def executable_name(product, plugin_id=None):
     if plugin_id:
         slug = plugin_id.split(".")[1]
@@ -73,25 +114,25 @@ def executable_name(product, plugin_id=None):
             "NativeProbe": "zbox-native-probe"}[product]
 
 
-def bundle(name, display, identifier, parent, build, configuration, plugin_id=None):
+def bundle(name, display, identifier, parent, build, configuration, plugin_id=None, *, market_channel="production"):
     app = parent / (display + ".app")
     contents = app / "Contents"
     binary = contents / "MacOS" / executable_name(name, plugin_id)
     binary.parent.mkdir(parents=True)
     (contents / "Resources").mkdir()
-    # Keep the reviewed artwork as vectors and 2x PNGs in every native process.
     artwork = contents / "Resources/VisualIdentity"
-    shutil.copytree(ART / "ui", artwork / "ui", ignore=shutil.ignore_patterns("sprite.svg", *(["calendar.svg", "translator.svg", "daily-reminder.svg", "wechat-editor.svg", "wechat.svg", "gitee.svg", "github.svg", "settings-groups"] if name != "zBox" else []), *(["capture-translate.svg", "capture-scroll.svg", "capture-effects.svg"] if name != "ScreenshotPlugin" else [])))
+    ui_artwork(name, artwork / "ui")
     if name == "zBox":
         (artwork / "brand").mkdir()
         for file in ["logo-128.png", "warm-white-128.png", "rose-white-128.png", "lavender-128.png", "minimal-128.png", "minimal-dark-128.png", "menubar-16.png", "menubar-32.png", "menubar-44.png", "about-wechat.png"]:
             shutil.copy2(ART / "brand" / file, artwork / "brand" / file)
         (artwork / "tools").mkdir()
-        for file in (ART / "tools/png").glob("*-120.png"):
+        icons = build / "Development/IconCache" if configuration == "release" else ART / "tools"
+        for file in (icons / "png").glob("*-120.png"):
             shutil.copy2(file, artwork / "tools" / file.name)
-        for skin in ["clear-sky", "rose-white", "lavender", "minimal", "minimal-dark"]:
+        for skin in SKINS:
             (artwork / "tools" / skin).mkdir()
-            for file in (ART / "tools" / skin).glob("*-120.png"):
+            for file in (icons / skin).glob("*-120.png"):
                 shutil.copy2(file, artwork / "tools" / skin / file.name)
         shutil.copy2(build / "AppIcon.icns", contents / "Resources/AppIcon.icns")
     shutil.copy2(ROOT / ".build" / configuration / name, binary)
@@ -108,14 +149,14 @@ def bundle(name, display, identifier, parent, build, configuration, plugin_id=No
         "CFBundleLocalizations": ["zh_CN", "en"],
     }
     if name in {"zBox", "HotNewsPlugin"}:
-        shutil.copytree(ART / "hot-news", contents / "Resources/HotNewsIcons", ignore=shutil.ignore_patterns(".DS_Store"))
+        shutil.copytree(ART / "hot-news", contents / "Resources/HotNewsIcons", ignore=shutil.ignore_patterns(".*"))
     if name == "PromptLibraryPlugin":
         info["CFBundleName"] = info["CFBundleDisplayName"] = "提示词库"
-        shutil.copytree(ART / "prompt-markets", contents / "Resources/PromptMarkets", ignore=shutil.ignore_patterns(".DS_Store"))
+        shutil.copytree(ART / "prompt-markets", contents / "Resources/PromptMarkets", ignore=shutil.ignore_patterns(".*"))
     if name == "HotNewsPlugin":
         info["CFBundleName"] = info["CFBundleDisplayName"] = "热点新闻"
     if name == "HabitReminderPlugin":
-        shutil.copytree(ART / "habit-reminder", contents / "Resources/HabitIcons")
+        shutil.copytree(ART / "habit-reminder", contents / "Resources/HabitIcons", ignore=shutil.ignore_patterns(".*"))
     if name == "CalendarPlugin":
         info["CFBundleName"] = "中华日历"
         info["CFBundleDisplayName"] = "中华日历"
@@ -132,7 +173,7 @@ def bundle(name, display, identifier, parent, build, configuration, plugin_id=No
     if name == "NetworkAssistantPlugin":
         info["CFBundleName"] = info["CFBundleDisplayName"] = "网络助手"
         resources = contents / "Resources"
-        shutil.copytree(ROOT / "Sources/NetworkAssistantPlugin/Resources", resources, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".DS_Store"))
+        shutil.copytree(ROOT / "Sources/NetworkAssistantPlugin/Resources", resources, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".*"))
         shutil.copy2(ROOT / "WebTools/shared/skin.css", resources / "shared-skin.css")
     if name == "NotesExportPlugin":
         shutil.copytree(ROOT / ".build" / configuration / "zbox_NotesExportCore.bundle", contents / "Resources/zbox_NotesExportCore.bundle")
@@ -150,9 +191,20 @@ def bundle(name, display, identifier, parent, build, configuration, plugin_id=No
         info["NSMicrophoneUsageDescription"] = "仅在你开始录音或选择录屏麦克风后采集麦克风声音，内容保存在本机。"
         info["NSAppleEventsUsageDescription"] = "仅在导出备忘录时访问备忘录，内容保存在你选择的本机位置。"
         info["ZBoxPluginProtocolVersion"] = 1
+        if market_channel == "beta":
+            info["ZBoxBetaMarket"] = True
+            info["CFBundleDisplayName"] = "ZBox Beta"
+        elif market_channel == "cos":
+            info["ZBoxCOSMarket"] = True
+        elif market_channel == "local":
+            info["ZBoxLocalMarket"] = True
+        info["CFBundleDocumentTypes"] = [{
+            "CFBundleTypeName": "ZBox 轻应用包", "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate", "LSItemContentTypes": ["com.zhida.plugin-package"]
+        }]
         info["UTImportedTypeDeclarations"] = [{
             "UTTypeIdentifier": "com.zhida.plugin-package", "UTTypeDescription": "ZBox 轻应用包",
-            "UTTypeConformsTo": ["public.zip-archive"], "UTTypeTagSpecification": {"public.filename-extension": ["zhplugin"]}
+            "UTTypeConformsTo": ["public.zip-archive"], "UTTypeTagSpecification": {"public.filename-extension": ["zbox", "zhplugin"]}
         }]
         dependency = ROOT / ".build/checkouts/ZIPFoundation"
         licenses = contents / "Resources/Licenses"
@@ -191,9 +243,10 @@ def sign(app, configuration, identity):
     for framework in sorted((app / "Contents/Frameworks").glob("*.dylib")):
         run("codesign", "--force", "--sign", identity, timestamp, str(framework))
     entitlements = plistlib.loads((ROOT / "RecordingPlugin.entitlements").read_bytes()) if app.name == "RecordingPlugin.app" else {}
-    if app.name in {"zBox.app", "AudioRecorderPlugin.app"}:
+    is_host = plistlib.loads((app / "Contents/Info.plist").read_bytes())["CFBundleIdentifier"] == "com.zhida.prototype.host"
+    if is_host or app.name == "AudioRecorderPlugin.app":
         entitlements["com.apple.security.device.audio-input"] = True
-    if app.name in {"zBox.app", "NotesExportPlugin.app"}:
+    if is_host or app.name == "NotesExportPlugin.app":
         entitlements["com.apple.security.automation.apple-events"] = True
     if configuration == "debug":
         entitlements["com.apple.security.get-task-allow"] = True
@@ -208,86 +261,26 @@ def manifest(id, name, entry, capabilities):
     return {"schemaVersion": 1, "id": id, "name": name, "runtime": "native", "entry": entry, "capabilities": capabilities, "version": "1.1.0", "hostProtocol": 1, "minimumHostVersion": "0.3.0", "platforms": ["macos-arm64", "macos-x86_64"]}
 
 
-def add_icons(folder, value, name):
+def add_icons(folder, value, name, icons=ART / "tools"):
     for field, suffix in [("icon", ""), ("hoverIcon", "-hover")]:
         filename = "icon" + suffix + ".png"
-        shutil.copy2(ART / "tools/png" / (name + suffix + "-120.png"), folder / filename)
+        shutil.copy2(icons / "png" / (name + suffix + "-120.png"), folder / filename)
         value[field] = filename
+    # 60 pt at 2x. Keep the original high-resolution masters in the artwork tree.
     value["appearanceIcons"] = {}
-    for skin in ["clear-sky", "rose-white", "lavender", "minimal", "minimal-dark"]:
+    for skin in SKINS:
         (folder / skin).mkdir()
         for suffix in ["", "-hover"]:
-            shutil.copy2(ART / "tools" / skin / (name + suffix + "-1024.png"), folder / skin / ("icon" + suffix + ".png"))
+            shutil.copy2(icons / skin / (name + suffix + "-120.png"), folder / skin / ("icon" + suffix + ".png"))
         value["appearanceIcons"][skin] = {"icon": skin + "/icon.png", "hoverIcon": skin + "/icon-hover.png"}
     value["schemaVersion"] = 2
 
 
-def main():
-    global HOST_VERSION
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--skip-build", action="store_true")
-    parser.add_argument("--dmg", action="store_true")
-    parser.add_argument("--release-tag", default=HOST_VERSION, help="Exact Gitee release tag; defaults to the host version without v")
-    parser.add_argument("--configuration", type=str.lower, choices=["debug", "release"], default="release")
-    parser.add_argument("--signing-identity", default=os.environ.get("ZBOX_SIGNING_IDENTITY"))
-    parser.add_argument("--allow-ad-hoc", action="store_true", help="Local testing only; macOS permissions may be lost after rebuilding")
-    parser.add_argument("--development-version", help="Override the automatic Debug compatibility version; never changes the release version in source")
-    args = parser.parse_args()
-    configuration = args.configuration
-    if configuration == "debug" and args.development_version is None:
-        args.development_version = max(HOST_VERSION, MINIMUM_BUNDLED_HOST_VERSION,
-                                       key=lambda value: tuple(map(int, value.split("."))))
-    if args.development_version:
-        if configuration != "debug" or not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", args.development_version):
-            parser.error("--development-version requires debug and a valid x.y.z version")
-        if args.release_tag == HOST_VERSION:
-            args.release_tag = args.development_version
-        HOST_VERSION = args.development_version
-    if tuple(map(int, HOST_VERSION.split("."))) < tuple(map(int, MINIMUM_BUNDLED_HOST_VERSION.split("."))):
-        parser.error(f"内置轻应用需要宿主 ≥ {MINIMUM_BUNDLED_HOST_VERSION}；Debug 默认自动选择兼容版本，显式开发版本不能低于此版本，Release 请按交付规则升级 HOST_VERSION")
-    if configuration == "debug" and args.dmg:
-        parser.error("--dmg requires --configuration release")
-    archive_basename = f"zbox-{HOST_VERSION}-macos-universal"
-    zip_name = f"{archive_basename}.zip"
-    try:
-        download_url = release_download_url(HOST_VERSION, zip_name, args.release_tag)
-        identity = signing_identity(configuration, args.signing_identity, args.allow_ad_hoc)
-    except ValueError as error:
-        parser.error(str(error))
-    if not args.skip_build:
-        run("swift", "build", "-c", configuration, "--arch", "arm64", "--arch", "x86_64")
-    # Reject stale single-architecture output, including when --skip-build is used.
-    for name in ["zBox", "ScreenshotPlugin", "RecordingPlugin", "ColorPickerPlugin",
-                 "PinPlugin", "UtilityPlugin", "WebContainer", "ZBoxUpdater", "NativeProbe", "PromptLibraryPlugin", "HotNewsPlugin", "CalendarPlugin", "AudioRecorderPlugin", "HabitReminderPlugin", "InputSourcePlugin", "NotesExportPlugin", "NetworkAssistantPlugin"]:
-        verify_universal(ROOT / ".build" / configuration / name)
-    build = ROOT / ("build-debug" if configuration == "debug" else "build")
-    if build.exists():
-        shutil.rmtree(build)
-    build.mkdir()
-    app_icon(ART / "brand/app-icon-ai.png", build / "AppIcon.icns")
-    host = bundle("zBox", "zBox", "com.zhida.prototype.host", build, build, configuration)
-    licenses = host / "Contents/Resources/Licenses"
-    shutil.copy2(ROOT / "LICENSE", licenses / "zbox-LICENSE.txt")
-    shutil.copy2(ROOT / "THIRD_PARTY_NOTICES.md", licenses)
-    for license_path in (
-        "Sources/CalendarCore/Resources/lunar-swift-LICENSE.txt",
-        "Sources/CalendarCore/Resources/holiday-cn-LICENSE.txt",
-        "WebTools/calendar/vendor/lunar-LICENSE.txt",
-        "WebTools/translator/vendor/LICENSE.crypto-js",
-        "WebTools/wechat-editor/vendor/huasheng-LICENSE.txt",
-        "WebTools/wechat-editor/vendor/markdown-it-LICENSE.txt",
-        "WebTools/wechat-editor/vendor/turndown-LICENSE.txt",
-        "WebTools/wechat-editor/vendor/highlight-LICENSE.txt",
-        "WebTools/sql/vendor/sqlparser-LICENSE.txt",
-        "WebTools/image-workbench/vendor/J-SQUASH-LICENSE.txt",
-        "WebTools/image-workbench/vendor/LIBWEBP-LICENSE.txt",
-        "WebTools/image-workbench/vendor/LIBWEBP-PATENTS.txt",
-    ):
-        shutil.copy2(ROOT / license_path, licenses)
-    shutil.copytree(ROOT / "licenses/markdown-it", licenses / "markdown-it")
-    seeds = host / "Contents/Resources/Bundled"
+def stage_plugins(build, configuration, identity, selected):
+    seeds = build / "Development/Bundled"
+    icons = build / "Development/IconCache" if configuration == "release" else ART / "tools"
     for id, executable, name, capabilities in [
-        ("official.screenshot", "ScreenshotPlugin", "屏幕截图", ["screen.capture", "clipboard.writeImage", "clipboard.writeText", "network.request"]),
+        ("official.screenshot", "ScreenshotPlugin", "屏幕截图", ["screen.capture", "clipboard.writeImage", "clipboard.writeText", "network.request", "screenshot.autoScroll"]),
         ("official.recording", "RecordingPlugin", "任意录屏", ["screen.capture", "audio.capture", "camera.capture", "keyboard.observe"]),
         ("official.colorpicker", "ColorPickerPlugin", "屏幕取色", ["screen.capture", "clipboard.writeText"]),
         ("official.pin", "PinPlugin", "贴图展示", ["clipboard.readImage"]),
@@ -304,11 +297,13 @@ def main():
         ("official.notes-export", "NotesExportPlugin", "导出备忘录", []),
         ("official.network-assistant", "NetworkAssistantPlugin", "网络助手", ["network.request", "clipboard.writeText", "settings.read", "settings.open"]),
     ]:
+        if id not in selected:
+            continue
         folder = seeds / id
         folder.mkdir(parents=True)
         value = manifest(id, name, executable + ".app/Contents/MacOS/" + executable_name(executable, id), capabilities)
-        if id == "official.screenshot":
-            value["minimumHostVersion"] = "0.11.0"
+        if id in {"official.screenshot", "official.recording", "official.layout", "official.switch"}:
+            value["minimumHostVersion"] = HOST_VERSION
         if id == "official.network-assistant":
             value.update(minimumHostVersion="1.1.1", preparesClose=True,
                          summary="查看本机 IP 和公网 IPv4，检测网站连通性和分流结果。",
@@ -365,14 +360,17 @@ def main():
                                   for action, title, output in [("open", "选择录屏范围", {"state": "当前录制状态"}),
                                                                 ("recording.stop", "停止并保存", {"state": "当前录制状态"})]])
         value["version"] = PLUGIN_VERSIONS[id]
-        add_icons(folder, value, {"screenshot": "capture", "pin": "pin-display", "capture-pin": "pin"}.get(id.split(".")[1], id.split(".")[1]))
+        slug = id.split(".")[1]
+        add_icons(folder, value, {"screenshot": "capture", "pin": "pin-display", "capture-pin": "pin"}.get(slug, slug), icons)
         app = bundle(executable, executable, "com.zhida.prototype." + id.split(".")[1], folder, build, configuration, plugin_id=id)
         sign(app, configuration, identity)
         (folder / "manifest.json").write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
     for short, name in [("diff", "文本比对"), ("json", "JSON助手"), ("sql", "SQL助手"), ("timestamp", "Unix时间戳"),
                         ("calendar", "中华日历"), ("translator", "外语翻译"), ("wechat-editor", "公众号排版"), ("image-workbench", "图像处理")]:
+        if "official." + short not in selected:
+            continue
         folder = seeds / ("official." + short)
-        shutil.copytree(ROOT / "WebTools" / short, folder, ignore=shutil.ignore_patterns("*.test.cjs"))
+        shutil.copytree(ROOT / "WebTools" / short, folder, ignore=shutil.ignore_patterns(".*", "*.test.cjs", "*.test.js", "*.map", "*.d.ts"))
         shared = ["skin.css", "feedback.css", "feedback.js"]
         if short in ("diff", "json"):
             shared.extend(["style.css", "editors.js"])
@@ -419,8 +417,174 @@ def main():
                               "storageDirectories": ["calendar-data"],
                               "window": {"width": 640, "height": 800, "minimumWidth": 640, "minimumHeight": 780,
                                          "englishTitle": "Zhonghua Calendar", "readOnly": True}})
-        add_icons(folder, value, short)
+        add_icons(folder, value, short, icons)
         (folder / "manifest.json").write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
+
+
+def audit_binaries(build, tree, configuration):
+    # Audit all shipped executables and copied Swift libraries, not just the host.
+    binaries = {}
+    for path in sorted(tree.rglob("*")):
+        if not path.is_file():
+            continue
+        with path.open("rb") as handle:
+            if handle.read(4).hex() not in {"feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "bebafeca", "cafebabf", "bfbafeca"}:
+                continue
+        verify_universal(path)
+        if configuration == "release" and os.fsencode(ROOT) in path.read_bytes():
+            raise RuntimeError(f"Build checkout path embedded in {path.relative_to(build)}")
+        versions = run("xcrun", "vtool", "-show-build", str(path), capture_output=True).stdout
+        minimums = [line.split()[1] for line in versions.splitlines() if line.strip().startswith("minos ")]
+        if len(minimums) != 2 or any(tuple(map(int, value.split("."))) > (15, 0, 0) for value in minimums):
+            raise RuntimeError(f"Unexpected deployment target: {path}\n{versions}")
+        binaries[str(path.relative_to(build))] = {"architectures": ["arm64", "x86_64"], "minimumSystemVersions": minimums}
+    return binaries
+
+
+def main():
+    global HOST_VERSION
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--skip-build", action="store_true")
+    parser.add_argument("--build-dir", type=Path, help="Isolated empty build output directory")
+    parser.add_argument("--dist-dir", type=Path, help="Isolated release directory")
+    parser.add_argument("--catalog-key", type=Path,
+                        help="Publisher Ed25519 private key file (raw 32 bytes)")
+    parser.add_argument("--catalog-serial", type=int)
+    parser.add_argument("--catalog-public-key", type=Path, help="Trusted Ed25519 public key for an existing COS catalog")
+    parser.add_argument("--base-catalog", type=Path, help="Reuse unchanged versions from a verified previous apps/macos/catalog.json")
+    parser.add_argument("--market-only", action="store_true", help="Generate independent releases without bundling the host")
+    channels = parser.add_mutually_exclusive_group()
+    channels.add_argument("--beta-market", action="store_true", help="Ad-hoc Release with the isolated apps/beta COS market")
+    channels.add_argument("--cos-market", action="store_true", help="Ad-hoc host using the published apps/macos COS catalog")
+    parser.add_argument("--dmg", action="store_true")
+    parser.add_argument("--release-tag", default=HOST_VERSION, help="Exact Gitee release tag; defaults to the host version without v")
+    parser.add_argument("--configuration", type=str.lower, choices=["debug", "release"], default="release")
+    parser.add_argument("--signing-identity", default=os.environ.get("ZBOX_SIGNING_IDENTITY"))
+    parser.add_argument("--allow-ad-hoc", action="store_true", help="Allow an unnotarized ad-hoc build; macOS permissions may be lost after rebuilding")
+    parser.add_argument("--development-version", help="Override the automatic Debug compatibility version; never changes the release version in source")
+    args = parser.parse_args()
+    configuration = args.configuration
+    if configuration == "debug" and args.development_version is None:
+        args.development_version = max(HOST_VERSION, MINIMUM_BUNDLED_HOST_VERSION,
+                                       key=lambda value: tuple(map(int, value.split("."))))
+    if args.development_version:
+        if configuration != "debug" or not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", args.development_version):
+            parser.error("--development-version requires debug and a valid x.y.z version")
+        if args.release_tag == HOST_VERSION:
+            args.release_tag = args.development_version
+        HOST_VERSION = args.development_version
+    if tuple(map(int, HOST_VERSION.split("."))) < tuple(map(int, MINIMUM_BUNDLED_HOST_VERSION.split("."))):
+        parser.error(f"官方轻应用需要宿主 ≥ {MINIMUM_BUNDLED_HOST_VERSION}；Debug 默认自动选择兼容版本，显式开发版本不能低于此版本，Release 请按交付规则升级 HOST_VERSION")
+    if configuration == "debug" and args.dmg:
+        parser.error("--dmg requires --configuration release")
+    if args.cos_market:
+        if configuration != "release" or not args.allow_ad_hoc or args.market_only:
+            parser.error("--cos-market requires an ad-hoc Release host build with --allow-ad-hoc")
+        if not args.base_catalog or not args.catalog_public_key or not args.catalog_public_key.is_file():
+            parser.error("--cos-market requires --base-catalog and a trusted --catalog-public-key")
+        if args.catalog_key or args.catalog_serial is not None:
+            parser.error("--cos-market uses the published catalog unchanged; do not supply a signing key or serial")
+        if not args.build_dir or not args.dist_dir:
+            parser.error("--cos-market requires isolated --build-dir and --dist-dir outputs")
+    elif args.catalog_public_key:
+        parser.error("--catalog-public-key requires --cos-market")
+    if args.beta_market:
+        if configuration != "release" or not args.allow_ad_hoc or not args.catalog_key:
+            parser.error("--beta-market requires Release, --allow-ad-hoc and an explicit test --catalog-key")
+        if not args.build_dir or (not args.market_only and not args.dist_dir):
+            parser.error("--beta-market requires isolated --build-dir and --dist-dir outputs")
+        if os.environ.get("ZBOX_CATALOG_KEY") and args.catalog_key.resolve() == Path(os.environ["ZBOX_CATALOG_KEY"]).resolve():
+            parser.error("Use a dedicated beta key, separate from ZBOX_CATALOG_KEY")
+    archive_basename = f"zbox-{HOST_VERSION}-macos-universal" + ("-beta" if args.beta_market else "")
+    zip_name = f"{archive_basename}.zip"
+    try:
+        download_url = release_download_url(HOST_VERSION, zip_name, args.release_tag)
+        identity = signing_identity(configuration, args.signing_identity, args.allow_ad_hoc)
+    except ValueError as error:
+        parser.error(str(error))
+    if args.market_only and (not args.build_dir or args.dmg):
+        parser.error("--market-only requires an empty --build-dir and cannot be combined with --dmg")
+    if identity != "-" and not args.catalog_key and os.environ.get("ZBOX_CATALOG_KEY"):
+        args.catalog_key = Path(os.environ["ZBOX_CATALOG_KEY"])
+    if (identity != "-" or args.base_catalog) and not args.cos_market and not args.catalog_key:
+        parser.error("Provide --catalog-key or ZBOX_CATALOG_KEY for a signed release or incremental catalog")
+    channel = "local" if identity == "-" else "production"
+    if args.beta_market:
+        channel = "beta"
+    elif args.cos_market:
+        channel = "cos"
+    build = args.build_dir.resolve() if args.build_dir else ROOT / ("build-debug" if configuration == "debug" else "build")
+    dist = args.dist_dir.resolve() if args.dist_dir else ROOT / "dist"
+    if args.build_dir and build.exists() and any(build.iterdir()):
+        parser.error("Choose an empty --build-dir")
+    if configuration == "release" and not args.market_only and dist.exists() and any(dist.iterdir()):
+        parser.error("Choose a fresh --dist-dir to preserve the previous distribution and immutable market packages")
+    if build.resolve() in dist.resolve().parents or build.resolve() == dist.resolve():
+        parser.error("--dist-dir cannot be inside --build-dir")
+    if args.catalog_key and (not args.catalog_key.is_file() or build.resolve() in args.catalog_key.resolve().parents
+                             or dist.resolve() in args.catalog_key.resolve().parents):
+        parser.error("Keep the catalog signing key outside build and distribution directories")
+    if args.base_catalog and build.resolve() in args.base_catalog.resolve().parents:
+        parser.error("Keep the previous market outside --build-dir")
+    if not args.skip_build:
+        run("swift", "build", "-c", configuration, "--arch", "arm64", "--arch", "x86_64")
+    # Reject stale single-architecture output, including when --skip-build is used.
+    for name in ["zBox", "ScreenshotPlugin", "RecordingPlugin", "ColorPickerPlugin",
+                 "PinPlugin", "UtilityPlugin", "WebContainer", "ZBoxUpdater", "NativeProbe", "PromptLibraryPlugin", "HotNewsPlugin", "CalendarPlugin", "AudioRecorderPlugin", "HabitReminderPlugin", "InputSourcePlugin", "NotesExportPlugin", "NetworkAssistantPlugin"]:
+        verify_universal(ROOT / ".build" / configuration / name)
+    if build.exists() and not args.build_dir:
+        shutil.rmtree(build)
+    build.mkdir(parents=True, exist_ok=True)
+    if configuration == "release":
+        optimize_icons(build)
+    if args.cos_market:
+        catalog = market.stage_published(build, PLUGIN_VERSIONS, args.base_catalog, args.catalog_public_key)
+    else:
+        serial = int(time.time()) if args.catalog_serial is None else args.catalog_serial
+        catalog = market.assemble(build, PLUGIN_VERSIONS,
+                                  lambda ids: stage_plugins(build, configuration, identity, ids),
+                                  private_key=args.catalog_key, serial=serial, base_catalog=args.base_catalog,
+                                  beta=args.beta_market)
+    apps = market.market_root(build, args.beta_market)
+    staged = build / "Development/Bundled"
+    if args.base_catalog and not args.market_only:
+        # Keep integration probes and binary audits complete even with a partial rebuild.
+        for release in catalog["releases"]:
+            info = release["manifest"]
+            folder = staged / info["id"]
+            if not folder.exists():
+                archive = apps / market.package_path(info)
+                run("ditto", "-x", "-k", str(archive), str(folder))
+    binaries = audit_binaries(build, staged, configuration)
+    if args.market_only:
+        print(json.dumps({"market": str(apps), "serial": catalog["serial"], "versions": PLUGIN_VERSIONS}, indent=2))
+        return
+    app_icon(ART / "brand/app-icon-ai.png", build / "AppIcon.icns")
+    host = bundle("zBox", "ZBox Beta" if args.beta_market else "zBox", "com.zhida.prototype.host", build, build,
+                  configuration, market_channel=channel)
+    embedded = host / "Contents/Resources/Market"
+    embedded.mkdir()
+    shutil.copy2(build / "public.key", embedded)
+    shutil.copy2(apps / "macos/catalog.json", embedded)
+    licenses = host / "Contents/Resources/Licenses"
+    shutil.copy2(ROOT / "LICENSE", licenses / "zbox-LICENSE.txt")
+    shutil.copy2(ROOT / "THIRD_PARTY_NOTICES.md", licenses)
+    for license_path in (
+        "Sources/CalendarCore/Resources/lunar-swift-LICENSE.txt",
+        "Sources/CalendarCore/Resources/holiday-cn-LICENSE.txt",
+        "WebTools/calendar/vendor/lunar-LICENSE.txt",
+        "WebTools/translator/vendor/LICENSE.crypto-js",
+        "WebTools/wechat-editor/vendor/huasheng-LICENSE.txt",
+        "WebTools/wechat-editor/vendor/markdown-it-LICENSE.txt",
+        "WebTools/wechat-editor/vendor/turndown-LICENSE.txt",
+        "WebTools/wechat-editor/vendor/highlight-LICENSE.txt",
+        "WebTools/sql/vendor/sqlparser-LICENSE.txt",
+        "WebTools/image-workbench/vendor/J-SQUASH-LICENSE.txt",
+        "WebTools/image-workbench/vendor/LIBWEBP-LICENSE.txt",
+        "WebTools/image-workbench/vendor/LIBWEBP-PATENTS.txt",
+    ):
+        shutil.copy2(ROOT / license_path, licenses)
+    shutil.copytree(ROOT / "licenses/markdown-it", licenses / "markdown-it")
     components = host / "Contents/Resources/Components"
     components.mkdir()
     sign(bundle("WebContainer", "WebContainer", "com.zhida.prototype.web-container", components, build, configuration), configuration, identity)
@@ -431,22 +595,7 @@ def main():
         run("strip", "-S", "-x", str(helper))
     run("codesign", "--force", "--sign", identity, "--options", "runtime", "--timestamp=none" if identity == "-" else "--timestamp", str(helper))
     sign(host, configuration, identity)
-    # Audit all shipped executables and copied Swift libraries, not just the host.
-    binaries = {}
-    for path in sorted(host.rglob("*")):
-        if not path.is_file():
-            continue
-        description = run("file", "-b", str(path), capture_output=True).stdout
-        if "Mach-O" not in description:
-            continue
-        verify_universal(path)
-        if configuration == "release" and os.fsencode(ROOT) in path.read_bytes():
-            raise RuntimeError(f"Build checkout path embedded in {path.relative_to(host)}")
-        versions = run("xcrun", "vtool", "-show-build", str(path), capture_output=True).stdout
-        minimums = [line.split()[1] for line in versions.splitlines() if line.strip().startswith("minos ")]
-        if len(minimums) != 2 or any(tuple(map(int, value.split("."))) > (15, 0, 0) for value in minimums):
-            raise RuntimeError(f"Unexpected deployment target: {path}\n{versions}")
-        binaries[str(path.relative_to(host))] = {"architectures": ["arm64", "x86_64"], "minimumSystemVersions": minimums}
+    binaries.update(audit_binaries(build, host, configuration))
     development = build / "Development"
     native = development / "dev.native"
     native.mkdir(parents=True)
@@ -460,15 +609,14 @@ def main():
         run("xcrun", "dsymutil", str(host / "Contents/MacOS/zbox-host"), "-o", str(symbols))
         print(json.dumps({"configuration": "debug", "app": str(host), "symbols": str(symbols)}, indent=2))
         return
-    dist = ROOT / "dist"
-    dist.mkdir(exist_ok=True)
+    dist.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(build / "apps", dist / "apps")
     zip_path = dist / zip_name
-    if zip_path.exists():
-        zip_path.unlink()
-    run("ditto", "-c", "-k", "--keepParent", "--zlibCompressionLevel", "9", str(host), str(zip_path))
+    run("ditto", "-c", "-k", "--norsrc", "--noextattr", "--keepParent", "--zlibCompressionLevel", "9", str(host), str(zip_path))
     if args.dmg:
         stage = build / "DMG"
-        stage.mkdir(); run("ditto", str(host), str(stage / host.name))
+        stage.mkdir()
+        run("ditto", "--norsrc", "--noextattr", str(host), str(stage / host.name))
         (stage / "Applications").symlink_to("/Applications", target_is_directory=True)
         dmg = dist / f"{archive_basename}.dmg"
         # LZMA images require macOS 10.15+, below our macOS 15 deployment target.
@@ -492,6 +640,9 @@ def main():
         "defaultBundleBytes": sum(p.stat().st_size for p in host.rglob("*") if p.is_file()),
         "developmentBytes": sum(p.stat().st_size for p in development.rglob("*") if p.is_file()),
         "binaries": binaries,
+        "market": {"channel": channel,
+                   "serial": catalog["serial"], "pluginVersions": PLUGIN_VERSIONS,
+                   "packageBytes": sum(entry["bytes"] for entry in catalog["releases"])},
         "dependencies": {},
     }
     for path in build.rglob("Contents/MacOS/*"):
@@ -501,18 +652,32 @@ def main():
     update = {"version": metadata["version"], "platform": "macos-universal", "minimumSystemVersion": "15.0.0",
               "url": download_url,
               "sha256": metadata["archiveSHA256"], "bytes": metadata["archiveBytes"]}
-    (dist / "zbox-update.json").write_text(json.dumps(update, ensure_ascii=False, indent=2) + "\n")
+    if not args.beta_market:
+        (dist / "zbox-update.json").write_text(json.dumps(update, ensure_ascii=False, indent=2) + "\n")
+    if args.cos_market:
+        signing_note = ("- 使用 ad-hoc 签名，未经 Apple 公证。macOS 可能阻止首次打开，升级后可能需要重新授权。\n"
+                        f"- 轻应用通过[腾讯云 COS 签名目录]({market.COS}/macos/catalog.json)按需安装和更新。\n")
+    elif identity == "-":
+        signing_note = "- 签名：ad-hoc，仅限本地测试；升级可能使已有系统授权失效，不可用于正式发布。\n"
+    else:
+        signing_note = "- 签名：Developer ID Application；发布前仍须完成 Apple 公证及 Gatekeeper 验收。\n"
     notes = ("# zbox " + metadata["version"] + " · macOS Universal\n\n"
              "- 适用：Intel（x86_64）和 Apple 芯片（arm64），同一安装包原生运行。\n"
              "- 最低系统：macOS 15.0；部署目标覆盖 macOS 15 和 macOS 26，旧于 15 的系统不支持。\n"
              "- 安装：下载 DMG，打开后将 zbox 拖入 Applications；ZIP 为相同应用及自动升级用包。\n"
-             + ("- 签名：ad-hoc，仅限本地测试；升级可能使已有系统授权失效，不可用于正式发布。\n" if identity == "-" else "- 签名：Developer ID Application；发布前仍须完成 Apple 公证及 Gatekeeper 验收。\n")
+             + signing_note
              + "- 验证范围：包内所有程序双架构及最低系统版本已检查；Intel 真机和 macOS 15 真机仍需验证。\n"
              + "- Gitee 发行标签必须为：" + args.release_tag + "（与更新清单下载地址一致）。\n"
              "- 仅识别 arm64 更新清单的旧开发版需手动安装本包。\n"
              "- 自动升级：发布时一并上传 zbox-update.json 附件，并核对其中的 ZIP 下载地址；发布后须验证匿名下载。\n")
+    if args.beta_market:
+        notes = (f"# zbox {HOST_VERSION} · Release Beta\n\n"
+                 "仅供本机测试。使用 ad-hoc 签名，未经公证。请从独立目录启动，避免覆盖日常使用的宿主。\n\n"
+                 f"轻应用目录为 {market.BETA_COS}/macos/catalog.json。宿主不接收正式版更新。\n")
     (dist / "release-notes.md").write_text(notes)
-    artifacts = [zip_path] + ([dmg] if args.dmg else []) + [dist / "zbox-update.json"]
+    artifacts = [zip_path] + ([dmg] if args.dmg else [])
+    if not args.beta_market:
+        artifacts.append(dist / "zbox-update.json")
     (dist / "SHA256SUMS.txt").write_text("".join(hashlib.sha256(path.read_bytes()).hexdigest() + "  " + path.name + "\n" for path in artifacts))
     print(json.dumps({k: v for k, v in metadata.items() if k != "dependencies"}, ensure_ascii=False, indent=2))
 

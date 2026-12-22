@@ -12,7 +12,7 @@ final class UninstallTests: XCTestCase {
         if !fresh { try Data("{}".utf8).write(to: root.appendingPathComponent("registry.json")) }
         for app in fresh ? HostTools.ids : [id] { try seed(app, in: bundled) }
         let runtime = try PluginRuntime(dataRootOverride: root, bundledRoot: bundled, hostVersionOverride: fresh ? "0.11.58" : "0.6.4")
-        if !fresh { runtime.setEnabled(id, true) { XCTAssertTrue($0) } }
+        for app in fresh ? HostTools.ids : [id] { try runtime.install(app) }
         return runtime
     }
 
@@ -191,7 +191,7 @@ final class UninstallTests: XCTestCase {
                 let buttons = visible.compactMap { $0 as? NSButton }
                 XCTAssertTrue(labels.contains(disabled))
                 XCTAssertFalse(labels.contains(enabled))
-                XCTAssertFalse(labels.contains { $0.contains(english ? "nstalled" : "安装") })
+                XCTAssertFalse(visible.contains { $0.identifier?.rawValue == "market.install." + id })
                 XCTAssertFalse(buttons.map(\.title).contains { $0.hasPrefix(english ? "Install" : "安装") })
                 guard page.hasPrefix("details:") else { continue }
                 let enable = try XCTUnwrap(buttons.first { $0.title == (english ? "Enable light app" : "启用轻应用") })
@@ -204,15 +204,23 @@ final class UninstallTests: XCTestCase {
             }
             window.navigate("my")
             XCTAssertTrue(views(in: window.contentView!).contains { $0.accessibilityLabel() == "Uninstall Test App" })
-            XCTAssertTrue(views(in: window.contentView!).contains { ($0 as? NSTextField)?.stringValue == (english ? "Enabled apps" : "已启用的应用") })
-            XCTAssertTrue(views(in: window.contentView!).contains { ($0 as? NSTextField)?.stringValue == (english ? "1 app" : "1 个") })
+            let filters = try XCTUnwrap(views(in: window.contentView!).compactMap { $0 as? NSSegmentedControl }.first)
+            XCTAssertEqual(filters.label(forSegment: 0), english ? "Installed 1" : "已安装 1")
+            XCTAssertEqual(filters.label(forSegment: 2), english ? "Disabled 0" : "已停用 0")
             runtime.setEnabled(id, false) { XCTAssertTrue($0) }
-            XCTAssertFalse(views(in: window.contentView!).contains { $0.accessibilityLabel() == "Uninstall Test App" })
-            XCTAssertTrue(views(in: window.contentView!).contains { ($0 as? NSTextField)?.stringValue == (english ? "0 apps" : "0 个") })
+            XCTAssertTrue(views(in: window.contentView!).contains { $0.accessibilityLabel() == "Uninstall Test App" })
+            let refreshed = try XCTUnwrap(views(in: window.contentView!).compactMap { $0 as? NSSegmentedControl }.first)
+            XCTAssertEqual(refreshed.label(forSegment: 0), english ? "Installed 1" : "已安装 1")
+            XCTAssertEqual(refreshed.label(forSegment: 2), english ? "Disabled 1" : "已停用 1")
+            refreshed.selectedSegment = 2
+            refreshed.sendAction(refreshed.action, to: refreshed.target)
+            XCTAssertTrue(views(in: window.contentView!).contains { $0.identifier?.rawValue == "market.enable." + id })
+            runtime.setEnabled(id, true) { XCTAssertTrue($0) }
+            XCTAssertFalse(views(in: window.contentView!).contains { $0.identifier?.rawValue == "market.enable." + id })
         }
     }
 
-    @MainActor func testPreviouslyRemovedAppStaysOutOfDiscover() throws {
+    @MainActor func testPreviouslyRemovedAppRemainsInDiscover() throws {
         _ = NSApplication.shared
         let host = HostApp(), runtime = try fixture(), id = "official.calendar"
         host.runtime = runtime; host.preferences.language = "en"
@@ -222,13 +230,89 @@ final class UninstallTests: XCTestCase {
         runtime.changed = { [weak host] in host?.refresh() }
         window.navigate("details:" + id)
         runtime.uninstall(id) { XCTAssertTrue($0) }
-        XCTAssertTrue(views(in: window.contentView!).contains { ($0 as? NSTextField)?.stringValue == "This light app is currently unavailable." })
+        XCTAssertTrue(views(in: window.contentView!).contains { $0.identifier?.rawValue == "market.install." + id })
         XCTAssertFalse(views(in: window.contentView!).contains { ["Enable light app", "Disable light app"].contains(($0 as? NSButton)?.title ?? "") })
         window.navigate("discover")
-        XCTAssertFalse(views(in: window.marketResults!).contains { $0.identifier?.rawValue == "details." + id })
+        XCTAssertTrue(views(in: window.marketResults!).contains { $0.identifier?.rawValue == "details." + id })
     }
 
-    func testStartupEnablesNewBundledAppsAndPreservesExistingStates() throws {
+    @MainActor func testSkipWelcomeAndSearchOnEmptyHomeWithoutCatalog() throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        let host = HostApp()
+        let runtime = try PluginRuntime(dataRootOverride: root)
+        host.runtime = runtime
+        host.market = LightAppMarket(runtime: runtime, resources: nil)
+        let window = HostWindow(host: host)
+        defer { window.close() }
+        func button(_ key: String) throws -> NSButton {
+            try XCTUnwrap(views(in: window.contentView!).first { $0.identifier?.rawValue == key } as? NSButton)
+        }
+        XCTAssertEqual(window.page, "welcome")
+        XCTAssertFalse(try button("welcome.install").isEnabled)
+        try button("welcome.all").performClick(nil)
+        XCTAssertEqual(views(in: window.contentView!).filter { $0.identifier?.rawValue.hasPrefix("welcome.pick.") == true }.count, HostTools.ids.count)
+        try button("welcome.skip").performClick(nil)
+        XCTAssertTrue(runtime.manifests.isEmpty)
+        XCTAssertTrue(host.market.progress.isEmpty)
+        XCTAssertEqual(window.page, "home")
+        XCTAssertNotNil(try button("market.empty.discover"))
+        window.orderFront(nil)
+        let field = try XCTUnwrap(window.search)
+        window.makeFirstResponder(field)
+        field.stringValue = "JSON"
+        window.searchHome(field)
+        XCTAssertFalse(try button("market.install.official.json").isEnabled)
+        XCTAssertNotNil(try button("details.official.json"))
+        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                   windowNumber: window.windowNumber, context: nil, characters: "\r",
+                                                   charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+        window.sendEvent(event)
+        XCTAssertEqual(window.page, "details:official.json")
+        try button("market.back").performClick(nil)
+        XCTAssertEqual(window.page, "home")
+        XCTAssertEqual(window.homeQuery, "JSON")
+        let restarted = try PluginRuntime(dataRootOverride: root)
+        XCTAssertFalse(restarted.needsWelcome)
+        XCTAssertTrue(restarted.manifests.isEmpty)
+    }
+
+    @MainActor func testPermissionsAreScopedAndDoNotStartLightApps() throws {
+        _ = NSApplication.shared
+        let host = HostApp()
+        host.runtime = try fixture(fresh: true)
+        let window = HostWindow(host: host)
+        defer { window.close() }
+        let expected: [String: Set<SystemPermission>] = [
+            "general": Set(SystemPermission.allCases),
+            "official.clipboard": [.accessibility],
+            "official.screenshot": [.screenCapture, .accessibility],
+            "official.recording": [.accessibility, .inputMonitoring, .screenCapture, .microphone, .camera],
+            "official.recorder": [.screenCapture, .microphone],
+            "official.notes-export": [.notesAutomation, .notesData],
+            "official.json": []
+        ]
+        for (page, permissions) in expected {
+            window.navigate(page)
+            let controls = views(in: try XCTUnwrap(window.contentView))
+            XCTAssertEqual(Set(window.permissionLabels.keys), permissions, page)
+            for permission in permissions {
+                let label = try XCTUnwrap(window.permissionLabels[permission])
+                XCTAssertTrue(controls.contains(label))
+                XCTAssertFalse(label.stringValue.isEmpty)
+                let key = "permission.settings." + permission.rawValue
+                XCTAssertEqual(controls.filter { $0.identifier?.rawValue == key }.count, 1)
+                if permission != .accessibility && permission != .inputMonitoring {
+                    XCTAssertNil(permission.hostAccess(host))
+                }
+            }
+        }
+        XCTAssertTrue(host.runtime.runs.isEmpty)
+        XCTAssertFalse(host.runtime.clipboardCollectionApproved)
+    }
+
+    func testStartupPreservesStatesAndDoesNotInstallNewSeeds() throws {
         let runtime = try fixture()
         let removed = "official.layout", new = "official.daily-reminder", existing = "official.calendar"
         try seed(removed, in: runtime.defaults)
@@ -241,8 +325,8 @@ final class UninstallTests: XCTestCase {
             XCTAssertEqual(restarted.states[existing]?.enabled, false)
             XCTAssertEqual(restarted.states[removed]?.installed, false)
             XCTAssertNil(restarted.manifests[removed])
-            XCTAssertEqual(restarted.states[new]?.installed, true)
-            XCTAssertEqual(restarted.states[new]?.enabled, true)
+            XCTAssertNil(restarted.states[new])
+            XCTAssertNil(restarted.manifests[new])
             XCTAssertTrue(restarted.runs.isEmpty)
         }
     }

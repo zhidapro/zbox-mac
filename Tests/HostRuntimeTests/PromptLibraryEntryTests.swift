@@ -31,6 +31,7 @@ final class PromptLibraryEntryTests: XCTestCase {
         let host = HostApp()
         host.testing = Channel()
         host.runtime = try PluginRuntime(dataRootOverride: root, bundledRoot: bundled, hostVersionOverride: "1.1.1")
+        try host.runtime.install(id)
         XCTAssertTrue(host.runtime.runs.isEmpty)
         return host
     }

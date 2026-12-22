@@ -56,8 +56,9 @@ extension HostApp {
                 result(english ? en + " Switch to your input field and press ⌘V to paste." : zh + "请切回输入框，按 ⌘V 手动粘贴。", failed: true)
             } else if let clipboardMessage { result(clipboardMessage, failed: true) }
         }
+        guard let run = runtime.runs[id] else { return }
         func checkPermission() -> Bool {
-            guard pasteAccessibilityGranted else {
+            guard runtime.permits(run, id: id, capability: "target.paste"), pasteAccessibilityGranted else {
                 pasteTargets[id] = nil
                 result(context["language"] == "en"
                     ? "Allow ZBox in System Settings → Privacy & Security → Accessibility to paste into another app. Content has been copied; you can paste it manually."

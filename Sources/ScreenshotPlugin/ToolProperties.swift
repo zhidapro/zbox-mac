@@ -37,6 +37,10 @@ final class ToolProperties: NSStackView {
 
     func configure(tool: String, style: AnnotationStyle) {
         closeColorPicker(); self.tool = tool
+        // While attached to a window, AppKit would constrain new controls to the old frame.
+        let translatesMask = translatesAutoresizingMaskIntoConstraints
+        translatesAutoresizingMaskIntoConstraints = false
+        defer { translatesAutoresizingMaskIntoConstraints = translatesMask }
         self.style = style; values.removeAll(); inputs.removeAll()
         arrangedSubviews.forEach { removeArrangedSubview($0); $0.removeFromSuperview() }
         guard tool != "select" else { isHidden = true; return }
@@ -74,6 +78,8 @@ final class ToolProperties: NSStackView {
             }
         }
         updateAvailability()
+        // Newly added controls need their space before the editor repositions the bar.
+        frame.size = fittingSize
     }
     func closeColorPicker() {
         for color in inputs.values.compactMap({ $0 as? NSColorWell }) where color.isActive { color.deactivate() }

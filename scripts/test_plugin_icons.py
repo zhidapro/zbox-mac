@@ -10,6 +10,16 @@ import build
 
 
 class PluginIconTests(unittest.TestCase):
+    def test_dynamic_toolbar_glyphs_are_packaged(self):
+        known = {item.stem for item in (build.ART / "ui").glob("*.svg")}
+        for product in ["ScreenshotPlugin", "PromptLibraryPlugin", "HotNewsPlugin"]:
+            with self.subTest(product=product), tempfile.TemporaryDirectory() as directory:
+                target = Path(directory) / "ui"
+                build.ui_artwork(product, target)
+                source = "\n".join(file.read_text() for file in (build.ROOT / "Sources" / product).glob("*.swift"))
+                literals = set(re.findall(r'"([a-z-]+)"', source))
+                self.assertLessEqual(known & literals, {item.stem for item in target.glob("*.svg")})
+
     def test_discover_catalog_has_all_glyph_assets(self):
         source = (build.ROOT / "Sources/ZboxHost/HostTools.swift").read_text()
         catalog = re.search(r"let catalog = \[(.*?)\]\n", source, re.S)
@@ -48,8 +58,12 @@ class PluginIconTests(unittest.TestCase):
                     with patch.object(build, "ROOT", root), patch.object(build, "run", side_effect=run):
                         app = build.bundle(executable, executable, "com.zhida.prototype." + plugin.split(".")[1], folder, root, "debug", plugin_id=plugin)
                     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
-                    self.assertEqual((app / "Contents/Resources/VisualIdentity/ui/recorder.svg").read_bytes(),
-                                     (build.ART / "ui/recorder.svg").read_bytes())
+                    glyphs = app / "Contents/Resources/VisualIdentity/ui"
+                    for glyph in ["settings", "folder", "copy", "close", "trash"]:
+                        self.assertEqual((glyphs / f"{glyph}.svg").read_bytes(),
+                                         (build.ART / f"ui/{glyph}.svg").read_bytes())
+                    if executable == "UtilityPlugin":
+                        self.assertFalse((glyphs / "recorder.svg").exists())
                     self.assertEqual(info["CFBundleShortVersionString"], build.PLUGIN_VERSIONS[plugin])
                     icon_file = app / "Contents/Resources" / (info["CFBundleIconFile"] + ".icns")
                     extracted = folder / "extracted.iconset"

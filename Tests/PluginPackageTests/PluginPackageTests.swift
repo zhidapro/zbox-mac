@@ -18,7 +18,7 @@ final class PluginPackageTests: XCTestCase {
         return result
     }
     func archive(_ manifest: Manifest? = nil, extras: [(String, Entry.EntryType, Data)] = []) throws -> URL {
-        let url = root.appendingPathComponent(UUID().uuidString + ".zhplugin")
+        let url = root.appendingPathComponent(UUID().uuidString + ".zbox")
         let zip = try Archive(url: url, accessMode: .create)
         let files: [(String, Entry.EntryType, Data)] = [
             ("manifest.json", .file, try JSONEncoder().encode(manifest ?? self.manifest())),
@@ -113,7 +113,7 @@ final class PluginPackageTests: XCTestCase {
     }
     func testCatalogChecksDigestIdentityAndVersion() throws {
         let file = try archive(), plugin = try prepare(file)
-        let remote = URL(string: "https://plugins.example.test/echo.zhplugin")!
+        let remote = URL(string: "https://plugins.example.test/echo.zbox")!
         let good = PluginRelease(id: "example.echo", version: "1.0.0", downloadURL: remote, sha256: plugin.sha256)
         XCTAssertNoThrow(try prepare(file, release: good))
         for release in [
@@ -128,7 +128,7 @@ final class PluginPackageTests: XCTestCase {
         let range = data.range(of: Data("<h1>Test</h1>".utf8))!
         data[range.lowerBound] ^= 0xff; try data.write(to: file)
         XCTAssertThrowsError(try prepare(file))
-        let huge = root.appendingPathComponent("huge.zhplugin")
+        let huge = root.appendingPathComponent("huge.zbox")
         FileManager.default.createFile(atPath: huge.path, contents: nil)
         let handle = try FileHandle(forWritingTo: huge)
         try handle.truncate(atOffset: UInt64(PluginPackage.maxArchiveBytes + 1)); try handle.close()

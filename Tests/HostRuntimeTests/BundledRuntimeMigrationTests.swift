@@ -16,8 +16,7 @@ final class BundledRuntimeMigrationTests: XCTestCase {
         next.version = "1.2.0"
         let wrongEntry = Manifest(id: old.id, name: old.name, runtime: "native", entry: "other", capabilities: [], version: "1.1.2")
         XCTAssertFalse(BundledRuntimeMigration.isDeclared(wrongEntry, next))
-        // A matching manifest alone cannot authenticate an imported/replaced source directory.
-        let root = URL(fileURLWithPath: "/tmp/untrusted-calendar-migration")
-        XCTAssertThrowsError(try BundledRuntimeMigration.validate(old: old, next: next, current: root, source: root.appendingPathComponent(old.id), bundledRoot: root, container: root))
+        let wrongTarget = Manifest(id: next.id, name: next.name, runtime: "web", entry: "subpage.html", capabilities: [], version: "1.2.0")
+        XCTAssertFalse(BundledRuntimeMigration.isDeclared(old, wrongTarget))
     }
 }

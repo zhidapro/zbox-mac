@@ -1,7 +1,11 @@
 import AppKit
-import ApplicationServices
 import ToolboxCore
 import ToolboxUI
+
+enum UtilityError: LocalizedError {
+    case message(String)
+    var errorDescription: String? { if case .message(let text) = self { return text }; return nil }
+}
 
 @main
 final class UtilityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSearchFieldDelegate {
@@ -21,9 +25,7 @@ final class UtilityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSea
     var replies: ReplyLibrary?
     var replyPanel: QuickReplyPanel?
     var replyPastePending = false
-    let arranger = WindowArranger()
-    var layoutHover: LayoutHover?
-    var switchTask: Task<Void, Never>?
+    private var desktopPanel: String?
     var switchApps: [String: String] = [:]
     var clipboardKeys: Any?
     var english: Bool { context["language"] == "en" }
@@ -46,9 +48,6 @@ final class UtilityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSea
                 values["resultCount"] = String(panel.results.count)
                 values["previewVisible"] = String(panel.previewVisible)
             }
-            values["hoverEnabled"] = String(layoutHover?.enabled == true)
-            values["hoverVisible"] = String(layoutHover?.visible == true)
-            values["hoverTargetPID"] = String(layoutHover?.targetPID ?? 0)
             if let window, let screen = window.screen {
                 values["keyWindow"] = String(window.isKeyWindow)
                 values["firstResponder"] = window.firstResponder.map { String(describing: type(of: $0)) } ?? "none"
@@ -75,7 +74,7 @@ final class UtilityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSea
         }
         connection.start()
     }
-    func applicationWillTerminate(_ notification: Notification) { clipboard?.stop(); layoutHover?.stop() }
+    func applicationWillTerminate(_ notification: Notification) { clipboard?.stop() }
     func receive(_ request: Message) {
         do {
             switch request.action {
@@ -83,7 +82,6 @@ final class UtilityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSea
                 let languageChanged = context["language"] != request.values["language"]
                 context = request.values; applyContext(context)
                 if languageChanged {
-                    layoutHover?.dismiss()
                     if let replyPanel {
                         window?.title = t("快捷回复", "Quick replies")
                         (window?.contentView as? LightAppWindowChrome)?.update(english: english)
@@ -104,10 +102,6 @@ final class UtilityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSea
                         clipboard = try ClipboardHistory(app: self, root: dataRoot, pasteboard: board ?? .general)
                     }
                 }
-                if id == "official.layout" {
-                    if layoutHover == nil { layoutHover = LayoutHover(app: self) }
-                    layoutHover?.reload()
-                }
                 if id == "official.reply", replies == nil {
                     replies = try ReplyLibrary(root: dataRoot, translate: { [weak self] in self?.t($0, $1) ?? $0 })
                     replies?.copied = { [weak self] in self?.copied(paste: $0) }
@@ -122,6 +116,7 @@ final class UtilityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSea
                 if let replyPanel, request.values["refocus"] == "true", window?.isVisible == true {
                     replyPanel.focusSearch(); connection.reply(request); return
                 }
+                desktopPanel = request.values["panel"]
                 targetPID = pid_t(request.values["targetPID"] ?? "0") ?? 0
                 if clipboard != nil { query = ""; clipboardPanel?.category = "all"; clipboardPanel?.selectedID = nil; clipboardPanel?.visibleLimit = 100 }
                 try replies?.reload()
@@ -134,18 +129,18 @@ final class UtilityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSea
                 if clipboard != nil { window?.makeFirstResponder(nil) }
                 replyPanel?.startSession(); replyPanel?.focusSearch()
                 connection.reply(request, "opened")
-            case "activate":
-                guard let path = request.values["path"] else { throw WireError.invalid }; activate(path, request: request)
-            case "layout":
-                let pid = pid_t(request.values["targetPID"] ?? "0") ?? 0
-                if let status = try arranger.perform(request.values["action"] ?? "", pid: pid) {
-                    connection.reply(request, "arranged", ["status": status])
-                } else {
-                    connection.reply(request)
-                }
+            case "activate" where id == "official.switch":
+                guard request.values["path"] != nil else { throw WireError.invalid }
+                connection.reply(request, "desktop.prepared")
+            case "layout" where id == "official.layout":
+                guard OfficialTools.layouts.contains(request.values["action"] ?? "") else { throw WireError.invalid }
+                connection.reply(request, "desktop.prepared")
+            case "desktop.result":
+                status.stringValue = request.values["status"] ?? ""
+                connection.reply(request)
             case "settings":
                 let previous = clipboard?.settings
-                try clipboard?.reloadSettings(); layoutHover?.reload(); try replies?.reload()
+                try clipboard?.reloadSettings(); try replies?.reload()
                 if previous?["panelWidth"] != clipboard?.settings["panelWidth"] || previous?["panelHeight"] != clipboard?.settings["panelHeight"] {
                     positionClipboard([:], keepScreen: true)
                 }
@@ -192,7 +187,7 @@ final class UtilityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSea
                     releaseWindow(window)
                 }
                 connection.reply(request)
-            case "stop": switchTask?.cancel(); clipboard?.stop(); layoutHover?.stop(); window?.delegate = nil; window?.close(); connection.reply(request); NSApp.terminate(nil)
+            case "stop": clipboard?.stop(); window?.delegate = nil; window?.close(); connection.reply(request); NSApp.terminate(nil)
             case "utility.test" where ProcessInfo.processInfo.environment["TOOLBOX_TESTING"] == "1":
                 try test(request)
             default: connection.reply(request, "error", ["code": "unknown_action"])
@@ -237,9 +232,7 @@ final class UtilityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSea
                 for index in start..<min(start + 3, actions.count) {
                     let (action, name) = actions[index]
                     let button = ActionButton(t(name, action)) { [weak self] in
-                    guard let self else { return }
-                    do { status.stringValue = try arranger.perform(action, pid: targetPID) ?? "" }
-                    catch { status.stringValue = error.localizedDescription }
+                        self?.requestDesktopAction(action)
                     }
                     button.heightAnchor.constraint(equalToConstant: 48).isActive = true; row.addArrangedSubview(button)
                 }
@@ -248,8 +241,8 @@ final class UtilityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSea
             }
         } else {
             list.addArrangedSubview(label(t("在“我的 → 应用快切”中添加应用并设置独立快捷键。", "Add apps and assign individual shortcuts in My → App switch."), secondary: true))
-            for (_, path) in switchApps.sorted(by: { $0.value < $1.value }) {
-                list.addArrangedSubview(ActionButton(URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent) { [weak self] in self?.activate(path, request: nil) })
+            for (key, path) in switchApps.sorted(by: { $0.value < $1.value }) {
+                list.addArrangedSubview(ActionButton(URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent) { [weak self] in self?.requestDesktopAction(key) })
             }
         }
         status = label(targetPID == 0 ? t("从管理入口打开：仅复制，不自动回填。", "Opened from Home: copy only.") : t("回填只尝试一次，发送由你完成。", "Paste is attempted once; send manually."), size: 12, secondary: true)
@@ -257,6 +250,11 @@ final class UtilityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSea
         body.addArrangedSubview(status)
         LightAppWindowChrome.install(in: window, content: root, english: english, settings: { [weak self] in self?.showSettings() })
     }
+    private func requestDesktopAction(_ action: String) {
+        guard let desktopPanel, window?.isKeyWindow == true else { return }
+        connection.channel.send(Message("desktop.request", ["panel": desktopPanel, "action": action]))
+    }
+
     func showSettings() {
         if clipboard != nil { clipboardPanel?.dismiss(restoreFocus: false) }
         if replyPanel != nil {
@@ -302,7 +300,9 @@ final class UtilityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSea
         sender.orderOut(nil)
         connection.channel.send(Message("usage.closed"))
         // Enabled clipboard collection and layout hovering survive closing the main window.
-        if clipboard == nil && layoutHover?.enabled != true { NSApp.terminate(nil) }
+        desktopPanel = nil
+        let hovering = id == "official.layout" && (try? PluginSettingsFile(root: dataRoot).values["hoverEnabled"]) == "true"
+        if clipboard == nil && !hovering { NSApp.terminate(nil) }
         else { releaseWindow(sender) }
         return false
     }
@@ -320,9 +320,6 @@ final class UtilityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSea
     }
     func test(_ request: Message) throws {
         switch request.values["operation"] {
-        case "hover.inspect":
-            guard let layoutHover else { throw WireError.invalid }
-            connection.reply(request, "hover", try layoutHover.inspectForTesting())
         case "search":
             query = request.values["query"] ?? ""; render(); replyPanel?.setQuery(query)
             if request.values["focus"] == "true", let panel = clipboardPanel {
@@ -370,16 +367,6 @@ final class UtilityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSea
             view.cacheDisplay(in: view.bounds, to: rep)
             try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)); connection.reply(request, "exported")
         case "window.close": window?.performClose(nil); connection.reply(request)
-        case "ax.inspect":
-            let ax = AXUIElementCreateApplication(pid_t(request.values["pid"] ?? "0") ?? 0)
-            let windows = AXAccess.elements(ax, kAXWindowsAttribute)
-            var raw: CFTypeRef?
-            let result = AXUIElementCopyAttributeValue(ax, kAXWindowsAttribute as CFString, &raw)
-            var values = ["trusted": String(AXIsProcessTrusted()), "windows": String(windows.count), "status": String(result.rawValue), "focused": String(AXAccess.element(ax, kAXFocusedWindowAttribute) != nil), "rect": windows.first.flatMap { AXAccess.rect($0) }.map { String(describing: $0) } ?? "none"]
-            if let window = windows.first {
-                values["role"] = AXAccess.value(window, kAXRoleAttribute) as? String ?? "none"
-            }
-            connection.reply(request, "accessibility", values)
         default: throw WireError.invalid
         }
     }

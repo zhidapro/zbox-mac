@@ -38,10 +38,6 @@ extension HostWindow {
         if matches(t("应用提醒 保存录音后的动作 不做任何动作 在 Finder 中显示 弹框提醒已保存", "App reminders After saving a recording Do nothing Show in Finder Show saved reminder")) {
             add(rowGroup([(t("保存录音后的动作", "After saving a recording"), t("停止录音或恢复录音并保存成功后执行。退出应用时不弹出提醒。", "Runs after stopping or recovering a recording and saving successfully. No reminder on exit."), choice("afterSave", [(t("不做任何动作", "Do nothing"), "none"), (t("在 Finder 中显示", "Show in Finder"), "finder"), (t("弹框提醒已保存", "Show saved reminder"), "reminder")], "none"))]), to: pluginGroup(t("应用提醒", "App reminders")))
         }
-        pluginRows(t("系统权限", "System permissions"), [
-            (t("麦克风", "Microphone"), t("点击开始麦克风录音时，按需申请授权。", "Requested when you start recording the microphone."), ActionButton(t("打开系统设置", "System Settings")) { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!) }),
-            (t("屏幕与系统音频录制", "Screen & system audio recording"), t("录制内部声音时需要；仅保存音频，不保存画面。", "Needed for internal audio. Saves audio only, never screen images."), ActionButton(t("打开系统设置", "System Settings")) { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!) })
-        ], to: base)
         let data = pluginGroup(t("应用数据", "App data"))
         let rows = [(t("保存路径", "Save location"), settings.directory.path, ActionButton(t("选择文件夹…", "Choose folder…")) { [weak self] in
             let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.canCreateDirectories = true; panel.directoryURL = settings.directory

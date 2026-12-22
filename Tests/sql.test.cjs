@@ -54,6 +54,31 @@ test('grammar checks every statement and reports precise source ranges', () => {
   }
 });
 
+test('a missing right operand points to the original clause even across comments', () => {
+  for (const mode of ['format','clean','compact']) {
+    for (const expr of ['1 *', 'price *', 'COUNT(*) *', 'a AND', 'a or', 'name LIKE']) {
+      const query = "SELECT '🙂' FROM t;\nSELECT " + expr + ' /* missing */\nFrOm t;';
+      assert.throws(() => sql.process(query, mode), error =>
+        error.start === query.indexOf('FrOm') && query.slice(error.start, error.end) === 'FrOm', query);
+    }
+  }
+});
+
+test('wildcards, aggregate functions, aliases and complete binary expressions remain valid', () => {
+  for (const query of [
+    'SELECT /* columns */ * FROM t;', 'SELECT ALL * FROM t;', 'SELECT DISTINCT * FROM t;',
+    'SELECT id, * FROM t;', 'SELECT t.* FROM t;', 'SELECT COUNT(*) AS "AND" FROM t;',
+    'SELECT TOP 10 * FROM t;', 'SELECT TOP (10) * FROM t;', 'SELECT DISTINCT ON ((id)) * FROM t;',
+    'SELECT TOP (10) PERCENT WITH TIES * FROM t;', 'SELECT TOP 5 PERCENT * FROM t;',
+    'SELECT t.like FROM t;', 'SELECT t.and FROM t;', 'SELECT t.or FROM t;',
+    'SELECT x AS like FROM t;', 'SELECT y FROM like WHERE y > 0;',
+    'REVOKE ALL PRIVILEGES ON TABLE * FROM admins;',
+    "SELECT price * qty, x AND y, x OR y, name LIKE 'A%' FROM t;"
+  ]) {
+    for (const mode of ['format','clean','compact']) assert.doesNotThrow(() => sql.process(query, mode), query);
+  }
+});
+
 test('nested queries, joins, windows, DDL and DML round-trip through every operation', () => {
   const text = `CREATE TABLE scores (name VARCHAR(20), score INTEGER);
     INSERT INTO scores VALUES ('Lucy', 10);

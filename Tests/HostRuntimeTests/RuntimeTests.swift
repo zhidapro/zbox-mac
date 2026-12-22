@@ -68,7 +68,26 @@ final class RuntimeTests: XCTestCase {
         let restarted = try PluginRuntime(dataRootOverride: root, bundledRoot: seeds, hostVersionOverride: "0.3.0")
         XCTAssertEqual(restarted.states[id]?.version, "1.0.7")
     }
-    func testBundledUpdateRejectsChangedCodeIdentityBeforeReplacingFiles() throws {
+    func testBrokenLegacyPackageDoesNotBlockOtherApps() throws {
+        let root = try folder()
+        let broken = "official.pin", working = "official.switch"
+        let good = root.appendingPathComponent("plugins/" + working + "/old")
+        try FileManager.default.createDirectory(at: good, withIntermediateDirectories: true)
+        let valid = Manifest(id: working, name: "Switch", runtime: "native", entry: "app", capabilities: [], version: "1.0.0")
+        try JSONEncoder().encode(valid).write(to: good.appendingPathComponent("manifest.json"))
+        try Data("OK".utf8).write(to: good.appendingPathComponent("app"))
+        let previous = [broken: PluginState(installed: true, enabled: false, packagePath: "plugins/official.pin/missing"),
+                        working: PluginState(installed: true, enabled: false, packagePath: "plugins/official.switch/old")]
+        try JSONEncoder().encode(previous).write(to: root.appendingPathComponent("registry.json"))
+        let runtime = try PluginRuntime(dataRootOverride: root)
+        XCTAssertNotNil(runtime.failures[broken])
+        XCTAssertNil(runtime.manifests[broken])
+        XCTAssertEqual(runtime.states[working]?.packagePath, "plugins/official.switch/current")
+        XCTAssertNotNil(runtime.manifests[working])
+        XCTAssertFalse(runtime.needsWelcome)
+    }
+
+    func testReplacementRejectsChangedCodeIdentityBeforeReplacingFiles() throws {
         let root = try folder(), seeds = root.appendingPathComponent("seeds"), id = "official.switch"
         let source = seeds.appendingPathComponent(id)
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
@@ -85,11 +104,7 @@ final class RuntimeTests: XCTestCase {
         let original = try Data(contentsOf: runtime.package(id).appendingPathComponent("app"))
         let registry = try Data(contentsOf: root.appendingPathComponent("registry.json"))
         try writeVersion("1.1.0", executable: "/usr/bin/false")
-        var rejected = false
-        runtime.updateBundled(id) { result in
-            if case .failure = result { rejected = true }
-        }
-        XCTAssertTrue(rejected)
+        XCTAssertThrowsError(try runtime.install(id, enabled: false))
         XCTAssertEqual(runtime.states[id]?.version, "1.0.0")
         XCTAssertEqual(runtime.states[id]?.enabled, false)
         XCTAssertEqual(try Data(contentsOf: runtime.package(id).appendingPathComponent("app")), original)
@@ -98,7 +113,7 @@ final class RuntimeTests: XCTestCase {
         XCTAssertTrue(runtime.runs.isEmpty)
     }
 
-    func testBundledUpdatePreservesDataAndDisabledStateWithoutLaunching() throws {
+    func testReplacementPreservesDataAndDisabledStateWithoutLaunching() throws {
         let root = try folder(), seeds = root.appendingPathComponent("seeds"), id = "official.switch"
         let source = seeds.appendingPathComponent(id)
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
@@ -115,16 +130,10 @@ final class RuntimeTests: XCTestCase {
         try FileManager.default.createDirectory(at: business, withIntermediateDirectories: true)
         try Data("retain".utf8).write(to: business.appendingPathComponent("settings.json"))
         try writeVersion("1.1.0")
-        XCTAssertEqual(runtime.bundledUpdate(id)?.version, "1.1.0")
-        var updated = false
-        runtime.updateBundled(id) { result in
-            switch result { case .success: updated = true; case .failure(let error): XCTFail(error.localizedDescription) }
-        }
-        XCTAssertTrue(updated)
+        try runtime.install(id, enabled: false)
         XCTAssertEqual(runtime.states[id]?.version, "1.1.0")
         XCTAssertEqual(runtime.states[id]?.enabled, false)
         XCTAssertTrue(runtime.runs.isEmpty)
-        XCTAssertNil(runtime.bundledUpdate(id))
         XCTAssertEqual(try String(contentsOf: business.appendingPathComponent("settings.json"), encoding: .utf8), "retain")
     }
 

@@ -2,7 +2,6 @@ import Foundation
 import CoreGraphics
 
 public enum OfficialTools {
-    public static let preinstalled = ["screenshot", "pin", "recording", "switch", "layout", "clipboard", "colorpicker"].map { "official." + $0 }
     public static let ids = ["screenshot", "pin", "switch", "layout", "clipboard", "reply", "diff", "json", "recording", "colorpicker", "capture-pin"].map { "official." + $0 }
     public static let names = Dictionary(uniqueKeysWithValues: zip(ids, ["屏幕截图", "贴图展示", "应用快切", "桌面排列", "多剪切板", "快捷回复", "文本比对", "JSON助手", "任意录屏", "屏幕取色", "截屏贴图"]))
     public static let web = Set(["official.diff", "official.json", "official.calendar", "official.wechat-editor", "official.image-workbench"])

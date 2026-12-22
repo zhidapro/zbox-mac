@@ -11,6 +11,15 @@ private final class HTMLNavigationObserver: NSObject, WKNavigationDelegate {
 }
 
 final class NotesHTMLTests: XCTestCase {
+    @MainActor private func showPreview(_ web: WKWebView) -> NSWindow {
+        let window = NSWindow(contentRect: web.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.animationBehavior = .none
+        window.contentView = web
+        window.orderFront(nil)
+        return window
+    }
+
     func testEmbeddedMarkdownDocumentRendersAndPreservesCode() throws {
         let source = """
         <div><b><h1>Document</h1></b></div><div><h1><br></h1></div><div><br></div>
@@ -59,8 +68,8 @@ final class NotesHTMLTests: XCTestCase {
         let source = "<div>## First heading</div><div><b>**Important**</b></div><div>- One</div><div>- Two</div><div>- Three</div><div>## Second heading</div><div>| Name | Value |</div><div>| --- | --- |</div><div>| key | value |</div><div>```</div><div>**literal**</div><div>```</div>"
         let html = try NotesHTML.sanitize(source, renderEmbeddedMarkdown: true).html
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 1200, height: 600))
-        let window = NSWindow(contentRect: web.frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.contentView = web; window.orderFront(nil); defer { window.close() }
+        let window = showPreview(web)
+        defer { window.close() }
         let loaded = expectation(description: "Markdown rendered")
         let observer = HTMLNavigationObserver(loaded); web.navigationDelegate = observer
         web.loadHTMLString(html, baseURL: nil)
@@ -96,8 +105,8 @@ final class NotesHTMLTests: XCTestCase {
         XCTAssertTrue(result.html.contains("role=\"heading\" aria-level=\"2\""))
         XCTAssertFalse(result.html.contains("<h2> Confirm"))
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 1200, height: 600))
-        let window = NSWindow(contentRect: web.frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.contentView = web; window.orderFront(nil); defer { window.close() }
+        let window = showPreview(web)
+        defer { window.close() }
         let loaded = expectation(description: "Wrapped headings rendered")
         let observer = HTMLNavigationObserver(loaded); web.navigationDelegate = observer
         web.loadHTMLString(result.html, baseURL: nil)
@@ -119,8 +128,7 @@ final class NotesHTMLTests: XCTestCase {
         _ = NSApplication.shared
         let html = "<div><h2>First</h2><h2>(</h2><h2>Name</h2><h2>)</h2></div><div><h3>Second</h3><b> mixed</b></div><div><h2>Third<br>Fourth</h2></div>"
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 1200, height: 600))
-        let window = NSWindow(contentRect: web.frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.contentView = web; window.orderFront(nil)
+        let window = showPreview(web)
         defer { window.close() }
         let loaded = expectation(description: "HTML rendered")
         let observer = HTMLNavigationObserver(loaded); web.navigationDelegate = observer

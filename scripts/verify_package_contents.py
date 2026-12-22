@@ -9,6 +9,8 @@ import stat
 import subprocess
 import tempfile
 
+from verify_market import beta_host, verify_market
+
 
 def run(*args):
     return subprocess.run(args, check=True, capture_output=True).stdout
@@ -61,15 +63,35 @@ def main():
         finally:
             run("hdiutil", "detach", str(mount))
     verify(args.app, expected)
-    manifests = args.app.glob("Contents/Resources/Bundled/*/manifest.json")
-    plugins = [json.loads(path.read_text()) for path in manifests]
+    resources = args.app / "Contents/Resources"
+    market = resources / "Market"
+    apps = args.zip.parent / "apps"
+    if (resources / "Bundled").exists() or any(path.endswith((".zbox", ".zhplugin", "/manifest.json", ".html"))
+                                                for path in expected):
+        raise ValueError("Host contains a light app payload")
+    if {app.name for app in args.app.rglob("*.app")} != {"WebContainer.app"}:
+        raise ValueError("Host must contain only the shared Web runtime")
+    info = plistlib.loads((args.app / "Contents/Info.plist").read_bytes())
+    if beta_host(args.app):
+        apps = apps / "beta"
+    types = info["UTImportedTypeDeclarations"]
+    declarations = [item for item in types if item["UTTypeIdentifier"] == "com.zhida.plugin-package"]
+    if len(declarations) != 1 or declarations[0]["UTTypeTagSpecification"]["public.filename-extension"] != ["zbox", "zhplugin"]:
+        raise ValueError("Incorrect light app file type declaration")
+    if set(p.name for p in market.iterdir()) != {"catalog.json", "public.key"}:
+        raise ValueError("Unexpected embedded market files")
+    if (market / "catalog.json").read_bytes() != (apps / "macos/catalog.json").read_bytes():
+        raise ValueError("Host and staged market catalogs differ")
+    release = verify_market(apps, market / "public.key", tools=resources / "VisualIdentity/tools", host=args.app)
     print(json.dumps({
-        "hostVersion": plistlib.loads((args.app / "Contents/Info.plist").read_bytes())["CFBundleShortVersionString"],
-        "pluginVersions": {value["id"]: value["version"] for value in plugins},
+        "hostVersion": info["CFBundleShortVersionString"],
+        **release,
         "verifiedEntries": len(expected),
         "checks": ["identical paths, file SHA-256, types and POSIX permissions",
                    "source, ZIP and DMG codesign --verify --deep --strict",
-                   "DMG checksum and Applications shortcut", "source app unchanged"],
+                   "DMG checksum and Applications shortcut", "source app unchanged",
+                   "zero bundled apps, signed catalog and package SHA-256",
+                   "native signatures, Retina icon pixels and screenshot paths"],
         "archives": {str(path): {"bytes": path.stat().st_size,
                                 "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
                      for path in [args.zip, args.dmg]},

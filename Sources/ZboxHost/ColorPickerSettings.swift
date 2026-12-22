@@ -14,8 +14,5 @@ extension HostWindow {
             (t("HEX 大写字母", "Uppercase HEX"), t("例如 #3B7BF8；关闭后为 #3b7bf8。", "For example, #3B7BF8; when off, #3b7bf8."), toggle(settings.uppercase) { [weak self] in self?.saveToolSetting(id, key: "uppercase", value: String($0)) }),
             (t("HEX 包含 #", "Include # in HEX"), t("仅影响 HEX 格式，不影响 RGB 和 HSL。", "Only affects HEX; RGB and HSL remain unchanged."), toggle(settings.prefix) { [weak self] in self?.saveToolSetting(id, key: "prefix", value: String($0)) })
         ], to: base)
-        pluginRows(t("系统权限", "System permissions"), [
-            (t("屏幕录制权限", "Screen recording permission"), t("首次取色时按需授权；屏幕图像只在本机内存中处理，不保存截图。", "Requested on first use. Screen images stay in local memory and are never saved."), ActionButton(t("打开系统设置", "System Settings")) { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!) })
-        ], to: base)
     }
 }

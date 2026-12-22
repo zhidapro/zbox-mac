@@ -33,7 +33,7 @@ def main():
         manifest = json.loads((source / "manifest.json").read_text())
         manifest.update(id=plugin_id, name="本地回声")
         (source / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False))
-        archive = temporary / "echo.zhplugin"
+        archive = temporary / "本地回声.zbox"
         package(source, archive)
         client = Client(data, temporary / "host.log")
 
@@ -101,7 +101,7 @@ def main():
             assert previous["version"] == "1.0.1" and previous["enabled"]
             assert call("echo", {"text": "updated while running"})["ok"]
 
-            bad = temporary / "bad.zhplugin"
+            bad = temporary / "bad.zbox"
             with zipfile.ZipFile(bad, "w") as invalid:
                 invalid.writestr("../escaped", "bad")
             expect("package.import", {"path": str(bad)}, "error")
@@ -168,14 +168,17 @@ def main():
             for suffix in ["", "-hover"]:
                 shutil.copy2(source / ("icon" + suffix + ".png"), native_source / ("icon" + suffix + ".png"))
             (native_source / "manifest.json").write_text(json.dumps(native))
-            native_archive = temporary / "native.zhplugin"
+            native_archive = temporary / "native.zbox"
             package(native_source, native_archive)
-            expect("package.import", {"path": str(native_archive)}, "installed")
+            legacy = temporary / "旧原生示例.zhplugin"
+            shutil.copy2(native_archive, legacy)
+            expect("package.import", {"path": str(legacy)}, "installed")
             assert call("open", plugin=native_id)["ok"]
             native_pid = expect("plugin.inspect", {"plugin": native_id}, "metrics")["pid"]
             assert native_pid != expect("inspect", result="metrics")["pid"]
             expect("uninstall", {"plugin": native_id})
             client.wait_absent(native_id)
+            checks.append("A Chinese .zbox file and a legacy .zhplugin import use the same validation path")
             checks.append("Native .app package imports with executable permissions and runs via the same adapter in an independent process")
 
             expect("uninstall", {"plugin": plugin_id, "decision": "discard"})
@@ -183,7 +186,8 @@ def main():
             expect("navigate", {"page": "home"})
             assert plugin_id not in expect("ui.launcher", result="launcher")["ids"].split(",")
             assert not (data / old_state["packagePath"]).exists()
-            assert not list((data / ".install").iterdir())
+            assert not list((data / "sessions/install").iterdir())
+            assert not list((data / ".package-transactions").iterdir())
             checks.append("Uninstall removes the imported list entry and payload; all staging directories are reclaimed")
             # Legacy bundled manifests have no new version/action fields and must remain usable.
             expect("install", {"plugin": "official.diff"})

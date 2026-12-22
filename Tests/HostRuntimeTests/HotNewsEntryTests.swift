@@ -27,6 +27,7 @@ final class HotNewsEntryTests: XCTestCase {
         let host = HostApp()
         host.testing = Channel()
         host.runtime = try PluginRuntime(dataRootOverride: root, bundledRoot: seeds, hostVersionOverride: "1.1.1")
+        try host.runtime.install(id)
         XCTAssertTrue(host.runtime.runs.isEmpty)
         return host
     }

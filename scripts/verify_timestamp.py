@@ -19,7 +19,7 @@ def verify(root):
     data = root / "data"
     registry = data / "registry.json"
     settings = data / "business" / PLUGIN / "settings.json"
-    bundled = APP / "Contents/Resources/Bundled" / PLUGIN
+    bundled = APP.parent / "Development/Bundled" / PLUGIN
     version = json.loads((bundled / "manifest.json").read_text())["version"]
 
     def state(plugin=PLUGIN):
@@ -66,6 +66,7 @@ def verify(root):
         return metrics["pid"], metrics["windowNumber"]
 
     with closing(Client(data, root / "host.log")) as client:
+        expect("install", plugin=PLUGIN)
         assert state()["installed"] and state()["enabled"] and state()["version"] == version
         expect("plugin.inspect", "absent", plugin=PLUGIN)
         expect("context", theme="light", skin="clear-sky", language="zh-CN")
@@ -101,6 +102,8 @@ def verify(root):
     records[PLUGIN]["version"] = "0.0.1"
     registry.write_text(json.dumps(records))
     with closing(Client(data, root / "restart.log")) as client:
+        assert state()["version"] != version and not state()["enabled"]
+        expect("install", plugin=PLUGIN)
         assert state()["version"] == version and not state()["enabled"]
         assert json.loads(expect("actions.invoke", "error", plugin=PLUGIN, action="open")["json"])["code"] == "unavailable"
         expect("plugin.inspect", "absent", plugin=PLUGIN)
@@ -156,7 +159,7 @@ def verify(root):
         client.wait_absent(PLUGIN)
 
         # Standalone imports reserve the official.* namespace. Exercise a copy of the actual payload.
-        source, archive = root / "payload", root / "timestamp.zhplugin"
+        source, archive = root / "payload", root / "timestamp.zbox"
         shutil.copytree(bundled, source)
         path = source / "manifest.json"
         plugin = "example.timestamp"

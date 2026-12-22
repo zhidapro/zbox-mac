@@ -2,32 +2,10 @@ import AppKit
 import ApplicationServices
 import ToolboxCore
 
-extension UtilityApp {
-    func activate(_ path: String, request: Message?) {
-        switchTask?.cancel()
-        let url = URL(fileURLWithPath: path)
-        guard FileManager.default.fileExists(atPath: path), url.pathExtension == "app" else {
-            if let request { connection.reply(request, "error", ["code": "应用已移除，请在设置中重新关联。 / App missing; relink in settings."]) }
-            return
-        }
-        let source = NSWorkspace.shared.frontmostApplication
-        switchTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            do {
-                let message = try await switchToApp(at: url, from: source)
-                try Task.checkCancellation()
-                status.stringValue = message
-                if let request { connection.reply(request, "activated", ["status": message]) }
-            } catch where Task.isCancelled || error is CancellationError {
-                if let request { connection.reply(request, "cancelled") }
-            } catch {
-                if let request { connection.reply(request, "error", ["code": "应用启动失败 / Could not launch app"]) }
-            }
-        }
-    }
-
-    @MainActor private func switchToApp(at url: URL, from source: NSRunningApplication?) async throws -> String {
+extension DesktopActions {
+    @MainActor func switchToApp(at url: URL, from source: NSRunningApplication?, permitted: () -> Bool) async throws -> String {
         try Task.checkCancellation()
+        guard permitted() else { throw CancellationError() }
         let workspace = NSWorkspace.shared
         let resolvedURL = url.resolvingSymlinksInPath()
         let running = workspace.runningApplications.first { $0.bundleURL?.resolvingSymlinksInPath() == resolvedURL }
@@ -46,7 +24,7 @@ extension UtilityApp {
         func checkTarget() throws {
             try Task.checkCancellation()
             let front = workspace.frontmostApplication
-            if switchedAway || app.isTerminated || (front != nil && front != source && front != app) {
+            if !permitted() || switchedAway || app.isTerminated || (front != nil && front != source && front != app) {
                 throw CancellationError()
             }
         }
@@ -59,9 +37,16 @@ extension UtilityApp {
         }
         // Default activation only brings the main and key windows forward.
         let options: NSApplication.ActivationOptions = screens.count > 1 ? [.activateAllWindows] : []
-        app.activate(options: options)
-        let trusted = ProcessInfo.processInfo.environment["TOOLBOX_TESTING"] == "1" ? AXIsProcessTrusted() :
-            AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+        func activate() {
+            if let source, source != app, workspace.frontmostApplication == source {
+                app.activate(from: source, options: options)
+            } else {
+                app.activate(options: options)
+            }
+        }
+        activate()
+        // Basic activation always works without Accessibility. Never prompt merely to switch apps.
+        let trusted = accessibilityGranted
         let application = trusted ? AXUIElementCreateApplication(app.processIdentifier) : nil
         if let application { AXUIElementSetMessagingTimeout(application, 0.15) }
 
@@ -77,10 +62,11 @@ extension UtilityApp {
             let active = workspace.frontmostApplication == app && !app.isHidden
             let now = ContinuousClock.now
             if !active && now >= nextActivation && now < deadline {
-                app.activate(options: options)
+                activate()
                 nextActivation = now + activationInterval
             }
             if active && !trusted { break }
+            if trusted && !accessibilityGranted { throw CancellationError() }
             let window = application.flatMap(SwitchWindow.init)
             let visibility = active ? window?.visibility(pid: app.processIdentifier, screens: screens) : nil
             // With no geometry, still request a raise once before relying on AX focus.
@@ -89,7 +75,7 @@ extension UtilityApp {
             }
             try checkTarget()
             guard ContinuousClock.now < deadline else { break }
-            if let window, let application {
+            if let window, let application, accessibilityGranted {
                 sawWindow = true
                 if let covered = visibility?.covered, !covered.isEmpty {
                     try window.raiseSiblings(covered, in: application, deadline: deadline, checkTarget: checkTarget)
@@ -103,7 +89,7 @@ extension UtilityApp {
 
         if sawWindow { return t("系统限制了窗口激活，请手动切换。", "Window activation is restricted; switch manually.") }
         // An AX timeout is not an empty window list. Reopening can create a new document.
-        if running != nil, let application, (AXAccess.value(application, kAXWindowsAttribute) as? [AXUIElement])?.isEmpty == true {
+        if running != nil, let application, accessibilityGranted, (AXAccess.value(application, kAXWindowsAttribute) as? [AXUIElement])?.isEmpty == true {
             try checkTarget()
             _ = try await workspace.openApplication(at: url, configuration: config)
         }

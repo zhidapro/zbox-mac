@@ -312,12 +312,6 @@ final class LongCaptureTests: XCTestCase {
         let fromStrips = try XCTUnwrap(stitcher.image(maxWidth: thumbnail.width))
         XCTAssertEqual(pixels(thumbnail), pixels(fromStrips))
     }
-    @MainActor func testAutomaticWheelTargetsSelectionEvenWhilePointerIsOnButton() throws {
-        let target = CGPoint(x: -500, y: 400)
-        let event = try XCTUnwrap(LongCapture.scrollEvent(at: target, distance: 120))
-        XCTAssertEqual(event.location, target, "Wheel must carry its own target; posting mouseMoved is asynchronous")
-        XCTAssertLessThan(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1), 0)
-    }
     @MainActor func testLongCaptureActionsHaveUniformSizeAndNoHelpButton() throws {
         _ = NSApplication.shared
         let screen = try XCTUnwrap(NSScreen.main)
