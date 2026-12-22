@@ -104,7 +104,6 @@
     bridge.lifecycle.setDirty(!!session.text).catch(()=>{});
   }
   function context(value) {
-    document.documentElement.dataset.skin = ['clear-sky', 'warm-workbench', 'rose-white', 'lavender', 'minimal'].includes(value.skin) ? value.skin : 'classic';
     document.documentElement.dataset.theme = value.theme;
     english=value.language==='en';document.documentElement.lang=english?'en':'zh-CN';document.body.classList.toggle('dark',value.theme==='dark');
     document.querySelectorAll('[data-zh]').forEach(e=>e.textContent=e.dataset[english?'en':'zh']);

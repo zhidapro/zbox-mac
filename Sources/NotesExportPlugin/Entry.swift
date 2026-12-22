@@ -55,6 +55,7 @@ private struct DestinationLocation {
         try data.write(to: bookmarkURL, options: .atomic)
     }
     func restore() -> URL? {
+        guard FileManager.default.fileExists(atPath: bookmarkURL.path) else { return OutputDirectory.file.resolve() }
         guard let data = try? Data(contentsOf: bookmarkURL) else { return nil }
         var stale = false
         guard let url = try? URL(resolvingBookmarkData: data, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &stale), !stale else { return nil }
@@ -198,7 +199,7 @@ final class NotesExportApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard !busy else { return }
         let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.canCreateDirectories = true
         panel.prompt = t("选择", "Choose"); panel.message = t("选择导出文件的保存位置。", "Choose where to save exported files.")
-        panel.directoryURL = destination
+        panel.directoryURL = destination == OutputDirectory.file.resolve() ? try? OutputDirectory.file.prepare() : destination
         if panel.runModal() == .OK, let url = panel.url { selectDestination(url); refresh() }
     }
     private func selectDestination(_ url: URL) {
@@ -278,6 +279,7 @@ final class NotesExportApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     func start() {
         guard !busy, !scopeUnavailable, let destination, selected?.isEmpty != true else { return }
+        if destination == OutputDirectory.file.resolve() { _ = try? OutputDirectory.file.prepare() }
         let access = destination.startAccessingSecurityScopedResource()
         var isDirectory: ObjCBool = false
         let available = FileManager.default.fileExists(atPath: destination.path, isDirectory: &isDirectory) && isDirectory.boolValue

@@ -158,7 +158,6 @@
 main:has(#custom-editor:not([hidden])){height:100vh;display:flex;flex-direction:column}
 .style-ui{font:13px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;--canvas:var(--bg);--stage:var(--bg);--primary-ink:#fff;color:var(--ink)}
 :root[data-theme=dark] .style-ui{--primary-ink:#18212e}
-:root[data-skin=minimal][data-theme=dark] .style-ui{--primary-ink:#212121}
 .style-ui.workspace{margin:0;flex:1;min-height:0;display:flex;flex-direction:column}
 .style-ui .customizer{height:auto;flex:1;min-height:0}
 .style-ui .workspace-heading{flex:none;padding:20px 0 16px}

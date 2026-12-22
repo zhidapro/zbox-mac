@@ -38,7 +38,7 @@ public final class LightAppWindowChrome: Surface {
     public static let buttonSize = NSSize(width: 32, height: 30)
     public let settingsButton: ActionButton
     public let folderButton: ActionButton?
-    let header = LightAppTitlebar(Style.adaptive(0xF5F6F8, 0x25303D, clearSky: 0xFFFFFF, minimal: (0xFFFFFF, 0x2F2F2F)))
+    let header = LightAppTitlebar(Style.adaptive(0xF5F6F8, 0x25303D))
     private let caption = label("", size: 12, weight: .medium)
     private let businessView: NSView
 

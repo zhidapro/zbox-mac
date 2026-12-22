@@ -65,7 +65,7 @@ final class CaptureEffectsState {
         var isDirectory: ObjCBool = false
         if let lastSaveDirectory, lastSaveDirectory.hasPrefix("/"),
            FileManager.default.fileExists(atPath: lastSaveDirectory, isDirectory: &isDirectory), isDirectory.boolValue {
-            return URL(fileURLWithPath: lastSaveDirectory, isDirectory: true)
+            return OutputDirectory.image.resolve(lastSaveDirectory)
         }
         return try OutputDirectory.image.prepare(fallback)
     }

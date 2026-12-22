@@ -69,7 +69,7 @@ def verify(root):
         expect("install", plugin=PLUGIN)
         assert state()["installed"] and state()["enabled"] and state()["version"] == version
         expect("plugin.inspect", "absent", plugin=PLUGIN)
-        expect("context", theme="light", skin="clear-sky", language="zh-CN")
+        expect("context", theme="light", language="zh-CN")
         window = launch()
         js("$('pause').click(); document.querySelector('[data-live=ms]').click(); $('fill').click()")
         wait("$('stamp').value.length === 13 && $('stamp').value === $('stampNow').textContent")
@@ -121,6 +121,16 @@ def verify(root):
         js("document.querySelector('[data-mode=batch]').click()")
         js("$('batchInput').value = Array(10001).fill('0').join('\\n'); $('batchInput').dispatchEvent(new Event('input'))")
         wait("$('switch').disabled && $('copyBatch').disabled && $('batchInput').value.split('\\n').length === 10001")
+        # An edit near the end of a multi-block conversion must not reset either pane.
+        js("const input = $('batchInput'); input.value = Array(1001).fill('123').join('\\n'); "
+           "input.dispatchEvent(new Event('input'))")
+        wait("!$('copyBatch').disabled && $('out').querySelectorAll('.outLine').length === 1001")
+        js("$('batchInput').scrollTop = 28000")
+        wait("$('out').scrollTop === 28000 && $('out').querySelector('.outLine:last-child button svg')")
+        js("const input = $('batchInput'); input.setRangeText('456', 3900, 3903); "
+           "input.dispatchEvent(new Event('input'))")
+        wait("!$('copyBatch').disabled && $('out').scrollTop === 28000 && $('batchInput').scrollTop === 28000 "
+             "&& $('out').querySelectorAll('.outLine')[975].querySelector('button svg')")
         enter("batchInput", "2023-11-14T22:13:20Z")
         js("$('switch').click()")
         wait("$('batchInput').value === '2023-11-14T22:13:20Z' && $('out').textContent.includes('1700000000000')")
@@ -142,9 +152,9 @@ def verify(root):
         wait("$('out').textContent.includes('1730611800000') && $('out').textContent.includes('1730615400000')")
         js("$('switch').click()")
         enter("batchInput", batch)
-        for theme, skin, language, text in [("dark", "minimal", "en", "Batch"), ("light", "lavender", "zh-CN", "批量转换")]:
-            expect("context", theme=theme, skin=skin, language=language)
-            wait(f"document.documentElement.dataset.theme === '{theme}' && document.documentElement.dataset.skin === '{skin}'"
+        for theme, language, text in [("dark", "en", "Batch"), ("light", "zh-CN", "批量转换")]:
+            expect("context", theme=theme, language=language)
+            wait(f"document.documentElement.dataset.theme === '{theme}' && !document.documentElement.hasAttribute('data-skin')"
                  f" && document.querySelector('[data-mode=batch]').textContent === '{text}'"
                  f" && !$('batch').hidden && $('batchInput').value === {json.dumps(batch)}")
         expect("disable", plugin=PLUGIN, decision="cancel")

@@ -15,10 +15,10 @@ final class UpdatePreferencesTests: XCTestCase {
 
     @MainActor func testTogglePersistsAndDisabledChecksDoNotStart() throws {
         _ = NSApplication.shared
-        let menu = NSApp.mainMenu
+        let menu = NSApp.mainMenu, appearance = NSApp.appearance
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { NSApp.mainMenu = menu; try? FileManager.default.removeItem(at: root); applyContext(["skin": "classic", "theme": "system"]) }
+        defer { NSApp.mainMenu = menu; NSApp.appearance = appearance; try? FileManager.default.removeItem(at: root) }
         try Data("{}".utf8).write(to: root.appendingPathComponent("registry.json"))
         let host = HostApp()
         host.runtime = try PluginRuntime(dataRootOverride: root, bundledRoot: root)
@@ -48,10 +48,10 @@ final class UpdatePreferencesTests: XCTestCase {
 
     @MainActor func testDailyChecksSurviveFailuresTogglesMidnightWakeAndRestart() async throws {
         _ = NSApplication.shared
-        let menu = NSApp.mainMenu
+        let menu = NSApp.mainMenu, appearance = NSApp.appearance
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { NSApp.mainMenu = menu; try? FileManager.default.removeItem(at: root); applyContext(["skin": "classic", "theme": "system"]) }
+        defer { NSApp.mainMenu = menu; NSApp.appearance = appearance; try? FileManager.default.removeItem(at: root) }
         try Data("{}".utf8).write(to: root.appendingPathComponent("registry.json"))
         let host = HostApp()
         host.runtime = try PluginRuntime(dataRootOverride: root, bundledRoot: root)

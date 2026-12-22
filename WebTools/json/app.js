@@ -11,7 +11,6 @@
   const t = (zh, en) => english ? en : zh;
   function status(text, error = false) { $('status').textContent = text; $('status').classList.toggle('error', error); }
   function context(value) {
-    document.documentElement.dataset.skin = ['clear-sky', 'warm-workbench', 'rose-white', 'lavender', 'minimal'].includes(value.skin) ? value.skin : 'classic';
     document.documentElement.dataset.theme = value.theme;
     if (value.icon) document.querySelector('header img').src = value.icon;
     english = value.language === 'en'; document.documentElement.lang = english ? 'en' : 'zh-CN';
@@ -29,7 +28,7 @@
     if (node.raw !== undefined || !node.children.length) {
       const row = document.createElement('div'); row.className = 'json-row';
       if (key) { row.append(token(key, true), document.createTextNode(': ')); }
-      row.append(node.raw !== undefined ? token(node) : document.createTextNode(node.type === 'object' ? '{}' : '[]'), document.createTextNode(comma)); parent.append(row); yield; return;
+      row.append(node.raw !== undefined ? token(node) : document.createTextNode(node.type === 'object' ? '{}' : '[]'), document.createTextNode(comma)); parent.append(row); yield; return 1;
     }
     const details = document.createElement('details'); details.open = expanded;
     const summary = document.createElement('summary');
@@ -37,13 +36,31 @@
     const object = node.type === 'object'; summary.append(document.createTextNode(object ? '{' : '[')); details.append(summary);
     const children = document.createElement('div');
     details.append(children); parent.append(details); yield;
-    for (const [i, child] of node.children.entries()) {
-      yield* tree(child.value, children, child.key, i < node.children.length - 1 ? ',' : '');
+    // Keep native disclosure and selection, but skip offscreen layout in wide
+    // collections. Count the opening/closing rows as well as the leaf values.
+    let lines = 2;
+    const size = 64;
+    for (let i = 0; i < node.children.length; i += size) {
+      const end = Math.min(i + size, node.children.length);
+      const block = node.children.length > size * 2 ? document.createElement('div') : children;
+      if (block !== children) children.append(block);
+      const start = lines;
+      for (let j = i; j < end; j++) {
+        const child = node.children[j];
+        lines += yield* tree(child.value, block, child.key, j < node.children.length - 1 ? ',' : '');
+      }
+      if (block !== children) {
+        block.className = 'json-block';
+        block.style.setProperty('--lines', lines - start);
+        block.style.setProperty('--folded', end - i);
+      }
     }
     const closing = document.createElement('div'); closing.className = 'closing'; closing.textContent = (object ? '}' : ']') + comma; details.append(closing);
+    return lines;
   }
   function draw() {
     clearResult(); expanded = true;
+    $('result').classList.remove('folded');
     $('result').style.setProperty('--json-indent', $('indent').value === '2' ? '16px' : '32px');
     if (compact) { $('result').textContent = output; return; }
     const rows = tree(parsed.tree, $('result'));
@@ -123,6 +140,7 @@
   });
   function expandAll(value) {
     expanded = value;
+    $('result').classList.toggle('folded', !value);
     $('result').querySelectorAll('details').forEach(node => { node.open = value; });
   }
   $('expand').onclick = () => expandAll(true);

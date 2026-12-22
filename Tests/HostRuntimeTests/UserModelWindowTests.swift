@@ -35,7 +35,6 @@ import ToolboxCore
         let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("WebTools")
         try FileManager.default.createDirectory(at: package.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: sources.appendingPathComponent("translator"), to: package)
-        try FileManager.default.copyItem(at: sources.appendingPathComponent("shared/skin.css"), to: package.appendingPathComponent("skin.css"))
         host.runtime.manifests[id] = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: package.appendingPathComponent("manifest.json")))
         host.runtime.states[id] = PluginState(installed: true, enabled: true)
         let executable = Bundle(for: Self.self).bundleURL.deletingLastPathComponent().appendingPathComponent("WebContainer")
@@ -43,7 +42,8 @@ import ToolboxCore
         defer { if run.process.isRunning { run.process.terminate() }; host.runtime.runs[id] = nil }
         host.runtime.runs[id] = run
         _ = await send(run, "settings", host.runtime.settingsValues(id))
-        run.send(Message("context", ["skin":"classic", "theme":"light", "language":"zh-CN"]))
+        host.preferences.theme = "light"; host.preferences.language = "zh-CN"
+        run.send(Message("context", host.context))
         let opened = expectation(description: "Home opens translator")
         run.onEvent = { message in if message.action == "opened" { opened.fulfill() } }
         host.launchHomeTool(id); await fulfillment(of: [opened], timeout: 15); run.onEvent = nil
@@ -86,14 +86,15 @@ import ToolboxCore
         await fulfillment(of: [received], timeout: 10)
         try await waitFor(run, "document.getElementById('results').textContent.includes('你好，本机模型。')")
         let originalWindow = await send(run, "inspect")
-        for (skin,theme,language) in [("classic","light","zh-CN"),("classic","dark","en"),("clear-sky","light","zh-CN"),("clear-sky","dark","en")] {
-            run.send(Message("context", ["skin":skin,"theme":theme,"language":language]))
+        for (theme, language) in [("light", "zh-CN"), ("dark", "zh-CN"), ("light", "en"), ("dark", "en")] {
+            host.preferences.theme = theme; host.preferences.language = language
+            run.send(Message("context", host.context))
             _ = await send(run, "web.window", ["width":"800","height":"840"])
             try await waitFor(run, "document.documentElement.dataset.theme === '\(theme)'")
             let draft = await evaluate(run, "document.getElementById('input').value")
             XCTAssertEqual(draft, "Hello local model")
             if let path = ProcessInfo.processInfo.environment["ZBOX_MODEL_REVIEW_DIR"] {
-                let shot = await send(run, "web.screenshot", ["path":URL(fileURLWithPath: path).appendingPathComponent("translator-\(skin)-\(theme).png").path])
+                let shot = await send(run, "web.screenshot", ["path":URL(fileURLWithPath: path).appendingPathComponent("translator-\(language)-\(theme).png").path])
                 XCTAssertEqual(shot.action, "exported")
             }
         }

@@ -6,39 +6,6 @@ import ToolboxCore
 import ToolboxUI
 
 final class PageView: NSView { override var isFlipped: Bool { true } }
-// Decorative layers stay behind the existing controls and are disabled in dark mode.
-class HostBackdrop: Surface {
-    enum Region { case workspace, sidebar, header }
-    var region: Region = .workspace
-    override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-        guard Style.skin != "minimal" else { return }
-        guard NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) != .darkAqua else { return }
-        let palette: (sidebarStart: UInt32, sidebarEnd: UInt32, workspaceStart: UInt32, workspaceEnd: UInt32, sidebarShape: UInt32, upperShape: UInt32, lowerShape: UInt32)
-        switch Style.skin {
-        case "clear-sky": palette = (0xE8EFF9, 0xF2F6FC, 0xEEF4FC, 0xFAFCFF, 0xD5E5FA, 0xDCE9FA, 0xE5EFFC)
-        case "warm-workbench": palette = (0xE8E4DA, 0xF2EFE8, 0xF0EDE5, 0xFAF8F3, 0xD8CDB9, 0xE4DAC9, 0xEAE2D4)
-        case "rose-white": palette = (0xEDE1E4, 0xF7F1F2, 0xF5EEF0, 0xFFFAFB, 0xEACCD5, 0xF1D5DD, 0xF4E1E6)
-        case "lavender": palette = (0xE5E0FC, 0xF0ECFF, 0xF0ECFF, 0xF8F6FF, 0xDAD1FF, 0xDCD1FF, 0xE6DEFF)
-        default: palette = (0xEDF1F7, 0xF7F9FC, 0xF2F6FC, 0xFFFFFF, 0xD9E5F8, 0xE0EAF9, 0xEBF1FA)
-        }
-        NSGraphicsContext.saveGraphicsState()
-        defer { NSGraphicsContext.restoreGraphicsState() }
-        NSBezierPath(rect: bounds).addClip()
-        if region == .sidebar {
-            NSGradient(starting: Style.color(palette.sidebarStart), ending: Style.color(palette.sidebarEnd))?.draw(in: bounds, angle: 90)
-            Style.color(palette.sidebarShape).withAlphaComponent(0.35).setFill()
-            NSBezierPath(ovalIn: CGRect(x: -170, y: -120, width: 310, height: 390)).fill()
-        } else {
-            NSGradient(starting: Style.color(palette.workspaceStart), ending: Style.color(palette.workspaceEnd))?.draw(in: bounds, angle: 90)
-            Style.color(palette.upperShape).withAlphaComponent(0.25).setFill()
-            NSBezierPath(ovalIn: CGRect(x: bounds.maxX - 220, y: bounds.maxY - 130, width: 340, height: 260)).fill()
-            Style.color(palette.lowerShape).withAlphaComponent(0.25).setFill()
-            NSBezierPath(ovalIn: CGRect(x: bounds.maxX - 145, y: bounds.maxY - 220, width: 340, height: 360)).fill()
-        }
-    }
-}
-
 /// A single owner prevents a delayed exit event from leaving multiple cards highlighted.
 final class LightAppHover: NSObject {
     private static weak var current: LightAppHover?
@@ -98,34 +65,42 @@ final class DiscoveryCard: Surface {
     override func viewWillMove(toWindow newWindow: NSWindow?) { hoverState.setHovered(false); super.viewWillMove(toWindow: newWindow) }
     override func draw(_ dirtyRect: NSRect) {
         color = hoverState.hovered ? Style.soft : Style.surface
-        guard Style.skin == "lavender", Style.colorIcons else { super.draw(dirtyRect); return }
-        NSGraphicsContext.saveGraphicsState()
-        let shadow = NSShadow(); shadow.shadowColor = Style.color(0x8062C2).withAlphaComponent(0.09)
-        shadow.shadowBlurRadius = 10; shadow.shadowOffset = CGSize(width: 0, height: -3); shadow.set()
-        color.setFill()
-        NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 12, yRadius: 12).fill()
-        NSGraphicsContext.restoreGraphicsState()
+        super.draw(dirtyRect)
     }
 }
 
-final class WindowHeader: HostBackdrop {
+final class WindowHeader: Surface {
+    private static let buttonTypes: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+
     override var mouseDownCanMoveWindow: Bool { true }
     override func layout() { super.layout(); centerWindowButtons() }
     override func setFrameOrigin(_ newOrigin: NSPoint) {
         super.setFrameOrigin(newOrigin); centerWindowButtons()
     }
     func centerWindowButtons() {
-        guard let window, !window.styleMask.contains(.fullScreen),
+        // Auto Layout can move a new header before sizing it. Leave AppKit's
+        // title bar and its sharing indicator intact until the header is measured.
+        guard !bounds.isEmpty, let window, !window.styleMask.contains(.fullScreen),
               let titlebar = window.standardWindowButton(.closeButton)?.superview,
-              let parent = titlebar.superview else { return }
-        let headerFrame = convert(bounds, to: parent)
-        var frame = titlebar.frame
-        frame.origin.y = headerFrame.minY; frame.size.height = headerFrame.height
-        if titlebar.frame != frame { titlebar.frame = frame }
-        for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+              !titlebar.bounds.isEmpty, let container = titlebar.superview, !container.bounds.isEmpty,
+              let frame = container.superview else { return }
+        // AppKit only hit-tests the buttons inside the native title bar container.
+        // Move it with the buttons so the taller header doesn't put them out of reach.
+        let centerY = convert(bounds, to: frame).midY
+        if container.frame.midY != centerY {
+            container.setFrameOrigin(NSPoint(x: container.frame.minX, y: centerY - container.frame.height / 2))
+        }
+        for (index, type) in Self.buttonTypes.enumerated() {
             guard let button = window.standardWindowButton(type) else { continue }
-            let center = convert(NSPoint(x: bounds.midX, y: bounds.midY), to: titlebar)
-            button.setFrameOrigin(NSPoint(x: button.frame.minX, y: center.y - button.frame.height / 2))
+            let center = convert(NSPoint(x: 30 + CGFloat(index * 20), y: bounds.midY), to: titlebar)
+            button.setFrameOrigin(NSPoint(x: center.x - button.frame.width / 2, y: center.y - button.frame.height / 2))
+        }
+    }
+
+    func containsWindowButton(at windowPoint: NSPoint) -> Bool {
+        Self.buttonTypes.contains { type in
+            guard let button = window?.standardWindowButton(type), !button.isHiddenOrHasHiddenAncestor else { return false }
+            return button.convert(button.bounds, to: nil).contains(windowPoint)
         }
     }
 }
@@ -137,7 +112,7 @@ final class LauncherTile: NSView, NSDraggingSource {
     var dragEnded: (() -> Void)?
     private let picture = NSImageView()
     private let icon: String
-    private let imageForState: (Bool, Bool) -> NSImage?
+    private let imageForState: (Bool) -> NSImage?
     private lazy var hoverState = LightAppHover(view: self) { [weak self] in self?.refreshImage(hovered: $0) }
     private static weak var clicked: LauncherTile?
     private var pressed = false {
@@ -146,33 +121,45 @@ final class LauncherTile: NSView, NSDraggingSource {
     private var dragged = false
     private var pressLocation = CGPoint.zero
     override var acceptsFirstResponder: Bool { true }
-    init(id: String, name: String, icon: String, imageForState: @escaping (Bool, Bool) -> NSImage?,
+    init(id: String, name: String, icon: String, summary: String = "", imageForState: @escaping (Bool) -> NSImage?,
          shortcut: (title: String, configured: Bool, help: String), shortcutUnavailable: Bool, showsShortcut: Bool) {
         self.id = id; self.icon = icon; self.imageForState = imageForState
-        super.init(frame: CGRect(x: 0, y: 0, width: 180, height: 70))
-        refreshImage(hovered: false); picture.translatesAutoresizingMaskIntoConstraints = false; addSubview(picture)
-        let text = label(name, size: 12, weight: .semibold)
-        text.lineBreakMode = .byTruncatingTail; text.maximumNumberOfLines = 1
-        let content = stack([text], spacing: 3)
-        if showsShortcut {
-            let keys = NSTextField(labelWithString: shortcut.title)
-            keys.font = .systemFont(ofSize: 11, weight: shortcut.configured ? .medium : .regular)
-            keys.textColor = shortcut.configured && !shortcutUnavailable ? Style.secondary : Style.muted
-            keys.lineBreakMode = .byTruncatingTail; keys.maximumNumberOfLines = 1
-            keys.identifier = NSUserInterfaceItemIdentifier("launcher.shortcut." + id)
-            if shortcutUnavailable {
-                keys.attributedStringValue = NSAttributedString(string: shortcut.title, attributes: [.font: keys.font!, .foregroundColor: Style.muted, .strikethroughStyle: NSUnderlineStyle.single.rawValue])
-            }
-            content.addArrangedSubview(keys); toolTip = shortcut.help; setAccessibilityHelp(shortcut.help)
+        super.init(frame: CGRect(x: 0, y: 0, width: 976, height: 50.5))
+        refreshImage(hovered: false)
+        picture.imageScaling = .scaleProportionallyUpOrDown
+        let text = label(name, size: 14.5, weight: .medium)
+        let description = label(summary, size: 14, secondary: true)
+        for field in [text, description] {
+            field.lineBreakMode = .byTruncatingTail; field.maximumNumberOfLines = 1
+            field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         }
-        content.translatesAutoresizingMaskIntoConstraints = false; addSubview(content)
+        for view in [picture, text, description] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false; addSubview(view)
+            view.centerYAnchor.constraint(equalTo: centerYAnchor).isActive = true
+        }
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 70),
-            picture.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14), picture.centerYAnchor.constraint(equalTo: centerYAnchor),
-            picture.widthAnchor.constraint(equalToConstant: 40), picture.heightAnchor.constraint(equalToConstant: 40),
-            content.leadingAnchor.constraint(equalTo: picture.trailingAnchor, constant: 12), content.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
-            content.centerYAnchor.constraint(equalTo: centerYAnchor)
+            heightAnchor.constraint(equalToConstant: 50.5),
+            picture.leadingAnchor.constraint(equalTo: leadingAnchor, constant: LauncherColumns.icon),
+            picture.widthAnchor.constraint(equalToConstant: 32), picture.heightAnchor.constraint(equalToConstant: 32),
+            text.leadingAnchor.constraint(equalTo: picture.trailingAnchor, constant: 11),
+            text.trailingAnchor.constraint(equalTo: description.leadingAnchor, constant: -16),
+            description.leadingAnchor.constraint(equalTo: leadingAnchor, constant: LauncherColumns.description)
         ])
+        if showsShortcut {
+            let keys = ShortcutLabel(shortcut.title, configured: shortcut.configured, unavailable: shortcutUnavailable)
+            keys.identifier = NSUserInterfaceItemIdentifier("launcher.shortcut." + id)
+            keys.translatesAutoresizingMaskIntoConstraints = false; addSubview(keys)
+            NSLayoutConstraint.activate([
+                keys.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -LauncherColumns.trailing),
+                keys.centerYAnchor.constraint(equalTo: centerYAnchor),
+                description.trailingAnchor.constraint(equalTo: keys.leadingAnchor, constant: -20)
+            ])
+            toolTip = [name, summary, shortcut.help].filter { !$0.isEmpty }.joined(separator: "\n")
+            setAccessibilityHelp(shortcut.help)
+        } else {
+            description.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -LauncherColumns.trailing).isActive = true
+            toolTip = [name, summary].joined(separator: "\n")
+        }
         setAccessibilityLabel(name); setAccessibilityRole(.button)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -209,19 +196,19 @@ final class LauncherTile: NSView, NSDraggingSource {
         }
         super.viewWillMove(toWindow: newWindow)
     }
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        refreshImage(hovered: hoverState.hovered)
-    }
     private func refreshImage(hovered: Bool) {
-        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        picture.image = imageForState(hovered, dark) ?? Assets.toolImage(icon, hovered: hovered)
+        picture.image = imageForState(hovered) ?? Assets.toolImage(icon, hovered: hovered)
             ?? NSImage(systemSymbolName: "shippingbox", accessibilityDescription: nil)
     }
     override func draw(_ dirtyRect: NSRect) {
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 10, yRadius: 10)
-        (pressed ? Style.adaptive(0xDDE9FF, 0x283B60, rose: 0xECD4DA, lavender: 0xE0D5FF, minimal: (0xE8E8E8, 0x424242)) : hoverState.hovered ? Style.soft : Style.surface).setFill(); path.fill()
-        (pressed ? Style.adaptive(0xA9C6FC, 0x5073AB, rose: 0xD5A8B5, lavender: 0xBFA7FF, minimal: (0x8A8A8A, 0x808080)) : Style.line).setStroke(); path.stroke()
+        if pressed || hoverState.hovered {
+            (pressed ? Style.adaptive(0xDDE9FF, 0x324A6D) : Style.selection).setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: 7, yRadius: 7).fill()
+        }
+        Style.line.setFill()
+        NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill()
+        Assets.draw("drag", in: NSRect(x: 11, y: bounds.midY - 8, width: 16, height: 16),
+                    color: hoverState.hovered ? Style.blue : Style.adaptive(0xB2BDCE, 0x778598))
     }
     override func mouseDown(with event: NSEvent) {
         Self.clicked = self
@@ -261,7 +248,7 @@ final class LauncherTile: NSView, NSDraggingSource {
     }
 }
 
-private final class LauncherGrid: NSStackView {
+private final class LauncherList: NSStackView {
     var preview: ((LauncherTile, NSPoint) -> Bool)?
     var drop: (() -> Bool)?
     var cancel: (() -> Void)?
@@ -289,7 +276,7 @@ final class HostWindow: NSWindow {
     var page = "home"
     private var settingsReturnPage = "my"
     var query = ""
-    var permissionLabels: [SystemPermission: NSTextField] = [:]
+    var permissionButtons: [SystemPermission: ActionButton] = [:]
     var welcome = WelcomeSelection()
     var marketView = MarketViewState()
     var marketCategory = 0
@@ -311,9 +298,10 @@ final class HostWindow: NSWindow {
     var homeResults: NSStackView?
     private weak var homeSearchHeader: NSTextField?
     private weak var homeSuggestions: NSStackView?
-    private weak var addHomeTile: NSView?
+    private weak var homeCount: NSTextField?
+    private weak var homeColumns: NSView?
+    weak var homeReorderHint: NSView?
     private var homeTiles: [String: LauncherTile] = [:]
-    private var homeRows: [NSStackView] = []
     private var visibleHomeIDs: [String]?
     private var previewMove: (source: String, target: String)?
     private let homeIcons = NSCache<NSString, NSImage>()
@@ -337,10 +325,11 @@ final class HostWindow: NSWindow {
         self.host = host; self.loadHomeIcon = loadHomeIcon
         super.init(contentRect: CGRect(x: 0, y: 0, width: 1040, height: 700), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         homeIcons.countLimit = 128
+        isRestorable = false
         title = Self.productName; titleVisibility = .hidden; titlebarAppearsTransparent = true
         minSize = CGSize(width: 900, height: 600); isReleasedWhenClosed = false
         collectionBehavior = .fullScreenNone
-        NotificationCenter.default.addObserver(self, selector: #selector(refreshPermissionLabels(_:)), name: NSApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshPermissionButtons(_:)), name: NSApplication.didBecomeActiveNotification, object: nil)
         if host.runtime != nil, host.market.needsWelcome { page = "welcome" }
         center(); render()
         WindowPlacement.remember(self, directory: host.runtime.dataRoot.appendingPathComponent("window-state", isDirectory: true))
@@ -387,7 +376,9 @@ final class HostWindow: NSWindow {
         if page == "home", event.type == .mouseMoved {
             LauncherTile.trackPointer(in: self, at: event.locationInWindow)
         }
-        if let header = windowHeader, handleTitlebarDrag(event, in: header.convert(header.bounds, to: nil)) { return }
+        if event.type == .leftMouseDown, let header = windowHeader,
+           !header.containsWindowButton(at: event.locationInWindow),
+           handleTitlebarDrag(event, in: header.convert(header.bounds, to: nil)) { return }
         super.sendEvent(event)
     }
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -402,7 +393,7 @@ final class HostWindow: NSWindow {
         let editing = search?.currentEditor() as? NSTextView
         let selection = renderedPage == page && firstResponder === editing ? editing?.selectedRange() : nil
         acceptsMouseMovedEvents = page == "home"
-        homeTiles.removeAll(); homeRows.removeAll(); visibleHomeIDs = nil; previewMove = nil
+        homeTiles.removeAll(); visibleHomeIDs = nil; previewMove = nil
         if let inputSourceObserver { DistributedNotificationCenter.default().removeObserver(inputSourceObserver); self.inputSourceObserver = nil }
         inputRuleFilter = nil
         let preserve = renderedPage == page
@@ -410,18 +401,16 @@ final class HostWindow: NSWindow {
         let innerOffset = preserve ? settingsScroll?.contentView.bounds.origin : nil
         renderedPage = page
         if let observer { NotificationCenter.default.removeObserver(observer); self.observer = nil }
-        categories.removeAll(); categoryButtons.removeAll(); permissionLabels.removeAll()
+        categories.removeAll(); categoryButtons.removeAll(); permissionButtons.removeAll()
         settingsBody = nil; categoryList = nil; settingsScroll = nil
         search = nil; homeResults = nil; marketResults = nil; replyResults = nil
-        let root = HostBackdrop(Style.workspace); root.wantsLayer = true; contentView = root
-        let header = WindowHeader(Style.surface); header.region = .header; windowHeader = header; header.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(header)
-        let caption = label(Self.productName, size: 12, secondary: true)
-        caption.translatesAutoresizingMaskIntoConstraints = false; header.addSubview(caption)
+        let root = Surface(Style.workspace); root.wantsLayer = true; contentView = root
+        let header = makeWindowHeader()
+        windowHeader = header; header.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(header)
         NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: root.topAnchor), header.leadingAnchor.constraint(equalTo: root.leadingAnchor), header.trailingAnchor.constraint(equalTo: root.trailingAnchor), header.heightAnchor.constraint(equalToConstant: 44),
-            caption.centerXAnchor.constraint(equalTo: header.centerXAnchor), caption.centerYAnchor.constraint(equalTo: header.centerYAnchor)
+            header.topAnchor.constraint(equalTo: root.topAnchor), header.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: root.trailingAnchor)
         ])
-        line(in: header)
         if page == "welcome" {
             renderWelcome(in: root, below: header)
             root.layoutSubtreeIfNeeded()
@@ -431,96 +420,14 @@ final class HostWindow: NSWindow {
             }
             return
         }
-        let aboutButton = ActionButton("", symbol: "info") { [weak self] in self?.navigate("about") }
-        aboutButton.iconOnly = true; aboutButton.glyphSize = 16
-        aboutButton.widthAnchor.constraint(equalToConstant: LightAppWindowChrome.buttonSize.width).isActive = true
-        aboutButton.heightAnchor.constraint(equalToConstant: LightAppWindowChrome.buttonSize.height).isActive = true
-        aboutButton.identifier = NSUserInterfaceItemIdentifier("host.about")
-        aboutButton.toolTip = t("关于我们", "About us"); aboutButton.setAccessibilityLabel(aboutButton.toolTip)
-        let settings = LightAppWindowChrome.settingsButton(english: host.context["language"] == "en") { [weak self] in self?.navigate("general") }
-        settings.identifier = NSUserInterfaceItemIdentifier("host.general-settings")
-        settings.toolTip = t("通用设置", "General settings"); settings.setAccessibilityLabel(settings.toolTip)
-        let headerActions = stack([aboutButton, settings], vertical: false, spacing: 8)
-        headerActions.translatesAutoresizingMaskIntoConstraints = false; header.addSubview(headerActions)
-        let sidebar = HostBackdrop(Style.sidebar); sidebar.region = .sidebar; sidebar.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(sidebar)
-        NSLayoutConstraint.activate([
-            headerActions.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -12), headerActions.centerYAnchor.constraint(equalTo: header.centerYAnchor),
-            sidebar.leadingAnchor.constraint(equalTo: root.leadingAnchor), sidebar.topAnchor.constraint(equalTo: header.bottomAnchor), sidebar.bottomAnchor.constraint(equalTo: root.bottomAnchor), sidebar.widthAnchor.constraint(equalToConstant: 208)
-        ])
-        let brand = stack([Assets.brand(size: 38), label(Self.productName, size: 18, weight: .semibold)], vertical: false, spacing: 10)
-        brand.translatesAutoresizingMaskIntoConstraints = false; sidebar.addSubview(brand)
-        let nav = stack([], spacing: 5); nav.translatesAutoresizingMaskIntoConstraints = false; sidebar.addSubview(nav)
-        let active = page.hasPrefix("details:") ? marketView.detailsOrigin : ["home", "discover", "statistics"].contains(page) ? page : "my"
-        for (id, zh, en, icon) in [("home", "首页", "Home", "home"), ("discover", "发现", "Discover", "compass"), ("statistics", "统计", "Statistics", "chart"), ("my", "我的", "My", "user")] {
-            let button = ActionButton(t(zh, en), symbol: icon) { [weak self] in self?.navigate(id) }
-            button.tone = .navigation; button.selected = id == active; button.font = .systemFont(ofSize: 14, weight: id == active ? .semibold : .regular)
-            button.heightAnchor.constraint(equalToConstant: 44).isActive = true; nav.addArrangedSubview(button)
-            button.widthAnchor.constraint(equalTo: nav.widthAnchor).isActive = true
-        }
-        let footerRowHeight: CGFloat = 32
-        let footerIconSize: CGFloat = 15
-        let footerLabelSpacing: CGFloat = 4
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? t("开发版", "Development")
-        let appInfo = stack([
-            IconView("box", size: footerIconSize, color: Style.muted),
-            label("\(Self.productName) \(version)", size: 12, secondary: true)
-        ], vertical: false, spacing: footerLabelSpacing)
-        let followButton = NSButton(title: t("公众号：AI造物说", "WeChat: AI造物说"), target: self, action: #selector(showWechatQRCode(_:)))
-        followButton.isBordered = false
-        followButton.attributedTitle = NSAttributedString(string: followButton.title, attributes: [
-            .font: NSFont(name: "PingFangSC-Regular", size: 12) ?? .systemFont(ofSize: 12), .foregroundColor: Style.secondary
-        ])
-        followButton.image = NSImage(size: NSSize(width: footerIconSize, height: footerIconSize), flipped: false) { rect in
-            Assets.draw("wechat", in: rect, color: Style.muted)
-            return true
-        }
-        followButton.image?.cacheMode = .never
-        followButton.imagePosition = .imageLeading
-        followButton.toolTip = t("显示公众号二维码", "Show the WeChat QR code")
-        let branchIcon = NSImageView()
-        branchIcon.image = NSImage(systemSymbolName: "arrow.triangle.branch", accessibilityDescription: nil)
-        branchIcon.contentTintColor = Style.muted
-        NSLayoutConstraint.activate([
-            branchIcon.widthAnchor.constraint(equalToConstant: footerIconSize),
-            branchIcon.heightAnchor.constraint(equalToConstant: footerIconSize)
-        ])
-        let repositoryLabel = stack([
-            branchIcon,
-            label(t("开源仓库：", "Open source:"), size: 12, secondary: true)
-        ], vertical: false, spacing: footerLabelSpacing)
-        let repositories = stack([
-            repositoryLabel,
-            repositoryButton("Gitee", url: URL(string: "https://gitee.com/zhidapro/zbox-mac")!, tint: Style.adaptive(0xC71D23, 0xFF686E)),
-            repositoryButton("GitHub", url: URL(string: "https://github.com/zhidapro/zbox-mac")!, tint: Style.adaptive(0x0969DA, 0x58A6FF))
-        ], vertical: false, spacing: 4)
-        let update = ActionButton(t("下载并安装更新", "Download and install update"), symbol: "download", primary: true) { [weak self] in self?.host.updater.start() }
-        update.backgroundInset = 4; update.glyphSize = 14
-        update.iconOnly = true; update.identifier = NSUserInterfaceItemIdentifier("app.update")
-        update.widthAnchor.constraint(equalToConstant: footerRowHeight).isActive = true; update.heightAnchor.constraint(equalToConstant: footerRowHeight).isActive = true
-        updateButton = update; refreshUpdate()
-        let versionRow = stack([appInfo, NSView(), update], vertical: false, spacing: 6)
-        let footerRows = [followButton, repositories, versionRow] as [NSView]
-        let sidebarFooter = stack(footerRows, spacing: 0)
-        NSLayoutConstraint.activate(footerRows.map { $0.heightAnchor.constraint(equalToConstant: footerRowHeight) })
-        versionRow.widthAnchor.constraint(equalTo: sidebarFooter.widthAnchor).isActive = true
-        sidebarFooter.translatesAutoresizingMaskIntoConstraints = false; sidebar.addSubview(sidebarFooter)
-        NSLayoutConstraint.activate([
-            brand.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 24), brand.topAnchor.constraint(equalTo: sidebar.topAnchor, constant: 29),
-            nav.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 15), nav.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -15), nav.topAnchor.constraint(equalTo: brand.bottomAnchor, constant: 30),
-            sidebarFooter.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 16), sidebarFooter.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -12), sidebarFooter.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor, constant: -23)
-        ])
-        line(in: sidebar, horizontal: false)
-        let footerDivider = Surface(Style.line); footerDivider.translatesAutoresizingMaskIntoConstraints = false; sidebar.addSubview(footerDivider)
-        NSLayoutConstraint.activate([footerDivider.heightAnchor.constraint(equalToConstant: 1), footerDivider.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 15), footerDivider.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -15), footerDivider.bottomAnchor.constraint(equalTo: sidebarFooter.topAnchor, constant: -16)])
-
-        let body = stack([], spacing: 23); body.translatesAutoresizingMaskIntoConstraints = false
+        let body = stack([], spacing: 24); body.translatesAutoresizingMaskIntoConstraints = false
         if page == "general" || host.runtime.names[page] != nil {
             scroll = nil
             root.addSubview(body)
             NSLayoutConstraint.activate([
-                body.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: 38),
-                body.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -38),
-                body.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 32),
+                body.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 32),
+                body.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -32),
+                body.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 24),
                 body.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -12)
             ])
             let previousSection = selectedSection
@@ -540,28 +447,42 @@ final class HostWindow: NSWindow {
         let document = PageView(); scroll.documentView = document; document.translatesAutoresizingMaskIntoConstraints = false
         document.addSubview(body)
         let pageHeader = stack([], spacing: body.spacing)
-        let hasPageHeader = page == "discover" || page == "statistics"
+        let hasPageHeader = ["home", "my", "discover", "statistics"].contains(page)
         if hasPageHeader {
             pageHeader.translatesAutoresizingMaskIntoConstraints = false
-            root.addSubview(pageHeader, positioned: .below, relativeTo: scroll)
+            root.addSubview(pageHeader)
             NSLayoutConstraint.activate([
-                pageHeader.leadingAnchor.constraint(equalTo: scroll.leadingAnchor, constant: 38),
-                pageHeader.trailingAnchor.constraint(equalTo: scroll.trailingAnchor, constant: -38),
-                pageHeader.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 32)
+                pageHeader.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 32),
+                pageHeader.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -32),
+                pageHeader.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 24)
             ])
         }
-        let headerGap: CGFloat = hasPageHeader ? 12 : 0
+        let hasFooter = ["home", "discover", "my"].contains(page)
+        if hasFooter {
+            let footer = page == "home" ? homeFooter() : marketFooter(discover: page == "discover")
+            footer.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(footer)
+            let divider = Surface(Style.line); divider.translatesAutoresizingMaskIntoConstraints = false; footer.addSubview(divider)
+            NSLayoutConstraint.activate([
+                footer.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 32),
+                footer.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -32),
+                footer.bottomAnchor.constraint(equalTo: root.bottomAnchor), footer.heightAnchor.constraint(equalToConstant: page == "discover" ? 58 : 59),
+                divider.topAnchor.constraint(equalTo: footer.topAnchor), divider.heightAnchor.constraint(equalToConstant: 1),
+                divider.leadingAnchor.constraint(equalTo: footer.leadingAnchor), divider.trailingAnchor.constraint(equalTo: footer.trailingAnchor),
+                scroll.bottomAnchor.constraint(equalTo: footer.topAnchor)
+            ])
+        } else { scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor).isActive = true }
+        let headerGap: CGFloat = page == "discover" ? 17 : page == "statistics" ? 24 : 0
         NSLayoutConstraint.activate([
-            scroll.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor), scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             scroll.topAnchor.constraint(equalTo: hasPageHeader ? pageHeader.bottomAnchor : header.bottomAnchor, constant: headerGap),
-            scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
-            body.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 38), body.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -38),
-            body.topAnchor.constraint(equalTo: document.topAnchor, constant: hasPageHeader ? body.spacing - headerGap : 32),
-            body.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -24)
+            body.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 32),
+            body.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -32),
+            body.topAnchor.constraint(equalTo: document.topAnchor, constant: hasPageHeader ? 0 : 24),
+            body.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: hasFooter ? 0 : -24)
         ])
-        if page == "home" { home(body) }
-        else if page == "my" { my(body) }
+        if page == "home" { home(body, header: pageHeader) }
+        else if page == "my" { my(body, header: pageHeader) }
         else if page == "discover" { discover(body, header: pageHeader) }
         else if page.hasPrefix("details:") { pluginDetails(body, id: String(page.dropFirst(8))) }
         else if page == "statistics" { statistics(body, header: pageHeader) }
@@ -595,18 +516,27 @@ final class HostWindow: NSWindow {
         let search = SearchField(); search.placeholderString = placeholder; search.stringValue = value
         search.target = self; search.action = action; search.sendsWholeSearchString = false; search.sendsSearchStringImmediately = true; search.controlSize = .large
         search.setAccessibilityLabel(placeholder)
-        search.widthAnchor.constraint(equalToConstant: 270).isActive = true
-        search.heightAnchor.constraint(equalToConstant: 32).isActive = true
+        search.font = .systemFont(ofSize: 13.5)
+        search.widthAnchor.constraint(equalToConstant: 232).isActive = true
+        search.heightAnchor.constraint(equalToConstant: 36).isActive = true
         return search
     }
-    func home(_ body: NSStackView) {
+    func home(_ body: NSStackView, header: NSStackView) {
         let search = searchField(t("搜索轻应用", "Search light apps"), value: homeQuery, action: #selector(searchHome(_:))); self.search = search
-        let hint = host.runtime.states.values.contains(where: \.installed)
-            ? t("单击图标打开轻应用，拖动可调整顺序。", "Click to open a light app. Drag to reorder.")
-            : t("在这里打开你安装的轻应用。", "Open the light apps you install here.")
-        add(stack([heading(t("首页", "Home"), hint), NSView(), search], vertical: false, spacing: 20), to: body)
-        let results = LauncherGrid()
-        results.orientation = .vertical; results.alignment = .leading; results.spacing = 10
+        let count = label("", size: 16); count.textColor = Style.muted; homeCount = count
+        let title = stack([label(t("轻应用", "Light apps"), size: 24, weight: .semibold), count], vertical: false, spacing: 8)
+        title.alignment = .firstBaseline
+        let bar = stack([title, NSView(), search, addLightAppTile()], vertical: false, spacing: 12)
+        bar.heightAnchor.constraint(equalToConstant: 36).isActive = true; add(bar, to: header)
+        let headings = launcherHeadings(showsShortcut: host.preferences.showHomeShortcuts != false)
+        // Keep the title-to-results gap even when the list has no column headings.
+        header.spacing = 0
+        let top = NSView(); top.heightAnchor.constraint(equalToConstant: 24).isActive = true
+        add(top, to: header)
+        homeColumns = headings; add(headings, to: header)
+        body.spacing = 16
+        let results = LauncherList()
+        results.orientation = .vertical; results.alignment = .leading; results.spacing = 0
         results.registerForDraggedTypes([LauncherTile.type])
         results.preview = { [weak self] in self?.previewHomeDrag($0, at: $1) ?? false }
         results.drop = { [weak self] in self?.finishHomeDrag(commit: true) ?? false }
@@ -655,6 +585,9 @@ final class HostWindow: NSWindow {
         }
         let names = host.runtime.names
         let ids = installed.filter { matchesMarketApp($0, query: homeQuery, name: names[$0]) }
+        homeCount?.stringValue = String(ids.count)
+        homeReorderHint?.isHidden = ids.count < 2
+        homeColumns?.isHidden = ids.isEmpty || !homeQuery.isEmpty
         let searching = !homeQuery.isEmpty
         homeSearchHeader?.isHidden = !searching || ids.isEmpty
         homeSearchHeader?.stringValue = t("已安装", "Installed") + " · \(ids.count)"
@@ -669,7 +602,12 @@ final class HostWindow: NSWindow {
                 ? (title: t("已停用 · 设置", "Disabled · Settings"), configured: false, help: t("可打开设置。", "Open settings."))
                 : homeShortcut(id)
             let manifest = host.runtime.manifests[id], root = host.runtime.package(id)
-            let tile = LauncherTile(id: id, name: marketName(id, installed: names[id]), icon: HostTools.icons[id] ?? "box", imageForState: { [weak self] hovered, dark in self?.homeImage(manifest, root: root, hovered: hovered, dark: dark) }, shortcut: shortcut, shortcutUnavailable: shortcut.configured && host.shortcutFailures[id] != nil, showsShortcut: showsShortcuts)
+            let summary = HostTools.byID[id].map(marketCaption) ?? manifest?.summary ?? ""
+            let tile = LauncherTile(id: id, name: marketName(id, installed: names[id]), icon: HostTools.icons[id] ?? "box",
+                                    summary: summary, imageForState: { [weak self] hovered in
+                if let icon = HostTools.byID[id]?.icon, let image = Assets.toolImage(icon, hovered: hovered) { return image }
+                return self?.homeImage(manifest, root: root, hovered: hovered)
+            }, shortcut: shortcut, shortcutUnavailable: shortcut.configured && host.shortcutFailures[id] != nil, showsShortcut: showsShortcuts)
             tile.open = { [weak self] in self?.host.launchHomeTool(id) }
             tile.dragEnded = { [weak self] in _ = self?.finishHomeDrag(commit: false) }
             homeTiles[id] = tile
@@ -682,9 +620,9 @@ final class HostWindow: NSWindow {
         guard let ids = visibleHomeIDs, let from = ids.firstIndex(of: source.id), homeTiles[source.id] === source,
               let body = homeResults else { return false }
         body.layoutSubtreeIfNeeded()
-        let slots = homeRows.flatMap(\.arrangedSubviews).prefix(ids.count)
+        let slots = body.arrangedSubviews
         guard let to = slots.firstIndex(where: {
-            $0.convert($0.bounds, to: nil).insetBy(dx: -5, dy: -5).contains(location)
+            $0.convert($0.bounds, to: nil).contains(location)
         }) else { _ = finishHomeDrag(commit: false); return false }
         if previewMove?.source == source.id && previewMove?.target == ids[to] { return true }
         var preview = ids
@@ -708,37 +646,23 @@ final class HostWindow: NSWindow {
     }
 
     private func layoutHomeTiles(_ ids: [String], in body: NSStackView) {
-        let canAdd = !ids.isEmpty && homeQuery.isEmpty && host.market.ids.contains { host.runtime.states[$0]?.installed != true }
-        let rowCount = (ids.count + (canAdd ? 1 : 0) + 2) / 3
-        while homeRows.count > rowCount { homeRows.removeLast().removeFromSuperview() }
-        for index in 0..<rowCount {
-            if index == homeRows.count {
-                let row = stack([], vertical: false, spacing: 10)
-                row.distribution = .fillEqually; homeRows.append(row); add(row, to: body)
-            }
-            let row = homeRows[index]
-            for column in 0..<3 {
-                let position = index * 3 + column
-                let tile: NSView?
-                if position < ids.count {
-                    tile = homeTiles[ids[position]]
-                } else if canAdd && position == ids.count {
-                    tile = addHomeTile ?? addLightAppTile()
-                    addHomeTile = tile
-                } else { tile = nil }
-                let current = row.arrangedSubviews.indices.contains(column) ? row.arrangedSubviews[column] : nil
-                if let current, tile === current || (tile == nil && !(current is LauncherTile) && current !== addHomeTile) { continue }
-                current?.removeFromSuperview()
-                tile?.removeFromSuperview()
-                row.insertArrangedSubview(tile ?? NSView(), at: column)
-            }
+        let visible = Set(ids)
+        for case let row as LauncherTile in body.arrangedSubviews where !visible.contains(row.id) {
+            row.removeFromSuperview()
+        }
+        for (index, id) in ids.enumerated() {
+            guard let tile = homeTiles[id] else { continue }
+            if index < body.arrangedSubviews.count, body.arrangedSubviews[index] === tile { continue }
+            tile.removeFromSuperview()
+            body.insertArrangedSubview(tile, at: index)
+            tile.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
         }
     }
     func invalidateHomeIcons() { homeIcons.removeAllObjects() }
 
     private static func readHomeIcon(_ file: URL) -> NSImage? {
         guard file.pathExtension.lowercased() == "png" else { return NSImage(contentsOf: file) }
-        // Keep 3x pixels for the 40 pt tile without retaining full-size PNGs.
+        // Decode once at icon resolution, including for imported high-resolution PNGs.
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
               let bitmap = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -748,7 +672,7 @@ final class HostWindow: NSWindow {
         return NSImage(cgImage: bitmap, size: .zero)
     }
 
-    private func homeImage(_ manifest: Manifest?, root: URL, hovered: Bool, dark: Bool) -> NSImage? {
+    private func homeImage(_ manifest: Manifest?, root: URL, hovered: Bool) -> NSImage? {
         guard let manifest else { return nil }
         func load(_ path: String?) -> NSImage? {
             guard let path else { return nil }
@@ -761,11 +685,11 @@ final class HostWindow: NSWindow {
             homeIcons.setObject(image, forKey: key)
             return image
         }
-        return load(manifest.iconPath(skin: Style.skin, dark: dark, hovered: hovered))
-            ?? load(manifest.iconPath(skin: "classic", dark: false, hovered: hovered))
-            ?? (hovered ? homeImage(manifest, root: root, hovered: false, dark: dark) : nil)
+        return load(manifest.iconPath(hovered: hovered))
+            ?? (hovered ? homeImage(manifest, root: root, hovered: false) : nil)
     }
     func pluginImage(_ id: String, hovered: Bool = false) -> NSImage? {
+        if let icon = HostTools.byID[id]?.icon, let image = Assets.toolImage(icon, hovered: hovered) { return image }
         guard let manifest = host.runtime.manifests[id] else { return nil }
         return Assets.packageImage(manifest, root: host.runtime.package(id), hovered: hovered)
     }
@@ -784,22 +708,33 @@ final class HostWindow: NSWindow {
         }
     }
     func backAndSearch(_ body: NSStackView, title: String, subtitle: String) {
-        back(body)
         let search = searchField(t("搜索本页设置", "Search this page"), value: query, action: #selector(searchPage(_:))); self.search = search
-        add(stack([heading(title, subtitle), NSView(), search], vertical: false, spacing: 20), to: body)
-        let categoryBox = NSView(); categoryBox.widthAnchor.constraint(equalToConstant: 144).isActive = true
+        if page == "general" {
+            let goBack = ActionButton(t("返回我的", "Back to My"), symbol: "back") { [weak self] in self?.navigate("my") }
+            goBack.iconOnly = true; goBack.tone = .ghost; goBack.glyphSize = 21; goBack.toolTip = goBack.title
+            goBack.widthAnchor.constraint(equalToConstant: 22).isActive = true
+            let heading = label(title, size: 24, weight: .semibold); heading.toolTip = subtitle
+            let bar = stack([goBack, heading, NSView(), search], vertical: false, spacing: 12)
+            bar.heightAnchor.constraint(equalToConstant: 36).isActive = true; add(bar, to: body)
+        } else {
+            back(body)
+            add(stack([heading(title, subtitle), NSView(), search], vertical: false, spacing: 20), to: body)
+        }
+        let categoryBox = NSView()
+        let columnWidth: CGFloat = host.context["language"] == "en" ? 210 : 197
+        categoryBox.widthAnchor.constraint(equalToConstant: columnWidth).isActive = true
         let links = stack([], spacing: 6); links.translatesAutoresizingMaskIntoConstraints = false; categoryBox.addSubview(links)
-        NSLayoutConstraint.activate([links.leadingAnchor.constraint(equalTo: categoryBox.leadingAnchor), links.trailingAnchor.constraint(equalTo: categoryBox.trailingAnchor, constant: -8), links.topAnchor.constraint(equalTo: categoryBox.topAnchor)])
+        NSLayoutConstraint.activate([links.leadingAnchor.constraint(equalTo: categoryBox.leadingAnchor), links.trailingAnchor.constraint(equalTo: categoryBox.trailingAnchor, constant: -19), links.topAnchor.constraint(equalTo: categoryBox.topAnchor)])
         line(in: categoryBox, horizontal: false)
         let settingsScroll = NSScrollView(); settingsScroll.hasVerticalScroller = true; settingsScroll.autohidesScrollers = true; settingsScroll.scrollerStyle = .overlay; settingsScroll.drawsBackground = false
         let document = PageView(); settingsScroll.documentView = document; document.translatesAutoresizingMaskIntoConstraints = false
-        let details = stack([], spacing: 28); details.translatesAutoresizingMaskIntoConstraints = false; document.addSubview(details)
-        NSLayoutConstraint.activate([document.widthAnchor.constraint(equalTo: settingsScroll.contentView.widthAnchor), details.topAnchor.constraint(equalTo: document.topAnchor), details.leadingAnchor.constraint(equalTo: document.leadingAnchor), details.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -8), details.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -16)])
-        let surface = stack([categoryBox, settingsScroll], vertical: false, spacing: 30); surface.alignment = .top
+        let details = stack([], spacing: page == "general" ? 21 : 28); details.translatesAutoresizingMaskIntoConstraints = false; document.addSubview(details)
+        NSLayoutConstraint.activate([document.widthAnchor.constraint(equalTo: settingsScroll.contentView.widthAnchor), details.topAnchor.constraint(equalTo: document.topAnchor), details.leadingAnchor.constraint(equalTo: document.leadingAnchor), details.trailingAnchor.constraint(equalTo: document.trailingAnchor), details.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -16)])
+        let surface = stack([categoryBox, settingsScroll], vertical: false, spacing: 32); surface.alignment = .top
         add(surface, to: body)
         categoryBox.heightAnchor.constraint(equalTo: surface.heightAnchor).isActive = true
         settingsScroll.heightAnchor.constraint(equalTo: surface.heightAnchor).isActive = true
-        settingsScroll.widthAnchor.constraint(equalTo: surface.widthAnchor, constant: -174).isActive = true
+        settingsScroll.widthAnchor.constraint(equalTo: surface.widthAnchor, constant: -columnWidth - 32).isActive = true
         settingsBody = details; categoryList = links; self.settingsScroll = settingsScroll
     }
     @objc func searchPage(_ field: NSSearchField) {
@@ -808,7 +743,7 @@ final class HostWindow: NSWindow {
         guard value != query else { return }
         query = value; selectedSection = nil; replyResults = nil
         if let observer { NotificationCenter.default.removeObserver(observer); self.observer = nil }
-        categories.removeAll(); categoryButtons.removeAll(); permissionLabels.removeAll()
+        categories.removeAll(); categoryButtons.removeAll(); permissionButtons.removeAll()
         for stack in [settingsBody, categoryList].compactMap({ $0 }) {
             stack.arrangedSubviews.forEach { stack.removeArrangedSubview($0); $0.removeFromSuperview() }
         }
@@ -838,20 +773,24 @@ final class HostWindow: NSWindow {
     func section(_ title: String, subtitle: String, rows: [(String, String, NSView)], applicationShortcuts: Bool = false) {
         let filtered = rows.filter { matches(title + " " + subtitle + " " + $0.0 + " " + $0.1) }
         guard !filtered.isEmpty, let target = settingsBody else { return }
-        let group = stack([], spacing: 8)
-        if !categories.isEmpty { let divider = Surface(Style.line); divider.heightAnchor.constraint(equalToConstant: 1).isActive = true; add(divider, to: group); group.setCustomSpacing(28, after: divider) }
-        let heading = label(title, size: 18, weight: .semibold)
-        if let (glyph, color) = generalGroupIcon(title) {
-            group.addArrangedSubview(stack([IconView(glyph, size: 21, color: color), heading], vertical: false, spacing: 10))
-        } else { group.addArrangedSubview(heading) }
-        group.addArrangedSubview(label(subtitle, size: 12, secondary: true))
-        group.setCustomSpacing(24, after: group.arrangedSubviews.last!)
+        let group = stack([], spacing: page == "general" ? 0 : 12)
+        if page == "general" {
+            let heading = label(title, size: 15, weight: .medium)
+            let bar = stack([heading, NSView()], vertical: false, spacing: 0)
+            bar.edgeInsets = NSEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
+            bar.toolTip = subtitle; bar.setAccessibilityHelp(subtitle)
+            add(listHeader(bar, height: 37), to: group)
+        } else {
+            group.addArrangedSubview(label(title, size: 18, weight: .semibold))
+            group.addArrangedSubview(label(subtitle, size: 12, secondary: true))
+        }
         add(rowGroup(filtered, applicationShortcuts: applicationShortcuts), to: group); add(group, to: target); categories[title] = group
     }
     func rowGroup(_ rows: [(String, String, NSView)], icons: [String] = [], applicationShortcuts: Bool = false) -> NSView {
-        let panel = Surface(Style.surface, border: Style.line, radius: 9)
+        let panel = Surface(Style.surface, border: page == "general" ? nil : Style.line, radius: 9)
+        let inset: CGFloat = page == "general" ? 0 : 19
         let contents = stack([], spacing: 0); contents.translatesAutoresizingMaskIntoConstraints = false; panel.addSubview(contents)
-        NSLayoutConstraint.activate([contents.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 19), contents.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -19), contents.topAnchor.constraint(equalTo: panel.topAnchor), contents.bottomAnchor.constraint(equalTo: panel.bottomAnchor)])
+        NSLayoutConstraint.activate([contents.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: inset), contents.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -inset), contents.topAnchor.constraint(equalTo: panel.topAnchor), contents.bottomAnchor.constraint(equalTo: panel.bottomAnchor)])
         for (index, item) in rows.enumerated() {
             add(row(item.0, applicationShortcuts ? "" : item.1, item.2, icon: index < icons.count ? icons[index] : nil, leadingIcon: applicationShortcuts ? applicationIcon(item.1) : nil), to: contents)
             if index < rows.count - 1 { let divider = Surface(Style.line); divider.heightAnchor.constraint(equalToConstant: 1).isActive = true; add(divider, to: contents) }
@@ -859,7 +798,10 @@ final class HostWindow: NSWindow {
         return panel
     }
     func row(_ title: String, _ description: String, _ control: NSView, icon: String? = nil, leadingIcon: NSView? = nil) -> NSView {
-        let text = stack(description.isEmpty ? [label(title, size: 14, weight: .semibold)] : [label(title, size: 14, weight: .semibold), label(description, size: 12, secondary: true)], spacing: 4)
+        let general = page == "general"
+        let inset: CGFloat = general ? 16 : 0
+        let padding: CGFloat = general ? 9 : 13
+        let text = stack(description.isEmpty ? [label(title, size: 14, weight: .semibold)] : [label(title, size: 14, weight: general ? .medium : .semibold), label(description, size: general ? 12.5 : 12, secondary: true)], spacing: general ? 2 : 4)
         text.setContentHuggingPriority(.defaultLow, for: .horizontal)
         for view in text.arrangedSubviews { view.widthAnchor.constraint(equalTo: text.widthAnchor).isActive = true }
         control.setContentHuggingPriority(.required, for: .horizontal); control.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -872,14 +814,14 @@ final class HostWindow: NSWindow {
         let container = NSView(); text.translatesAutoresizingMaskIntoConstraints = false; control.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(text); container.addSubview(control)
         NSLayoutConstraint.activate([
-            text.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: leadingIcon != nil ? 40 : icon == nil ? 0 : 64),
+            text.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: inset + (leadingIcon != nil ? 40 : icon == nil ? 0 : 64)),
             text.trailingAnchor.constraint(equalTo: control.leadingAnchor, constant: -20),
-            leadingIcon == nil ? text.topAnchor.constraint(equalTo: container.topAnchor, constant: 13) : text.topAnchor.constraint(greaterThanOrEqualTo: container.topAnchor, constant: 13),
-            leadingIcon == nil ? text.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -13) : text.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor, constant: -13),
+            leadingIcon == nil ? text.topAnchor.constraint(equalTo: container.topAnchor, constant: padding) : text.topAnchor.constraint(greaterThanOrEqualTo: container.topAnchor, constant: padding),
+            leadingIcon == nil ? text.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -padding) : text.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor, constant: -padding),
             text.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-            control.trailingAnchor.constraint(equalTo: container.trailingAnchor), control.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            control.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -inset), control.centerYAnchor.constraint(equalTo: container.centerYAnchor),
             control.topAnchor.constraint(greaterThanOrEqualTo: container.topAnchor, constant: 8), control.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor, constant: -8),
-            container.heightAnchor.constraint(greaterThanOrEqualToConstant: icon == nil ? 63 : 88)
+            container.heightAnchor.constraint(greaterThanOrEqualToConstant: general ? 61 : icon == nil ? 63 : 88)
         ])
         if let picture = leadingIcon ?? icon.map({ toolIcon($0, size: 44) }) {
             picture.translatesAutoresizingMaskIntoConstraints = false; container.addSubview(picture)
@@ -890,6 +832,7 @@ final class HostWindow: NSWindow {
     func toggle(_ value: Bool, action: @escaping (Bool) -> Void) -> NSView { Toggle(value, action: action) }
     func shortcut(_ id: String) -> NSView {
         let field = ShortcutField(host.preferences.shortcuts[id]?.displayTitle ?? t("未设置", "Not set"))
+        field.recordingPrompt = t("请按组合键…", "Press keys…")
         field.hasShortcut = host.preferences.shortcuts[id] != nil
         field.identifier = NSUserInterfaceItemIdentifier(id)
         field.toolTip = t("点击录入快捷键；录入时 × 或 Esc 取消，未录入时 × 清除；Delete 清除。", "Click to record; × or Esc cancels recording. Otherwise × clears the shortcut. Delete also clears.")
@@ -932,24 +875,22 @@ final class HostWindow: NSWindow {
         }
         automaticUpdates.identifier = NSUserInterfaceItemIdentifier("general.automaticUpdateChecks")
         section(t("启动与后台", "Startup & background"), subtitle: t("管理启动方式和后台运行行为。", "Choose how the app starts and runs in the background."), rows: [
-            (t("随系统启动", "Launch at sign-in"), t("启动后进入后台，不自动打开主窗口。", "Start in the background without opening the main window."), toggle(SMAppService.mainApp.status == .enabled) { value in
+            (t("随系统启动", "Launch at sign-in"), t("登录后在后台启动 ZBox，不打开主窗口。", "Start in the background without opening the main window."), toggle(SMAppService.mainApp.status == .enabled) { value in
                 do { if value { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } } catch { showError("登录项设置失败：\(error.localizedDescription)") }
             }),
-            (t("在后台保持运行", "Keep running in the background"), t("关闭主窗口后，已启用的工具仍可使用。", "Keep enabled tools available after closing the main window."), toggle(host.preferences.background) { [weak self] in self?.host.preferences.background = $0; self?.host.savePreferences() }),
-            (t("显示菜单栏图标", "Show menu bar icon"), t("可从菜单栏打开主窗口或退出应用。", "Open the main window or quit from the menu bar."), toggle(host.preferences.menuBar) { [weak self] in self?.host.preferences.menuBar = $0; self?.host.savePreferences() }),
-            (t("自动检查更新", "Automatically check for updates"), t("每天自动检查一次 ZBox 新版本；关闭后仍可手动检查。", "Automatically check for new ZBox versions once a day. Manual checks remain available when off."), automaticUpdates)
+            (t("在后台保持运行", "Keep running in the background"), t("关闭主窗口后，已启用的轻应用仍可使用。", "Keep enabled tools available after closing the main window."), toggle(host.preferences.background) { [weak self] in self?.host.preferences.background = $0; self?.host.savePreferences() }),
+            (t("显示菜单栏图标", "Show menu bar icon"), t("从菜单栏打开主窗口或退出 ZBox。", "Open the main window or quit from the menu bar."), toggle(host.preferences.menuBar) { [weak self] in self?.host.preferences.menuBar = $0; self?.host.savePreferences() }),
+            (t("自动检查更新", "Automatically check for updates"), t("每天检查一次 ZBox 新版本。", "Automatically check for new ZBox versions once a day. Manual checks remain available when off."), automaticUpdates)
         ])
-        section(t("通用快捷键", "General shortcuts"), subtitle: t("仅管理 ZBox 的通用操作，不包含各轻应用的动作。", "Manage ZBox actions here. Each light app has its own shortcuts."), rows: [(t("唤醒主窗口", "Open main window"), t("打开 ZBox 主窗口。", "Open the ZBox main window."), shortcut("host"))])
-        if let group = categories[t("通用快捷键", "General shortcuts")] as? NSStackView { add(notice(t("轻应用的快捷键请在“我的 → 对应轻应用 → 快捷键”中设置。", "Configure light app shortcuts in My → app settings → Shortcuts.")), to: group) }
+        section(t("通用快捷键", "General shortcuts"), subtitle: t("轻应用的快捷键请在“我的 → 对应轻应用 → 应用快捷键”中设置。", "Manage ZBox actions here. Each light app has its own shortcuts."), rows: [(t("唤醒主窗口", "Open main window"), t("在其他应用中也能用这个快捷键打开 ZBox。", "Open ZBox from any app."), shortcut("host"))])
         section(t("桌面浮窗", "Desktop launcher"), subtitle: t("点击唤出、拖动移动、长按截图、拖入文件。", "Click to open, drag to move, hold to capture, or drop files."), rows: [
-            (t("显示桌面浮窗", "Show desktop launcher"), t("可拖动并停留在屏幕任意位置。", "Drag and leave the launcher anywhere on your screen."), toggle(host.preferences.floatingLauncher == true) { [weak self] in self?.host.preferences.floatingLauncher = $0; self?.host.savePreferences() })
+            (t("显示桌面浮窗", "Show desktop launcher"), t("点击浮窗唤醒主窗口，拖动可调整位置。", "Drag and leave the launcher anywhere on your screen."), toggle(host.preferences.floatingLauncher == true) { [weak self] in self?.host.preferences.floatingLauncher = $0; self?.host.savePreferences() })
         ])
         section(t("系统权限", "System permissions"),
                 subtitle: t("授权仅在使用相关功能时请求。轻应用独立请求的权限请在系统设置中核对。", "Access is requested when you use a feature. Verify access for independent light apps in System Settings."),
                 rows: permissionRows())
         let theme = Popup([(t("跟随系统", "System"), "system"), (t("浅色", "Light"), "light"), (t("深色", "Dark"), "dark")], selected: host.preferences.theme) { [weak self] in self?.host.preferences.theme = $0; self?.host.savePreferences(); self?.render() }
-        let skin = Popup([(t("晴空蓝", "Sky Blue"), "clear-sky"), (t("暖白色", "Warm White"), "warm-workbench"), (t("玫瑰白", "Rose White"), "rose-white"), (t("薰衣草", "Lavender"), "lavender"), (t("极简风", "Minimal"), "minimal"), (t("经典蓝", "Classic Blue"), "classic")], selected: host.preferences.skin ?? "classic") { [weak self] in self?.host.preferences.skin = $0; self?.host.savePreferences(); self?.render() }
-        skin.identifier = NSUserInterfaceItemIdentifier("general.skin")
+        theme.identifier = NSUserInterfaceItemIdentifier("general.theme")
         let language = Popup([(t("跟随系统", "System"), "auto"), ("简体中文", "zh-CN"), ("English", "en")], selected: host.preferences.language) { [weak self] in self?.host.preferences.language = $0; self?.host.savePreferences(); self?.render() }
         let homeShortcuts = toggle(host.preferences.showHomeShortcuts != false) { [weak self] in
             self?.host.preferences.showHomeShortcuts = $0; self?.host.savePreferences()
@@ -957,9 +898,8 @@ final class HostWindow: NSWindow {
         homeShortcuts.identifier = NSUserInterfaceItemIdentifier("general.showHomeShortcuts")
         section(t("外观与语言", "Appearance & language"), subtitle: t("主题与语言应用到所有轻应用。", "Theme and language apply to all light apps."), rows: [
             (t("主题", "Theme"), t("所有轻应用继承全局主题。", "All light apps use the global theme."), theme),
-            (t("皮肤", "Skin"), t("极简风支持浅色与深色；其他皮肤仅应用于浅色。", "Minimal supports light and dark modes; other skins apply to light mode."), skin),
             (t("语言", "Language"), t("中文系统使用简体中文，其他系统使用英文。", "Chinese systems use Simplified Chinese; others use English."), language),
-            (t("首页轻应用图标展示快捷键", "Show Home light app shortcuts"), t("开启时显示快捷键或状态标签；关闭后仅显示图标和名称。", "Show shortcuts or status labels. Turn off to show only icons and names."), homeShortcuts)
+            (t("在首页显示轻应用快捷键", "Show Home light app shortcuts"), t("在轻应用列表右侧显示快捷键或状态。", "Show shortcuts or status labels in the light app list."), homeShortcuts)
         ])
         categoryNavigation()
     }
@@ -1086,32 +1026,21 @@ final class HostWindow: NSWindow {
         }
         categoryNavigation()
     }
-    func generalGroupIcon(_ title: String) -> (String, NSColor)? {
-        guard page == "general", Style.skin == "clear-sky" else { return nil }
+    func settingsGroupIcon(_ title: String) -> String? {
+        let glyph: String
         switch title {
-        case t("启动与后台", "Startup & background"): return ("settings", Style.blue)
-        case t("通用快捷键", "General shortcuts"): return ("keyboard", Style.violet)
-        case t("桌面浮窗", "Desktop launcher"): return ("monitor", Style.adaptive(0x3B7BF8, 0x93B6FF, clearSky: 0x279D98))
-        case t("系统权限", "System permissions"): return ("shield", Style.adaptive(0x279D98, 0x93B6FF))
-        case t("外观与语言", "Appearance & language"): return ("colorpicker", Style.amber)
+        case t("启动与后台", "Startup & background"): glyph = "startup"
+        case t("通用快捷键", "General shortcuts"), t("应用快捷键", "App shortcuts"): glyph = "keyboard"
+        case t("桌面浮窗", "Desktop launcher"): glyph = "launcher"
+        case t("外观与语言", "Appearance & language"): glyph = "palette"
+        case t("基础设置", "Basic settings"): glyph = "basic"
+        case t("应用提醒", "App reminders"): glyph = "reminders"
+        case t("系统权限", "System permissions"): glyph = "permissions"
+        case t("外观界面", "Appearance"): glyph = "appearance"
+        case t("应用数据", "App data"): glyph = "data"
         default: return nil
         }
-    }
-    func settingsGroupIcon(_ title: String) -> (String, NSColor)? {
-        let glyph: String, sky: UInt32, lavender: UInt32
-        switch title {
-        case t("启动与后台", "Startup & background"): (glyph, sky, lavender) = ("startup", 0x3B7BF8, 0x6828FF)
-        case t("通用快捷键", "General shortcuts"), t("应用快捷键", "App shortcuts"): (glyph, sky, lavender) = ("keyboard", 0x8065C7, 0x8A3EFF)
-        case t("桌面浮窗", "Desktop launcher"): (glyph, sky, lavender) = ("launcher", 0x279D98, 0x00868D)
-        case t("外观与语言", "Appearance & language"): (glyph, sky, lavender) = ("palette", 0xB0792C, 0xB15A20)
-        case t("基础设置", "Basic settings"): (glyph, sky, lavender) = ("basic", 0x3B7BF8, 0x6828FF)
-        case t("应用提醒", "App reminders"): (glyph, sky, lavender) = ("reminders", 0xB0792C, 0xB15A20)
-        case t("系统权限", "System permissions"): (glyph, sky, lavender) = ("permissions", 0x279D98, 0x00868D)
-        case t("外观界面", "Appearance"): (glyph, sky, lavender) = ("appearance", 0x8065C7, 0x8A3EFF)
-        case t("应用数据", "App data"): (glyph, sky, lavender) = ("data", 0x279D98, 0x00868D)
-        default: return nil
-        }
-        return ("settings-groups/" + glyph, Style.adaptive(0x3B7BF8, 0xA9B5C6, clearSky: sky, warm: 0x927658, rose: 0xA8103D, lavender: lavender, minimal: (0x343434, 0xB4B4B4)))
+        return "settings-groups/" + glyph
     }
     func categoryNavigation() {
         guard let links = categoryList, let scroll = settingsScroll else { return }
@@ -1119,8 +1048,8 @@ final class HostWindow: NSWindow {
         let ordered = settingsBody?.arrangedSubviews.compactMap { view in categories.first(where: { $0.value === view })?.key } ?? []
         for key in ordered {
             let button = ActionButton(key) { [weak self] in self?.selectCategory(key) }; button.tone = .category; button.alignment = .left
-            if let (glyph, color) = settingsGroupIcon(key) { button.glyph = glyph; button.glyphTint = color }
-            button.font = .systemFont(ofSize: 13); button.heightAnchor.constraint(equalToConstant: 44).isActive = true
+            button.glyph = settingsGroupIcon(key); button.glyphSize = 17
+            button.font = .systemFont(ofSize: 14, weight: .medium); button.heightAnchor.constraint(equalToConstant: 42).isActive = true
             add(button, to: links); categoryButtons[key] = button
         }
         if categories.isEmpty { settingsBody?.addArrangedSubview(label("没有匹配的设置。清除搜索可显示全部内容。", secondary: true)) }
@@ -1219,6 +1148,42 @@ final class HostWindow: NSWindow {
         officialAccount.isSelectable = true
         let contacts = stack([wechat, email, officialAccount], vertical: false, spacing: 20)
         content.addArrangedSubview(contacts); content.setCustomSpacing(16, after: contacts)
+        let footerIconSize: CGFloat = 15
+        let footerLabelSpacing: CGFloat = 4
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? t("开发版", "Development")
+        let appInfo = stack([
+            IconView("box", size: footerIconSize, color: Style.muted),
+            label("\(Self.productName) \(version)", size: 12, secondary: true)
+        ], vertical: false, spacing: footerLabelSpacing)
+        let followButton = NSButton(title: t("公众号二维码", "WeChat QR code"), target: self, action: #selector(showWechatQRCode(_:)))
+        followButton.isBordered = false
+        followButton.attributedTitle = NSAttributedString(string: followButton.title, attributes: [
+            .font: NSFont(name: "PingFangSC-Regular", size: 12) ?? .systemFont(ofSize: 12), .foregroundColor: Style.secondary
+        ])
+        followButton.image = NSImage(size: NSSize(width: footerIconSize, height: footerIconSize), flipped: false) { rect in
+            Assets.draw("wechat", in: rect, color: Style.muted)
+            return true
+        }
+        followButton.image?.cacheMode = .never
+        followButton.imagePosition = .imageLeading
+        followButton.toolTip = t("显示公众号二维码", "Show the WeChat QR code")
+        let branchIcon = NSImageView()
+        branchIcon.image = NSImage(systemSymbolName: "arrow.triangle.branch", accessibilityDescription: nil)
+        branchIcon.contentTintColor = Style.muted
+        NSLayoutConstraint.activate([
+            branchIcon.widthAnchor.constraint(equalToConstant: footerIconSize),
+            branchIcon.heightAnchor.constraint(equalToConstant: footerIconSize)
+        ])
+        let repositoryLabel = stack([
+            branchIcon,
+            label(t("开源仓库：", "Open source:"), size: 12, secondary: true)
+        ], vertical: false, spacing: footerLabelSpacing)
+        let repositories = stack([
+            repositoryLabel,
+            repositoryButton("Gitee", url: URL(string: "https://gitee.com/zhidapro/zbox-mac")!, tint: Style.adaptive(0xC71D23, 0xFF686E)),
+            repositoryButton("GitHub", url: URL(string: "https://github.com/zhidapro/zbox-mac")!, tint: Style.adaptive(0x0969DA, 0x58A6FF))
+        ], vertical: false, spacing: 4)
+        content.addArrangedSubview(stack([appInfo, followButton, repositories], vertical: false, spacing: 24))
         let facts = stack([fact("grid", t("按需安装", "On demand")), fact("shield", t("内容本地处理", "Local processing")), fact("monitor", "macOS")], vertical: false, spacing: 32)
         content.addArrangedSubview(facts); content.setCustomSpacing(16, after: facts)
         let wechatBanner = NSImageView()
@@ -1288,12 +1253,13 @@ final class CardButton: NSControl {
     override var acceptsFirstResponder: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { bounds.contains(convert(point, from: superview)) ? self : nil }
     override func draw(_ dirtyRect: NSRect) {
+        let focused = window?.firstResponder === self
+        guard !lightApp || focused else { return }
         let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 10, yRadius: 10)
-        (hoverState.hovered ? (lightApp ? Style.soft : Style.canvas) : Style.surface).setFill(); path.fill()
-        if window?.firstResponder === self { Style.link.setStroke() }
-        // In an installed-app row the surrounding list provides the outline.
-        // Keep a constant edge so hovering only changes the interior.
-        else if lightApp { Style.surface.setStroke() }
+        if !lightApp {
+            (hoverState.hovered ? Style.canvas : Style.surface).setFill(); path.fill()
+        }
+        if focused { Style.link.setStroke() }
         else { (hoverState.hovered ? Style.adaptive(0xA8C4FF, 0x5073AB) : Style.line).setStroke() }
         path.stroke()
     }
@@ -1313,13 +1279,13 @@ final class Toggle: NSButton {
     init(_ value: Bool, action: @escaping (Bool) -> Void) {
         callback = action; super.init(frame: .zero); setButtonType(.pushOnPushOff); title = ""; state = value ? .on : .off
         isBordered = false; target = self; self.action = #selector(changed); setAccessibilityRole(.checkBox)
-        widthAnchor.constraint(equalToConstant: 40).isActive = true; heightAnchor.constraint(equalToConstant: 23).isActive = true
+        widthAnchor.constraint(equalToConstant: 36).isActive = true; heightAnchor.constraint(equalToConstant: 21).isActive = true
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    override var intrinsicContentSize: NSSize { NSSize(width: 40, height: 23) }
+    override var intrinsicContentSize: NSSize { NSSize(width: 36, height: 21) }
     override func draw(_ dirtyRect: NSRect) {
-        (state == .on ? Style.accent : Style.adaptive(0xC5CDD7, 0x516071, warm: 0xC7C2B9, minimal: (0xB0B0B0, 0x626262))).setFill(); NSBezierPath(roundedRect: bounds, xRadius: 11.5, yRadius: 11.5).fill()
-        (state == .on ? Style.primaryInk : NSColor.white).setFill(); NSBezierPath(ovalIn: CGRect(x: state == .on ? 20 : 3, y: 3, width: 17, height: 17)).fill()
+        (state == .on ? Style.accent : Style.adaptive(0xC3CDDD, 0x516071)).setFill(); NSBezierPath(roundedRect: bounds, xRadius: 11.5, yRadius: 11.5).fill()
+        (state == .on ? Style.primaryInk : NSColor.white).setFill(); NSBezierPath(ovalIn: CGRect(x: state == .on ? 17 : 2, y: 2, width: 17, height: 17)).fill()
         if window?.firstResponder === self { Style.link.setStroke(); NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 11, yRadius: 11).stroke() }
     }
     @objc func changed() { needsDisplay = true; callback(state == .on) }

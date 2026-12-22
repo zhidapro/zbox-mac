@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 public enum PromptLibraryError: Error {
     case invalidTitle, invalidText, invalidSource, invalidGroup, duplicateGroup, invalidLibrary, invalidDestination
@@ -73,7 +74,7 @@ public struct PromptLibrary: Codable, Equatable, Sendable {
 
     public func filtered(view: LibraryScope, tags: Set<String>, query: String, sort: PromptSort) -> [Prompt] {
         let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
-        return prompts.filter { prompt in
+        let matches: @Sendable (Prompt, inout [String: Bool]) -> Bool = { prompt, tagMatches in
             switch view {
             case .all: break
             case .starred: guard prompt.starred else { return false }
@@ -83,9 +84,33 @@ public struct PromptLibrary: Codable, Equatable, Sendable {
             return tags.isSubset(of: prompt.tags) && terms.allSatisfy { term in
                 prompt.title.localizedCaseInsensitiveContains(term) ||
                     prompt.text.localizedCaseInsensitiveContains(term) ||
-                    prompt.tags.contains { $0.localizedCaseInsensitiveContains(term) }
+                    prompt.tags.contains { tag in
+                        // Only reuse a tag match when every prompt is testing the same single term.
+                        guard terms.count == 1 else { return tag.localizedCaseInsensitiveContains(term) }
+                        if let hit = tagMatches[tag] { return hit }
+                        let hit = tag.localizedCaseInsensitiveContains(term)
+                        if tagMatches.count < 128 { tagMatches[tag] = hit }
+                        return hit
+                    }
             }
-        }.sorted { a, b in
+        }
+        var results: [Prompt]
+        let batches = min(8, prompts.count / 100)
+        if !terms.isEmpty, batches > 1 {
+            // Search immutable slices. Ascending indices preserve stable sort ties.
+            let hits = OSAllocatedUnfairLock(initialState: IndexSet())
+            DispatchQueue.concurrentPerform(iterations: batches) { batch in
+                let first = batch * prompts.count / batches, end = (batch + 1) * prompts.count / batches
+                var tagMatches = [String: Bool]()
+                let indices = IndexSet((first..<end).filter { matches(prompts[$0], &tagMatches) })
+                hits.withLock { $0.formUnion(indices) }
+            }
+            results = hits.withLock { $0 }.map { prompts[$0] }
+        } else {
+            var tagMatches = [String: Bool]()
+            results = prompts.filter { matches($0, &tagMatches) }
+        }
+        results.sort { a, b in
             switch sort {
             case .title:
                 let order = a.title.localizedStandardCompare(b.title)
@@ -97,6 +122,7 @@ public struct PromptLibrary: Codable, Equatable, Sendable {
             }
             return a.edited > b.edited
         }
+        return results
     }
 
     private func validate(_ group: PromptGroup, names: inout Set<String>) throws {

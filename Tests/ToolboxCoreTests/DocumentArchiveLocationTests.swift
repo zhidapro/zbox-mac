@@ -34,7 +34,7 @@ final class DocumentArchiveLocationTests: XCTestCase {
     func testMissingInitializedDefaultCannotBeMigratedToAnEmptyLibrary() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let defaultParent = root.appendingPathComponent("zBox"), destination = root.appendingPathComponent("destination")
+        let defaultParent = OutputDirectory.root(in: root), destination = root.appendingPathComponent("destination")
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
         let location = try DocumentArchiveLocation(configurationRoot: root.appendingPathComponent("settings"), archiveName: "archive", defaultParent: defaultParent)
         _ = try location.selectedParent()
@@ -43,15 +43,19 @@ final class DocumentArchiveLocationTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: destination.appendingPathComponent("archive").path))
     }
     func testDefaultLocationMigratesArticlesWithoutRemovingSource() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let volume = ProcessInfo.processInfo.environment["ZBOX_CASE_SENSITIVE_TMP"].map { URL(fileURLWithPath: $0) }
+        let root = (volume ?? FileManager.default.temporaryDirectory).appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let defaultParent = root.appendingPathComponent("zBox"), destination = root.appendingPathComponent("destination")
+        let destination = root.appendingPathComponent("destination", isDirectory: true)
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
-        let location = try DocumentArchiveLocation(configurationRoot: root.appendingPathComponent("settings"), archiveName: "zBox-articles", defaultParent: defaultParent)
-        XCTAssertEqual(try location.selectedParent(), defaultParent)
-        let original = DocumentArchive(root: defaultParent.appendingPathComponent("zBox-articles")), id = UUID().uuidString.lowercased()
+        let original = DocumentArchive(root: root.appendingPathComponent("zBox/zBox-articles")), id = UUID().uuidString.lowercased()
         _ = try original.commit(document: id, title: "文章", files: ["draft.md": Data("原文".utf8), "images/image.png": Data([0, 1, 2])])
+        let defaultParent = OutputDirectory.root(in: root, preserving: ["ZBox-articles", "zBox-articles"])
+        let location = try DocumentArchiveLocation(configurationRoot: root.appendingPathComponent("settings"), archiveName: "ZBox-articles", defaultParent: defaultParent)
+        let existing = try location.archiveURL(in: location.selectedParent())
+        XCTAssertEqual(try DocumentArchive(root: existing).list().map(\.id), [id])
         let migrated = try location.select(parent: destination, migrate: true)
+        XCTAssertEqual(migrated.lastPathComponent, "ZBox-articles")
         XCTAssertEqual(try DocumentArchive(root: migrated).list().map(\.id), [id])
         XCTAssertEqual(try DocumentArchive(root: migrated).read(document: id, path: "images/image.png"), Data([0, 1, 2]))
         XCTAssertEqual(try original.read(document: id, path: "draft.md"), Data("原文".utf8))

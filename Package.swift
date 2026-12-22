@@ -53,7 +53,7 @@ let package = Package(
         .testTarget(name: "AppUpdateTests", dependencies: ["AppUpdates", "ZIPFoundation"]),
         .target(name: "PluginPackages", dependencies: ["ToolboxCore", "ZIPFoundation"]),
         .target(name: "ToolboxUI", dependencies: ["ToolboxCore"]),
-        .target(name: "ScreenshotSupport"),
+        .target(name: "ScreenshotSupport", dependencies: ["ToolboxCore"]),
         .executableTarget(name: "zBox", dependencies: ["CSQLite", "ToolboxCore", "ToolboxUI", "PluginPackages", "AppUpdates", "RecorderCore", "ScreenshotSupport", "InputSourceCore", "HotNewsCore", "PromptLibraryCore"], path: "Sources/ZboxHost"),
         .executableTarget(name: "ScreenshotPlugin", dependencies: ["ToolboxCore", "ToolboxUI", "ScreenshotSupport"]),
         .executableTarget(name: "RecordingPlugin", dependencies: ["ToolboxCore", "ToolboxUI"]),

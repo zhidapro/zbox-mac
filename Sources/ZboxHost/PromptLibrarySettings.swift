@@ -1,5 +1,6 @@
 import AppKit
 import PromptLibraryCore
+import ToolboxCore
 import ToolboxUI
 import UniformTypeIdentifiers
 
@@ -72,6 +73,7 @@ extension HostWindow {
     private func exportPrompts() {
         guard promptLibraryEnabled else { return }
         let panel = NSSavePanel()
+        panel.directoryURL = try? OutputDirectory.file.prepare()
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = t("提示词库备份.json", "Prompt Library Backup.json")
         panel.beginSheetModal(for: self) { [weak self] result in

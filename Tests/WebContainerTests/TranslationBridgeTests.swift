@@ -21,14 +21,13 @@ private final class TranslationHTTPFixture: URLProtocol {
 }
 
 final class TranslationBridgeTests: XCTestCase {
-    @MainActor func testCloseReminderUsesSkinAndKeepsEditing() {
+    @MainActor func testCloseReminderKeepsEditingInBothAppearances() {
         _ = NSApplication.shared
         let previousAppearance = NSApp.appearance
-        defer { Style.setSkin("classic"); NSApp.appearance = previousAppearance }
-        NSApp.appearance = NSAppearance(named: .aqua)
+        defer { NSApp.appearance = previousAppearance }
         func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
-        for skin in ["classic", "rose-white"] {
-            Style.setSkin(skin)
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            NSApp.appearance = NSAppearance(named: appearance)
             let app = WebApp()
             app.manifest = Manifest(id: "example.editor", name: "Editor", runtime: "web", entry: "index.html", capabilities: [])
             app.context["language"] = "en"; app.dirty = true
@@ -47,8 +46,7 @@ final class TranslationBridgeTests: XCTestCase {
                 guard let color = bitmap.colorAt(x: bitmap.pixelsWide / 4, y: bitmap.pixelsHigh / 6)?.usingColorSpace(.sRGB) else {
                     XCTFail("Could not inspect close reminder color"); NSApp.stopModal(withCode: .cancel); return
                 }
-                if skin == "classic" { XCTAssertGreaterThan(color.blueComponent, color.redComponent + 0.3) }
-                else { XCTAssertGreaterThan(color.redComponent, color.greenComponent + 0.25) }
+                XCTAssertGreaterThan(color.blueComponent, color.redComponent + 0.3)
                 XCTAssertTrue(panel.defaultButtonCell === keep.cell)
                 checked = true; keep.performClick(nil)
             }

@@ -10,6 +10,10 @@ enum ScreenshotPNG {
 
     /// Recompress only the PNG byte stream: pixels, filters, alpha and color metadata stay intact.
     static func optimize(_ original: Data) -> Data {
+        // Detailed captures already exceed the 50 ms zlib budget at ~450 KB.
+        // Bound the encoded size before copying IDAT chunks. Large, flat screenshots
+        // still get the extra compression because their first PNG is small.
+        guard original.count <= 384 * 1024 else { return original }
         guard original.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]) else { return original }
         var chunks: [(range: Range<Int>, isImage: Bool)] = []
         var compressed = Data(), offset = 8

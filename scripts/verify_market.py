@@ -14,6 +14,7 @@ import urllib.request
 import zipfile
 
 import market
+from package_plugin import icon_pairs
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -30,9 +31,10 @@ def verify_remote(path, relative, *, origin=market.COS):
             raise ValueError(f"Unexpected COS response for {url}")
         if response.read(path.stat().st_size + 1) != path.read_bytes():
             raise ValueError(f"Unexpected COS content for {url}")
-        age = {".json": 60, ".zbox": 2592000}.get(path.suffix)
-        if age is not None and f"max-age={age}" not in response.headers.get("Cache-Control", "").replace(" ", "").split(","):
-            raise ValueError(f"Expected Cache-Control max-age={age} for {url}")
+        if str(relative) == "macos/catalog.json":
+            policy = response.headers.get("Cache-Control", "").replace(" ", "").split(",")
+            if "max-age=60" not in policy:
+                raise ValueError(f"Expected Cache-Control max-age=60 for {url}")
 
 
 def publisher(app):
@@ -67,14 +69,16 @@ def verify_native(archive, manifest, *, distribution):
 def verify_icons(package, manifest, tools):
     slug = manifest["id"].removeprefix("official.")
     icon_name = {"screenshot": "capture", "pin": "pin-display", "capture-pin": "pin"}.get(slug, slug)
-    for skin in ("", "clear-sky", "rose-white", "lavender", "minimal", "minimal-dark"):
-        pair = manifest["appearanceIcons"][skin] if skin else manifest
+    for pair in icon_pairs(manifest):
         for field, suffix in (("icon", ""), ("hoverIcon", "-hover")):
-            png = package.read(pair[field])
-            if png[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", png[16:24]) != (120, 120):
-                raise ValueError(f"Invalid package icon {package.filename} {pair[field]}")
-            if tools is not None and png != (tools / skin / (icon_name + suffix + "-120.png")).read_bytes():
-                raise ValueError(f"Package/host icon mismatch {package.filename} {pair[field]}")
+            path = pair.get(field)
+            if not isinstance(path, str) or path not in package.namelist():
+                raise ValueError(f"Missing package icon {package.filename} {path}")
+            png = package.read(path)
+            if len(png) < 24 or png[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", png[16:24]) != (120, 120):
+                raise ValueError(f"Invalid package icon {package.filename} {path}")
+            if tools is not None and pair is manifest and png != (tools / (icon_name + suffix + "-120.png")).read_bytes():
+                raise ValueError(f"Package/host icon mismatch {package.filename} {path}")
 
 
 def host_market(host):

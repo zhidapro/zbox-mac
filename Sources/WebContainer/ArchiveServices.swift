@@ -6,16 +6,15 @@ import ToolboxCore
 extension WebApp {
     private func archiveLocation() throws -> DocumentArchiveLocation {
         guard let manifest, let path = ProcessInfo.processInfo.environment["TOOLBOX_WINDOW_STATE_DIRECTORY"] else { throw WebServiceError(code: "storage_unavailable") }
-        let environment = ProcessInfo.processInfo.environment
-        let home = environment["TOOLBOX_TESTING"] == "1" ? environment["TOOLBOX_DATA_ROOT"].map { URL(fileURLWithPath: $0) } : nil
-        let defaultParent = manifest.id == "official.wechat-editor" ? (home ?? FileManager.default.homeDirectoryForCurrentUser).appendingPathComponent("zBox", isDirectory: true) : nil
-        return try DocumentArchiveLocation(configurationRoot: URL(fileURLWithPath: path).deletingLastPathComponent(), archiveName: "zBox-" + manifest.id, defaultParent: defaultParent)
+        let archiveName = "ZBox-" + manifest.id
+        let defaultParent = manifest.id == "official.wechat-editor" ? OutputDirectory.root(preserving: [archiveName, "zBox-" + manifest.id]) : nil
+        return try DocumentArchiveLocation(configurationRoot: URL(fileURLWithPath: path).deletingLastPathComponent(), archiveName: archiveName, defaultParent: defaultParent)
     }
     private func withArchive<T>(_ body: (DocumentArchive) throws -> T) throws -> T {
         let location = try archiveLocation(), parent = try location.selectedParent()
         let access = parent.startAccessingSecurityScopedResource()
         defer { if access { parent.stopAccessingSecurityScopedResource() } }
-        let root = parent.resolvingSymlinksInPath().appendingPathComponent(location.archiveName, isDirectory: true)
+        let root = location.archiveURL(in: parent.resolvingSymlinksInPath())
         if !FileManager.default.fileExists(atPath: root.path) && (location.hasSelection || location.hasInitializedArchive) {
             throw DocumentArchiveLocation.LocationError.archiveMissing
         }
@@ -48,6 +47,7 @@ extension WebApp {
                 let data = try transfers.data(id: transfer)
                 transfers.discard(id: transfer)
                 let panel = NSSavePanel()
+                panel.directoryURL = try? FileExport.defaultDirectory(for: manifest.id).prepare()
                 panel.nameFieldStringValue = name
                 panel.canCreateDirectories = true
                 if let type = UTType(filenameExtension: (name as NSString).pathExtension) {
@@ -65,6 +65,7 @@ extension WebApp {
                 guard let window else { throw WebServiceError(code: "unavailable") }
                 let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false
                 panel.canCreateDirectories = true; panel.allowsMultipleSelection = false
+                panel.directoryURL = try? FileExport.defaultDirectory(for: manifest.id).prepare()
                 panel.beginSheetModal(for: window) { [weak self] response in
                     guard let self else { return }
                     guard response == .OK, let url = panel.url else { self.serviceReply(id, .failure(WebServiceError(code: "cancelled"))); return }
@@ -106,7 +107,7 @@ extension WebApp {
                 }
             case "archive.location":
                 let location = try archiveLocation()
-                do { let parent = try location.selectedParent(); serviceReply(id, .success(parent.appendingPathComponent(location.archiveName).path)) }
+                do { let parent = try location.selectedParent(); serviceReply(id, .success(location.archiveURL(in: parent).path)) }
                 catch DocumentArchiveLocation.LocationError.notSelected { serviceReply(id, .success(NSNull())) }
             case "archive.list": serviceReply(id, .success(try serializable(withArchive { try $0.list() })))
             case "archive.versions": serviceReply(id, .success(try serializable(withArchive { try $0.revisions(document: required("id")) })))

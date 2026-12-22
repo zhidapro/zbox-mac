@@ -71,15 +71,6 @@ final class MarketViewState {
     }
 }
 
-private final class AddLightAppTile: NSView {
-    override func draw(_ dirtyRect: NSRect) {
-        let outline = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 10, yRadius: 10)
-        outline.setLineDash([5, 4], count: 2, phase: 0)
-        Style.link.withAlphaComponent(0.5).setStroke()
-        outline.stroke()
-    }
-}
-
 private final class EmptyMarketArtwork: NSView {
     override var intrinsicContentSize: NSSize { NSSize(width: 212, height: 86) }
 
@@ -146,7 +137,7 @@ extension HostWindow {
         case "official.image-workbench": keywords = "图片"
         default: keywords = ""
         }
-        let aliases = [name, app?.name, app?.english, keywords, app?.summary, app.map(discoverySummary)]
+        let aliases = [name, app?.name, app?.english, keywords, app?.summary, app.map(discoverySummary), app.map(marketCaption)]
         return aliases.compactMap { $0 }.contains { $0.localizedCaseInsensitiveContains(query) }
     }
 
@@ -164,15 +155,32 @@ extension HostWindow {
     }
 
     func marketButton(_ name: String, key: String, symbol: String? = nil,
-                      tone: ActionButton.Tone = .text, action: @escaping () -> Void) -> ActionButton {
+                      tone: ActionButton.Tone = .text, height: CGFloat = 30, size: CGFloat = 13,
+                      action: @escaping () -> Void) -> ActionButton {
         let button = ActionButton(name, symbol: symbol, action: action)
         button.identifier = NSUserInterfaceItemIdentifier("market." + key)
         button.tone = tone
-        button.font = .systemFont(ofSize: 12, weight: .medium)
-        button.heightAnchor.constraint(equalToConstant: 30).isActive = true
-        button.glyphSize = 15
+        button.font = .systemFont(ofSize: size, weight: .medium)
+        button.heightAnchor.constraint(equalToConstant: height).isActive = true
+        button.glyphSize = height == 36 ? 17 : 16
         button.setContentCompressionResistancePriority(.required, for: .horizontal)
         return button
+    }
+
+    func marketSegments(_ titles: [String], key: String, selected: Int, extraWidth: CGFloat,
+                        select: @escaping (Int) -> Void) -> NSView {
+        let buttons = titles.enumerated().map { index, title in
+            let button = ActionButton(title) { select(index) }
+            button.identifier = NSUserInterfaceItemIdentifier("market.\(key).\(index)")
+            button.selected = index == selected
+            button.setAccessibilityValue(button.selected)
+            return button
+        }
+        let group = segmented(buttons)
+        for button in buttons {
+            button.widthAnchor.constraint(equalToConstant: button.intrinsicContentSize.width + extraWidth).isActive = true
+        }
+        return group
     }
 
     func changeAvailability(_ id: String, enabled: Bool) {
@@ -184,7 +192,7 @@ extension HostWindow {
         }
     }
 
-    func marketAction(_ id: String) -> NSView {
+    func marketAction(_ id: String, compact: Bool = false) -> NSView {
         let market = host.market
         if let progress = market.progress[id] {
             let cancel = marketButton(t("取消", "Cancel"), key: "cancel." + id) { [weak self] in
@@ -200,26 +208,31 @@ extension HostWindow {
             let available = info != nil && info?.issue == nil
             let title = !available ? t("不可用", "Unavailable") : market.failures[id] != nil ? t("重试", "Retry") :
                 installed ? t("更新", "Update") : t("安装", "Install")
-            button = marketButton(title, key: (installed ? "update." : "install.") + id) { [weak self] in
+            let install = !installed && available
+            button = marketButton(title, key: (installed ? "update." : "install.") + id,
+                                  tone: install ? .primary : .text, height: compact ? 26 : 28,
+                                  size: compact ? 12.5 : 13) { [weak self] in
                 self?.marketView.updateReport = nil
                 self?.host.market.install(id)
             }
-            button.backgroundTint = Style.soft
+            if !install { button.backgroundTint = Style.soft }
             button.isEnabled = available
             button.toolTip = info?.issue ?? market.failures[id]
         } else if !enabled {
-            button = marketButton(t("启用", "Enable"), key: "enable." + id) { [weak self] in
+            button = marketButton(t("启用", "Enable"), key: "enable." + id, height: 28) { [weak self] in
                 self?.changeAvailability(id, enabled: true)
             }
             button.backgroundTint = Style.soft
         } else {
             let name = HostTools.entry(id) == .settings ? t("设置", "Settings") : t("打开", "Open")
-            button = marketButton(name, key: "open." + id, tone: .standard) { [weak self] in
+            button = marketButton(name, key: "open." + id, tone: .standard, height: 28) { [weak self] in
                 self?.host.launchHomeTool(id)
             }
         }
         button.isEnabled = button.isEnabled && !host.runtime.changingPackages.contains(id)
-        button.widthAnchor.constraint(greaterThanOrEqualToConstant: 64).isActive = true
+        let padding: CGFloat = button.tone == .text ? 24 : 0
+        let width = max(compact ? 50 : 64, ceil(button.intrinsicContentSize.width) + padding)
+        button.widthAnchor.constraint(equalToConstant: width).isActive = true
         button.setAccessibilityLabel(button.title + " " + marketName(id))
         return button
     }
@@ -247,15 +260,33 @@ extension HostWindow {
     }
 
     func addLightAppTile() -> NSView {
-        let button = ActionButton(t("添加轻应用", "Add light apps"), symbol: "plus") { [weak self] in
+        marketButton(t("添加轻应用", "Add light apps"), key: "add", symbol: "plus", tone: .primary,
+                     height: 36, size: 13.5) { [weak self] in
             self?.navigate("discover")
         }
-        button.identifier = NSUserInterfaceItemIdentifier("market.add")
-        button.tone = .text
-        let tile = AddLightAppTile()
-        fill(button, in: tile, inset: 2)
-        tile.heightAnchor.constraint(equalToConstant: 70).isActive = true
-        return tile
+    }
+
+    func marketFooter(discover: Bool) -> NSView {
+        let hint = discover
+            ? t("点击轻应用名称查看详情", "Click a light app’s name for details")
+            : t("停用后保留轻应用的设置和数据", "Disabling a light app keeps its settings and data")
+        let text = label(hint, size: 12.5, secondary: true)
+        text.textColor = Style.muted
+        let info = stack([IconView("info", size: 16, color: Style.muted), text], vertical: false, spacing: 7)
+        let bar = stack([info, NSView()], vertical: false, spacing: 24)
+        bar.edgeInsets = NSEdgeInsets(top: 0, left: 5, bottom: 0, right: 5)
+        func link(_ title: String, symbol: String, page: String) {
+            let button = marketButton(title, key: page, symbol: symbol, tone: .mutedLink,
+                                      size: discover ? 12.5 : 13) { [weak self] in self?.navigate(page) }
+            bar.addArrangedSubview(button)
+        }
+        if discover {
+            link(t("管理已安装的轻应用", "Manage installed light apps"), symbol: "user", page: "my")
+        } else {
+            link(t("通用设置", "General settings"), symbol: "settings", page: "general")
+            link(t("关于我们", "About us"), symbol: "info", page: "about")
+        }
+        return bar
     }
 
     /// A first install has no launcher or installed row until verification completes.

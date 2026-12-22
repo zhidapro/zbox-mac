@@ -90,6 +90,25 @@ final class ClipboardPanelTests: XCTestCase {
         }
     }
 
+    @MainActor func testLargeHistorySearchPreservesOrderAndFilenameMatches() throws {
+        try withPanel { app, panel, _ in
+            let history = try XCTUnwrap(app.clipboard)
+            history.records.insert(ClipboardRecord(kind: "files", files: ["/tmp/SYNTHETIC Record.pdf"],
+                                                  digest: "file", source: "unknown"), at: 202)
+            app.query = "synthetic record"
+            panel.searchChanged()
+            XCTAssertEqual(panel.results, history.records)
+            XCTAssertEqual(panel.selectedID, history.records.first?.id)
+            app.query = "record 4"
+            panel.searchChanged()
+            XCTAssertEqual(panel.results, history.records.filter { $0.text.localizedCaseInsensitiveContains(app.query) })
+            XCTAssertEqual(panel.selected?.text, "Synthetic record 4")
+            app.query = ".pdF"
+            panel.searchChanged()
+            XCTAssertEqual(panel.results, [history.records[202]])
+        }
+    }
+
     @MainActor func testThumbnailReuseAcrossPanelReopenAndCleanup() throws {
         try withPanel { app, panel, _ in
             let history = try XCTUnwrap(app.clipboard)

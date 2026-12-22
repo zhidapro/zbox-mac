@@ -80,8 +80,7 @@ struct NewsView: View {
         .padding(.horizontal, 22).padding(.top, 12).padding(.bottom, 22)
         .foregroundStyle(Color(Style.ink)).font(.system(size: 14)).buttonStyle(.plain)
         .tint(Color(Style.accent))
-        .background(Color(Style.adaptive(0xF7F9FC, 0x18212E, clearSky: 0xF7F8FA, warm: 0xF6F4EF,
-                                         rose: 0xF8F5F5, lavender: 0xF4F1FF, minimal: (0xFFFFFF, 0x212121))))
+        .background(Color(Style.adaptive(0xF7F9FC, 0x18212E)))
         .onChange(of: searching) { _, new in model.focusSearch = new }
         .onChange(of: model.focusSearch) { _, new in searching = new }
     }

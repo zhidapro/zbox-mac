@@ -1,8 +1,13 @@
 import Foundation
 import Darwin
+import ToolboxCore
 
 /// Writes complete files into a user-selected directory without replacing existing entries.
 enum FileExport {
+    static func defaultDirectory(for id: String) -> OutputDirectory {
+        id == "official.image-workbench" ? .image : .file
+    }
+
     enum ExportError: Error { case invalidName, tooManyCollisions }
     static func validName(_ name: String) -> Bool {
         !name.isEmpty && name != "." && name != ".." && name.utf8.count <= 200 &&

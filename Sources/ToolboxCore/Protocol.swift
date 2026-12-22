@@ -122,16 +122,8 @@ public struct Manifest: Codable {
               !action.requiresUI, !action.agentCallable, action.input.isEmpty,
               let minimum = minimumHostVersion.flatMap(PluginCompatibility.version), !minimum.lexicographicallyPrecedes([0, 10, 0]) else { throw WireError.invalid }
     }
-    public func iconPath(skin: String?, dark: Bool, hovered: Bool = false) -> String? {
-        if skin == "minimal", let icons = appearanceIcons?[dark ? "minimal-dark" : "minimal"] {
-            return hovered ? icons.hoverIcon : icons.icon
-        }
-        if !dark, let skin, ["rose-white", "lavender"].contains(skin), let icons = appearanceIcons?[skin] {
-            return hovered ? icons.hoverIcon : icons.icon
-        }
-        if !dark, ["clear-sky", "warm-workbench"].contains(skin ?? ""), let icons = appearanceIcons?["clear-sky"] {
-            return hovered ? icons.hoverIcon : icons.icon
-        }
+    // Legacy appearanceIcons remain decodable and validated, but never override the main icon.
+    public func iconPath(hovered: Bool = false) -> String? {
         return hovered ? hoverIcon : icon
     }
 }

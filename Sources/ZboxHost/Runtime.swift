@@ -229,6 +229,9 @@ final class PluginRuntime {
         let env = ProcessInfo.processInfo.environment
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         dataRoot = try Self.resolveDataRoot(in: support, override: dataRootOverride, environment: env, beta: CatalogStore.isBetaMarket)
+        if dataRootOverride == nil, env["TOOLBOX_DATA_ROOT"] == nil, !CatalogStore.isBetaMarket {
+            OutputDirectory.normalizeRootName(in: FileManager.default.homeDirectoryForCurrentUser)
+        }
         sessionRoot = dataRoot.appendingPathComponent("sessions", isDirectory: true)
         hasFixtureSource = bundledRoot != nil
         defaults = bundledRoot ?? Bundle.main.resourceURL!.appendingPathComponent("Bundled", isDirectory: true)
@@ -682,6 +685,13 @@ final class PluginRuntime {
     func settingsValues(_ id: String) -> [String: String] {
         let store = UserModelStore(plugin: id, root: businessRoot(id))
         var settings = (try? store.settings()) ?? [:]
+        // Send the current default to older installed packages without persisting it as a user choice.
+        switch id {
+        case "official.recording": settings["saveDirectory"] = RecordingSettings(settings).saveDirectory.path
+        case "official.recorder": settings["saveDirectory"] = OutputDirectory.audio.resolve(settings["saveDirectory"]).path
+        case "official.screenshot", "official.capture-pin": settings["saveDirectory"] = OutputDirectory.image.resolve(settings["saveDirectory"]).path
+        default: break
+        }
         if id == "official.input-source", settings["automaticSwitching"] == nil { settings["automaticSwitching"] = "true" }
         if manifests[id]?.web?.userConfiguredModels == true {
             do {

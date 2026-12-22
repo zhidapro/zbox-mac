@@ -12,15 +12,31 @@ func image(_ file: URL) throws -> CGImage {
     return icon
 }
 
-func pixels(_ icon: CGImage, size: Int) -> [UInt8] {
-    var rgba = [UInt8](repeating: 0, count: size * size * 4)
+func pixels(_ icon: CGImage, size: Int? = nil) -> [UInt8] {
+    let width = size ?? icon.width
+    let height = size ?? icon.height
+    var rgba = [UInt8](repeating: 0, count: width * height * 4)
     rgba.withUnsafeMutableBytes { data in
-        let context = CGContext(data: data.baseAddress, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
+        let context = CGContext(data: data.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                                 space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         context.interpolationQuality = .high
-        context.draw(icon, in: CGRect(x: 0, y: 0, width: size, height: size))
+        context.draw(icon, in: CGRect(x: 0, y: 0, width: width, height: height))
     }
     return rgba
+}
+
+// Compare the actual files used for signing, including every standard and Retina ICNS representation.
+func verifyPixels(_ original: URL, _ candidate: URL) throws {
+    guard let before = CGImageSourceCreateWithURL(original as CFURL, nil) else { throw IconError.unreadable(original) }
+    guard let after = CGImageSourceCreateWithURL(candidate as CFURL, nil) else { throw IconError.unreadable(candidate) }
+    let count = CGImageSourceGetCount(before)
+    guard count > 0, count == CGImageSourceGetCount(after) else { throw IconError.invalidSize(candidate) }
+    for index in 0..<count {
+        guard let expected = CGImageSourceCreateImageAtIndex(before, index, nil),
+              let actual = CGImageSourceCreateImageAtIndex(after, index, nil) else { throw IconError.unreadable(candidate) }
+        guard expected.width == actual.width, expected.height == actual.height else { throw IconError.invalidSize(candidate) }
+        guard pixels(expected) == pixels(actual) else { throw IconError.differentPixels(candidate, expected.width) }
+    }
 }
 
 func verify(_ originals: URL, _ staged: URL) throws {
@@ -29,7 +45,7 @@ func verify(_ originals: URL, _ staged: URL) throws {
         let candidate = staged.appendingPathComponent(original.lastPathComponent)
         let expected = try image(original)
         let actual = try image(candidate)
-        for points in [36, 37, 40, 42, 48, 54, 60] {
+        for points in [27, 30, 32, 36, 37, 40, 42, 44, 48, 54, 60] {
             for size in [points, 2 * points] where pixels(expected, size: size) != pixels(actual, size: size) {
                 throw IconError.differentPixels(candidate, size)
             }
@@ -38,11 +54,15 @@ func verify(_ originals: URL, _ staged: URL) throws {
 }
 
 do {
-    guard CommandLine.arguments.count == 3 else { exit(2) }
-    let originals = URL(fileURLWithPath: CommandLine.arguments[1])
-    let staged = URL(fileURLWithPath: CommandLine.arguments[2])
-    for skin in ["png", "clear-sky", "rose-white", "lavender", "minimal", "minimal-dark"] {
-        try verify(originals.appendingPathComponent(skin), skin == "png" ? staged : staged.appendingPathComponent(skin))
+    let args = CommandLine.arguments
+    if args.dropFirst().first == "--pixels" {
+        guard args.count >= 4, args.count.isMultiple(of: 2) else { exit(2) }
+        for index in stride(from: 2, to: args.count, by: 2) {
+            try verifyPixels(URL(fileURLWithPath: args[index]), URL(fileURLWithPath: args[index + 1]))
+        }
+    } else {
+        guard args.count == 3 else { exit(2) }
+        try verify(URL(fileURLWithPath: args[1]).appendingPathComponent("png"), URL(fileURLWithPath: args[2]))
     }
 } catch {
     FileHandle.standardError.write(Data("Icon check failed: \(error)\n".utf8))

@@ -123,6 +123,24 @@ public struct HabitStatistics: Equatable {
     public init(_ occurrences: [HabitOccurrence]) {
         for o in occurrences { if o.firstShownAt != nil { reminders += 1 }; if o.status == "completed" { completed += 1 }; if o.status == "ignored" { ignored += 1 }; snoozed += o.snoozes }
     }
+
+    public static func currentStreak(for habit: Habit, metDays: Set<String>, today: String, calendar: Calendar) -> Int {
+        guard !metDays.isEmpty else { return 0 }
+        var schedule = habit
+        schedule.paused = false
+        schedule.archived = false
+        var day = metDays.contains(today) ? today : HabitCalendar.adding(-1, to: today, calendar: calendar)
+        var count = 0
+        for _ in 0..<3661 {
+            guard day >= schedule.startDay else { break }
+            if schedule.scheduled(on: day, calendar: calendar) {
+                guard metDays.contains(day) else { break }
+                count += 1
+            }
+            day = HabitCalendar.adding(-1, to: day, calendar: calendar)
+        }
+        return count
+    }
 }
 public struct HabitPreferences {
     public var background: Bool, quiet: Bool, quietStart: String, quietEnd: String, sound: Bool, closeReminder: Bool

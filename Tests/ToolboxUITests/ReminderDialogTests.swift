@@ -3,14 +3,13 @@ import XCTest
 @testable import ToolboxUI
 
 final class ReminderDialogTests: XCTestCase {
-    @MainActor func testReminderPrimaryButtonFollowsSkinAndKeepsSafeAction() throws {
+    @MainActor func testSafeActionIsBlueAndDefaultInBothAppearances() throws {
         _ = NSApplication.shared
         let previousAppearance = NSApp.appearance
-        defer { Style.setSkin("classic"); NSApp.appearance = previousAppearance }
+        defer { NSApp.appearance = previousAppearance }
         func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
-        for (skin, dark) in [("classic", false), ("clear-sky", false), ("warm-workbench", false), ("rose-white", false), ("rose-white", true), ("lavender", false), ("lavender", true)] {
-            NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-            Style.setSkin(skin)
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            NSApp.appearance = NSAppearance(named: appearance)
             var checked = false
             DispatchQueue.main.async {
                 guard let panel = NSApp.modalWindow, let root = panel.contentView,
@@ -22,10 +21,7 @@ final class ReminderDialogTests: XCTestCase {
                 guard let actual = bitmap.colorAt(x: bitmap.pixelsWide / 4, y: bitmap.pixelsHigh / 6)?.usingColorSpace(.sRGB) else {
                     XCTFail("Could not inspect button color"); NSApp.stopModal(withCode: .cancel); return
                 }
-                if dark || skin == "classic" || skin == "clear-sky" { XCTAssertGreaterThan(actual.blueComponent, actual.redComponent + 0.3) }
-                else if skin == "warm-workbench" { XCTAssertGreaterThan(actual.redComponent, actual.blueComponent + 0.1); XCTAssertGreaterThan(actual.greenComponent, actual.blueComponent + 0.05) }
-                else if skin == "lavender" { XCTAssertGreaterThan(actual.blueComponent, actual.greenComponent + 0.5) }
-                else { XCTAssertGreaterThan(actual.redComponent, actual.greenComponent + 0.25) }
+                XCTAssertGreaterThan(actual.blueComponent, actual.redComponent + 0.3)
                 XCTAssertTrue(panel.defaultButtonCell === keep.cell)
                 checked = true; keep.performClick(nil)
             }

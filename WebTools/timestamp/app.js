@@ -43,12 +43,12 @@
     }
   }
 
-  function copyButton(label, text) {
+  function copyButton(label, text, drawIcon = true) {
     const button = document.createElement('button');
     button.className = 'plain square push';
     button.title = t('复制', 'Copy ') + label;
     button.setAttribute('aria-label', button.title);
-    button.append(icon('copy'));
+    if (drawIcon) button.append(icon('copy'));
     button.onclick = () => copy(text);
     return button;
   }
@@ -201,6 +201,15 @@
 
   const input = $('batchInput'), out = $('out');
   let reverse = false, values = [], firstBad = -1, roundTrip = null, batchTask;
+  // Keep all text and accessible buttons in the document. Only instantiate the
+  // SVG glyphs when a block approaches the viewport.
+  const copyIcons = new IntersectionObserver(entries => {
+    for (const {target, isIntersecting} of entries) {
+      if (!isIntersecting || !target.isConnected) continue;
+      copyIcons.unobserve(target);
+      target.querySelectorAll('button:empty').forEach(button => button.append(icon('copy')));
+    }
+  }, {root: out, rootMargin: '600px 0px'});
 
   function direction(dateFirst, newUnit) {
     reverse = dateFirst;
@@ -223,8 +232,9 @@
 
   function updateBatch() {
     clearTimeout(batchTask);
+    copyIcons.disconnect();
     const raw = input.value, choice = $('batchUnit').value;
-    const count = $('count'), fragment = document.createDocumentFragment();
+    const count = $('count');
     values = [];
     firstBad = -1;
     $('copyBatch').disabled = true;
@@ -240,7 +250,7 @@
       count.textContent = t('粘贴多行内容即可自动转换。', 'Paste multiple lines to convert them automatically.');
       return;
     }
-    // Each result needs a selectable row and a copy action. Keep the original on overflow.
+    // Keep every result selectable, but let WebKit skip layout of offscreen blocks.
     const lines = raw.split('\n', 10001);
     if (lines.length > 10000) {
       count.textContent = t('每次最多转换 10,000 行，请分批输入。', 'Convert up to 10,000 lines at a time.');
@@ -248,9 +258,21 @@
       return;
     }
     $('lines').textContent = lines.map((_, i) => i + 1).join('\n');
+    // Reserve the complete scroll range up front. Replacing a long result with
+    // only its first block would scroll both panes back to the top during edits.
+    const blockSize = 200;
+    const blocks = Array.from({length: Math.ceil(lines.length / blockSize)}, (_, i) => {
+      const block = document.createElement('div');
+      block.className = 'outBlock';
+      block.style.setProperty('--rows', Math.min(blockSize, lines.length - i * blockSize));
+      return block;
+    });
+    out.append(...blocks);
+    sync();
     let success = 0, failed = 0;
     function chunk() {
-      const end = Math.min(values.length + 200, lines.length);
+      const end = Math.min(values.length + blockSize, lines.length);
+      const block = blocks[values.length / blockSize];
       for (let i = values.length; i < end; i++) {
         const text = lines[i].trim(), div = document.createElement('div'), number = document.createElement('small');
         div.className = 'outLine';
@@ -261,7 +283,7 @@
           try {
             const u = choice === 'auto' ? T.detectUnit(text) : choice;
             value = reverse ? T.stamp(T.fromDate(text, zone), u) : T.dateForInput(T.fromStamp(text, u), zone, u === 'ms');
-            div.append(value, copyButton(t('第 ' + (i + 1) + ' 行', 'row ' + (i + 1)), value));
+            div.append(value, copyButton(t('第 ' + (i + 1) + ' 行', 'row ' + (i + 1)), value, block === blocks[0]));
             success++;
           } catch (error) {
             failed++;
@@ -271,15 +293,15 @@
           }
         }
         values.push(value);
-        fragment.append(div);
+        block.append(div);
       }
+      if (block !== blocks[0]) copyIcons.observe(block);
       if (end < lines.length) {
         $('switch').disabled = true;
         count.textContent = t('正在转换 ', 'Converting ') + end + ' / ' + lines.length;
         batchTask = setTimeout(chunk, 0);
         return;
       }
-      out.replaceChildren(fragment);
       sync();
       count.textContent = t('成功 ' + success + ' 行', success + ' converted');
       const info = document.createElement('span');
@@ -581,7 +603,6 @@
 
   function context(value) {
     const root = document.documentElement;
-    root.dataset.skin = value.skin || 'classic';
     root.dataset.theme = value.theme;
     if (root.dataset.language === value.language) return;
     closePopup();

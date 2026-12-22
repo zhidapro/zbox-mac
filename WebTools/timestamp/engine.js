@@ -1,7 +1,7 @@
 const Timestamp = (() => {
   'use strict';
 
-  const formatters = new Map();
+  const formatters = new Map(), offsetFormatters = new Map();
   const days = 'Sun Mon Tue Wed Thu Fri Sat'.split(' ');
   const months = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
   const pad = (n, size = 2) => String(n).padStart(size, '0');
@@ -66,6 +66,24 @@ const Timestamp = (() => {
   // Resolve the wall clock at an instant. Historical offsets can include seconds.
   function localTime(ms, zone) {
     if (zone === 'UTC') return ms;
+    // Probe the offset at each exact instant, including across DST changes.
+    // Reading a GMT offset avoids allocating all date parts for every probe.
+    if (!offsetFormatters.has(zone)) {
+      try {
+        if (!zone) throw new RangeError();
+        offsetFormatters.set(zone, new Intl.DateTimeFormat('en-US', {
+          timeZone: zone, hour: 'numeric', hourCycle: 'h23', timeZoneName: 'longOffset'
+        }));
+      } catch { offsetFormatters.set(zone, null); }
+    }
+    const formatted = offsetFormatters.get(zone)?.format(ms);
+    const match = formatted && / GMT(?:([+-])(\d\d):(\d\d)(?::(\d\d))?)?$/.exec(formatted);
+    if (match) {
+      if (!match[1]) return ms;
+      const seconds = +match[2] * 3600 + +match[3] * 60 + Number(match[4] || 0);
+      return ms + (match[1] === '-' ? -seconds : seconds) * 1000;
+    }
+    // Keep the parts-based calculation for engines with different GMT labels.
     const fields = {};
     for (const {type, value} of formatter(zone).formatToParts(ms)) fields[type] = value;
     const year = fields.era === 'BC' ? 1 - Number(fields.year) : Number(fields.year);

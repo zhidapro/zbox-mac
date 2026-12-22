@@ -42,6 +42,61 @@ extension Binding {
     }
 }
 
+private struct KeyCaps {
+    let keys: [(text: String, width: CGFloat)]
+    let font = NSFont.systemFont(ofSize: 12, weight: .medium)
+    let height: CGFloat
+    let gap: CGFloat = 4
+    var width: CGFloat { keys.reduce(0) { $0 + $1.width } + gap * CGFloat(max(0, keys.count - 1)) }
+
+    init(_ title: String, height: CGFloat = 21) {
+        self.height = height
+        let face = font
+        keys = title.split(separator: " ").map { part in
+            let text = String(part)
+            return (text, max(height + 2, ceil((text as NSString).size(withAttributes: [.font: face]).width) + 14))
+        }
+    }
+
+    func draw(in bounds: NSRect) {
+        var x = bounds.maxX - width
+        for key in keys {
+            let rect = CGRect(x: x, y: (bounds.midY - height / 2).rounded(), width: key.width, height: height)
+            let cap = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
+            Style.surface.setFill(); cap.fill(); Style.controlBorder.setStroke(); cap.stroke()
+            let size = (key.text as NSString).size(withAttributes: [.font: font])
+            let point = NSPoint(x: (rect.midX - size.width / 2).rounded(), y: (rect.midY - size.height / 2).rounded())
+            (key.text as NSString).draw(at: point, withAttributes: [.font: font, .foregroundColor: Style.secondary])
+            x += key.width + gap
+        }
+    }
+}
+
+final class ShortcutLabel: NSTextField {
+    private let caps: KeyCaps?
+    init(_ title: String, configured: Bool, unavailable: Bool) {
+        caps = configured && !unavailable ? KeyCaps(title) : nil
+        super.init(frame: .zero)
+        isEditable = false; isSelectable = false; drawsBackground = false; isBordered = false
+        stringValue = title; alignment = .right; lineBreakMode = .byTruncatingTail; maximumNumberOfLines = 1
+        let face = NSFont.systemFont(ofSize: 12.5)
+        font = face; textColor = Style.muted
+        if unavailable {
+            attributedStringValue = NSAttributedString(string: title, attributes: [
+                .font: face, .foregroundColor: Style.muted, .strikethroughStyle: NSUnderlineStyle.single.rawValue
+            ])
+        }
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override var intrinsicContentSize: NSSize {
+        guard let caps else { return super.intrinsicContentSize }
+        return NSSize(width: caps.width, height: caps.height)
+    }
+    override func draw(_ dirtyRect: NSRect) {
+        if let caps { caps.draw(in: bounds) } else { super.draw(dirtyRect) }
+    }
+}
+
 final class ShortcutField: NSTextField {
     static let keyNames: [UInt16: String] = [
         122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7", 100: "F8", 101: "F9", 109: "F10",
@@ -53,30 +108,32 @@ final class ShortcutField: NSTextField {
     var cleared: (() -> Void)?
     var captureChanged: ((Bool) -> Void)?
     var hasShortcut = true
+    var recordingPrompt = "请按组合键…"
     private(set) var capturing = false { didSet { captureChanged?(capturing) } }
     override var acceptsFirstResponder: Bool { true }
     init(_ value: String) {
         super.init(frame: .zero); stringValue = value; isEditable = false; isSelectable = false; isBezeled = false; drawsBackground = false
-        focusRingType = .none; alignment = .center; widthAnchor.constraint(equalToConstant: 180).isActive = true
+        focusRingType = .none; alignment = .center
+        // Keep all four modifiers plus a named key visible without clipping.
+        widthAnchor.constraint(equalToConstant: max(180, KeyCaps(value, height: 24).width + 29)).isActive = true
         heightAnchor.constraint(equalToConstant: 38).isActive = true
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func draw(_ dirtyRect: NSRect) {
-        let outline = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 7, yRadius: 7)
-        Style.surface.setFill(); outline.fill(); (capturing ? Style.blue : Style.line).setStroke(); outline.stroke()
-        let keys = capturing ? ["请按组合键…"] : hasShortcut ? stringValue.split(separator: " ").map(String.init) : [stringValue]
-        var x: CGFloat = 10
-        for key in keys {
-            let font = NSFont.systemFont(ofSize: 12, weight: .medium)
-            let size = (key as NSString).size(withAttributes: [.font: font]); let width = size.width + 12
-            let rect = CGRect(x: x, y: 7, width: width, height: 24)
-            if capturing || hasShortcut {
-                let chip = NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4)
-                Style.canvas.setFill(); chip.fill(); Style.line.setStroke(); chip.stroke()
+        if !capturing && hasShortcut {
+            let area = bounds.divided(atDistance: 29, from: .maxXEdge).remainder
+            KeyCaps(stringValue, height: 24).draw(in: area)
+        } else {
+            if capturing {
+                Style.blue.setStroke()
+                NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 7, yRadius: 7).stroke()
             }
-            (key as NSString).draw(at: CGPoint(x: x + 6, y: (bounds.height - size.height) / 2), withAttributes: [.font: font, .foregroundColor: Style.secondary]); x += width + 5
+            let text = capturing ? recordingPrompt : stringValue
+            let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: Style.secondary]
+            let size = (text as NSString).size(withAttributes: attributes)
+            (text as NSString).draw(at: NSPoint(x: bounds.maxX - 29 - size.width, y: bounds.midY - size.height / 2), withAttributes: attributes)
         }
-        Assets.draw("edit", in: CGRect(x: bounds.width - 25, y: 11, width: 16, height: 16), color: Style.muted)
+        Assets.draw("edit", in: CGRect(x: bounds.width - 19, y: 11, width: 16, height: 16), color: Style.muted)
     }
     override func mouseDown(with event: NSEvent) { window?.makeFirstResponder(self); capturing = true; needsDisplay = true }
     override func resignFirstResponder() -> Bool { capturing = false; needsDisplay = true; return super.resignFirstResponder() }

@@ -6,9 +6,9 @@ private enum CalendarToolbar {
                      highlighted: Bool, enabled: Bool = true, accent: Bool = false, menu: Bool = false) {
         let rect = frame.insetBy(dx: 1, dy: 1)
         let path = NSBezierPath(roundedRect: rect, xRadius: 11, yRadius: 11)
-        (accent ? Style.soft : highlighted ? Style.adaptive(0xE8EFF8, 0x364559, minimal: (0xF1F1F1, 0x383838)) : Style.adaptive(0xFFFFFF, 0x293647, minimal: (0xFFFFFF, 0x2F2F2F))).setFill()
+        (accent ? Style.soft : highlighted ? Style.adaptive(0xE8EFF8, 0x364559) : Style.adaptive(0xFFFFFF, 0x293647)).setFill()
         path.fill()
-        (accent ? Style.blue.withAlphaComponent(0.2) : Style.adaptive(0xDEE6F0, 0x415065, minimal: (0xDEDEDE, 0x424242))).setStroke()
+        (accent ? Style.blue.withAlphaComponent(0.2) : Style.adaptive(0xDEE6F0, 0x415065)).setStroke()
         path.lineWidth = 1; path.stroke()
         if view.window?.firstResponder === view {
             Style.blue.setStroke(); path.lineWidth = 2; path.stroke()

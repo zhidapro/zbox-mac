@@ -14,7 +14,6 @@ final class LibraryModel: ObservableObject {
     var countChanged: () -> Void = {}
     var startStarred = false
     @Published var english = false
-    @Published var skin = Style.skin
     @Published var market = false
     @Published var editor: Editor?
     var dirty = false

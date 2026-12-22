@@ -1,6 +1,6 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {diffLines} = require('../WebTools/shared/editors.js');
+const {diffLines, diffWorkerSource} = require('../WebTools/shared/editors.js');
 const {groupChanges, mergeChange} = require('../WebTools/diff/model.js');
 
 test('contiguous edits form one hunk with independent line boundaries', () => {
@@ -51,4 +51,18 @@ test('repeated suffixes retain independently mergeable insertions', () => {
     assert.equal(groups.length, 2);
     assert.equal(mergeChange('A', right, groups[0], 'right'), right.slice(2));
   }
+});
+test('large comparisons keep original lines and merge boundaries in the worker', () => {
+  const left = Array.from({length: 600}, (_, i) => '  item ' + i);
+  const right = left.map((line, i) => i % 2 ? line.trim() : 'edit ' + i);
+  const args = [left.join('\n'), right.join('\n'), true];
+  const operations = diffLines(...args);
+  assert.deepEqual(operations.filter(op => op.left !== undefined).map(op => op.left), left);
+  assert.deepEqual(operations.filter(op => op.right !== undefined).map(op => op.right), right);
+  assert.equal(groupChanges(operations).length, 300);
+  let result;
+  require('node:vm').runInNewContext(diffWorkerSource() + '\nonmessage({data: args});', {
+    args, postMessage: message => { result = structuredClone(message); }
+  });
+  assert.deepEqual(result, {ops: operations});
 });

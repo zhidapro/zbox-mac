@@ -42,6 +42,14 @@ public struct DocumentArchiveLocation {
         return result
     }
 
+    /// Use the same directory for display, reads, writes and moves, including older libraries.
+    public func archiveURL(in parent: URL) -> URL {
+        let current = parent.appendingPathComponent(archiveName, isDirectory: true)
+        guard archiveName.hasPrefix("ZBox-"), !fm.fileExists(atPath: current.path) else { return current }
+        let legacy = parent.appendingPathComponent("z" + archiveName.dropFirst(), isDirectory: true)
+        return fm.fileExists(atPath: legacy.path) ? legacy : current
+    }
+
     /// Call only after the user chooses a directory in the system panel. A failed
     /// copy, validation, or bookmark write leaves the old selection unchanged.
     @discardableResult public func select(parent: URL, migrate: Bool) throws -> URL {
@@ -50,12 +58,12 @@ public struct DocumentArchiveLocation {
         let access = parent.startAccessingSecurityScopedResource()
         defer { if access { parent.stopAccessingSecurityScopedResource() } }
         let selected = parent.resolvingSymlinksInPath().standardizedFileURL
-        let destination = selected.appendingPathComponent(archiveName, isDirectory: true)
+        let destination = archiveURL(in: selected)
         if migrate && (fm.fileExists(atPath: bookmarkURL.path) || defaultParent != nil) {
             let oldParent = try selectedParent()
             let oldAccess = oldParent.startAccessingSecurityScopedResource()
             defer { if oldAccess { oldParent.stopAccessingSecurityScopedResource() } }
-            let oldRoot = oldParent.resolvingSymlinksInPath().standardizedFileURL.appendingPathComponent(archiveName, isDirectory: true)
+            let oldRoot = archiveURL(in: oldParent.resolvingSymlinksInPath().standardizedFileURL)
             let oldExists = fm.fileExists(atPath: oldRoot.path)
             if !oldExists && (hasSelection || hasInitializedArchive) {
                 // A moved archive can be reattached, but an empty or unrelated folder

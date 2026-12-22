@@ -83,8 +83,7 @@ struct MarketView: View {
             }
         }
         .buttonStyle(.plain).foregroundStyle(Color(Style.ink))
-        .background(Color(Style.adaptive(0xF7F9FC, 0x18212E, clearSky: 0xF7F8FA, warm: 0xF6F4EF,
-                                         rose: 0xF8F5F5, lavender: 0xF4F1FF, minimal: (0xFFFFFF, 0x212121))))
+        .background(Color(Style.adaptive(0xF7F9FC, 0x18212E)))
     }
 
     private var heading: some View {

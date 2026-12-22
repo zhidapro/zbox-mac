@@ -8,4 +8,4 @@
 - 应用自建提醒沿用 [Web 容器关闭提醒](Sources/WebContainer/Entry.swift) 的布局。默认宽 400 pt，四周留 24 pt，高度随内容调整。按标题、正文、可选辅助说明、同一行右对齐按钮排列。按钮等宽等高，安全操作在右侧使用主题色，Esc 和默认回车走安全操作。主窗口可见时水平居中，弹窗中心位于主窗口从顶部向下三分之一处。系统权限提示和文件面板保留系统布局。
 - 停用和卸载释放对应的后台资源，卸载默认保留业务数据。更新要保留启停状态和业务数据。[数据根与安装路径](Sources/ZboxHost/Runtime.swift) · [签名兼容校验](Sources/ToolboxCore/CodeIdentity.swift)
 - 日常源码修改和调试构建沿用宿主版本。交付新宿主包时对照上一实际交付包统一确定宿主版本。业务代码、界面、资源、依赖或清单行为变更时同步递增受影响轻应用的版本，逐项检查共享组件的使用方。文档或测试变更沿用现有版本。[打包、签名与更新清单](docs/development.md#打包-macos-安装包)
-- 项目 Skill 保存在 `.codex/skills/`。参见 [本地打包](.codex/skills/zbox-package/SKILL.md)、[轻应用开发与原型](.codex/skills/zbox-light-app-dev/SKILL.md) 和 [皮肤开发](.codex/skills/zbox-theme-generator/SKILL.md)。
+- 项目 Skill 保存在 `.codex/skills/`。参见 [本地打包](.codex/skills/zbox-package/SKILL.md) 和 [轻应用开发与原型](.codex/skills/zbox-light-app-dev/SKILL.md)。

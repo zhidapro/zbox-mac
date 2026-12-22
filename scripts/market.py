@@ -13,8 +13,10 @@ import zipfile
 from package_plugin import package_official
 
 ROOT = Path(__file__).resolve().parents[1]
-COS = "https://zbox-app-1311786908.cos.ap-guangzhou.myqcloud.com/apps"
+COS = "https://zbox-1311786908.cos.ap-guangzhou.myqcloud.com/apps"
 BETA_COS = COS + "/beta"
+LEGACY_COS = "https://zbox-app-1311786908.cos.ap-guangzhou.myqcloud.com/apps"
+LAST_LEGACY_BUCKET_SERIAL = 1797919908
 SIGNER = Path(__file__).with_name("catalog_sign.swift")
 MAX_CATALOG_BYTES = 2 * 1024 * 1024
 RECOMMENDED = ("screenshot", "recording", "clipboard", "translator", "pin", "colorpicker",
@@ -68,6 +70,15 @@ def verified_catalog(envelope, public_key):
     ids = [item["manifest"]["id"] for item in payload["releases"]]
     if len(ids) != len(set(ids)):
         raise ValueError("发行目录包含重复轻应用")
+    # Match CatalogStore for signed snapshots up to the bucket migration. Reused
+    # releases get the new URLs on the next signing, without changing any package.
+    if payload["serial"] <= LAST_LEGACY_BUCKET_SERIAL:
+        def migrated_url(url):
+            return COS + url[len(LEGACY_COS):] if url.startswith(LEGACY_COS + "/") else url
+
+        for entry in payload["releases"]:
+            entry["downloadURL"] = migrated_url(entry["downloadURL"])
+            entry["screenshots"] = [migrated_url(url) for url in entry["screenshots"]]
     return payload
 
 

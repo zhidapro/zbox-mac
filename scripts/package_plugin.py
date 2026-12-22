@@ -96,6 +96,18 @@ def package_official(source, output, official_id):
     return _package(source, output, official_id=official_id)
 
 
+def icon_pairs(manifest):
+    """Validate the base pair and any additional pairs declared by older manifests."""
+    legacy = manifest.get("appearanceIcons")
+    if legacy is None:
+        return [manifest]
+    if (not isinstance(legacy, dict) or len(legacy) > 8 or
+            any(len(key) > 100 or not re.fullmatch(r"[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*", key)
+                for key in legacy) or any(not isinstance(pair, dict) for pair in legacy.values())):
+        raise ValueError("旧版图标配置无效")
+    return [manifest, *legacy.values()]
+
+
 def _package(source, output, *, official_id):
     source, output = Path(source).resolve(), Path(output).resolve()
     if output == source or source in output.parents:
@@ -139,16 +151,7 @@ def _package(source, output, *, official_id):
     entry = manifest.get("entry")
     if not isinstance(entry, str) or entry not in paths:
         raise ValueError("入口必须使用包内文件的相对路径")
-    skins = manifest.get("appearanceIcons")
-    if skins is None:
-        skins = {}
-    if (not isinstance(skins, dict) or len(skins) > 8 or
-            any(len(key) > 100 or not re.fullmatch(r"[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*", key)
-                for key in skins)):
-        raise ValueError("皮肤图标配置无效")
-    for pair in [manifest, *skins.values()]:
-        if not isinstance(pair, dict):
-            raise ValueError("皮肤图标配置无效")
+    for pair in icon_pairs(manifest):
         for field in ("icon", "hoverIcon"):
             filename = pair.get(field)
             icon = paths.get(filename) if isinstance(filename, str) else None

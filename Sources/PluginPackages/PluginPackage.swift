@@ -87,7 +87,7 @@ public enum PluginPackage {
         }
         let appearanceIcons = manifest.appearanceIcons ?? [:]
         guard appearanceIcons.count <= 8, appearanceIcons.keys.allSatisfy({ validID($0) }) else {
-            throw PluginPackageError("皮肤图标配置无效。")
+            throw PluginPackageError("旧版图标配置无效。")
         }
         for icon in [manifest.icon, manifest.hoverIcon].compactMap({ $0 }) + appearanceIcons.values.flatMap({ [$0.icon, $0.hoverIcon] }) {
             guard safePath(icon), icon.lowercased().hasSuffix(".png"),

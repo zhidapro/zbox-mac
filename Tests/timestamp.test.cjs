@@ -107,6 +107,23 @@ test('historical offsets with seconds preserve the instant in standard output', 
   assert.equal(T.rfc(ms, shanghai), 'Mon, 01 Jan 1900 00:00:00 +0000');
 });
 
+test('unrecognized GMT labels fall back to calendar fields at the same instant', () => {
+  const source = require('node:fs').readFileSync(require.resolve('../WebTools/timestamp/engine.js'), 'utf8');
+  function DateTimeFormat(locale, options) {
+    if (options.timeZoneName) return {format: () => '14 local time'};
+    return new Intl.DateTimeFormat(locale, options);
+  }
+  const fallback = require('node:vm').runInNewContext(source + '\nTimestamp', {Intl: {DateTimeFormat}});
+  for (const [zone, raw] of [
+    [shanghai, '1900-01-01T00:00:00.123Z'], [ny, '2024-11-03T05:30:00Z'],
+    [ny, '2024-11-03T06:30:00Z'], ['Asia/Kathmandu', '2024-01-01T00:00:00Z']
+  ]) {
+    const ms = Date.parse(raw);
+    assert.equal(fallback.dateForInput(ms, zone), T.dateForInput(ms, zone));
+    assert.equal(fallback.offset(ms, zone), T.offset(ms, zone));
+  }
+});
+
 test('English feedback can be changed back to Chinese without changing conversion', () => {
   T.setLanguage('en');
   try {

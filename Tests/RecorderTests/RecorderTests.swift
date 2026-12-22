@@ -100,7 +100,7 @@ final class RecorderTests: XCTestCase {
     func testSettingsFallbacks() {
         let defaults = RecorderSettings(["source": "invalid", "format": "mp3", "saveDirectory": "../tmp"])
         XCTAssertEqual(defaults.source, "both"); XCTAssertEqual(defaults.format, "m4a")
-        XCTAssertEqual(defaults.directory.path, FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("zBox/audio").path)
+        XCTAssertEqual(defaults.directory.path, FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("ZBox/audio").path)
         XCTAssertEqual(RecorderSettings(["saveDirectory": "/tmp/自定义录音"]).directory.path, "/tmp/自定义录音")
         XCTAssertEqual(RecorderSettings(["saveDirectory": "relative"]).directory, defaults.directory)
         XCTAssertFalse(defaults.confirmBeforeClosing)

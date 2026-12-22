@@ -1,4 +1,5 @@
 import CoreGraphics
+import simd
 
 /// Matches vertical overlap in captured pixels. Uncertain or reverse frames never alter the result.
 // LongCapture awaits each worker before accessing the stitcher again.
@@ -7,7 +8,7 @@ final class ScrollStitcher: @unchecked Sendable {
     private struct Signature {
         let pixels: [UInt8]
         let gray: [UInt8]
-        let detail: [Bool]
+        let detail: [UInt8] // 0 or 1 so the same mask selects and counts samples.
         let rows: [Int]
     }
     private var previous: Signature
@@ -43,7 +44,7 @@ final class ScrollStitcher: @unchecked Sendable {
             let offset = index * 4
             gray[index] = UInt8((30 * Int(pixels[offset]) + 59 * Int(pixels[offset + 1]) + 11 * Int(pixels[offset + 2])) / 100)
         }
-        var detail = [Bool](repeating: false, count: columns * image.height)
+        var detail = [UInt8](repeating: 0, count: columns * image.height)
         var strength = [Int](repeating: 0, count: image.height)
         for y in 0..<image.height {
             for x in 4..<(columns - 4) {
@@ -54,7 +55,7 @@ final class ScrollStitcher: @unchecked Sendable {
                     contrast = max(contrast, abs(Int(pixels[index + channel]) - Int(pixels[index + 4 + channel])),
                                    abs(Int(pixels[index + channel]) - Int(pixels[above + channel])))
                 }
-                detail[y * columns + x] = contrast >= 8
+                detail[y * columns + x] = contrast >= 8 ? 1 : 0
                 strength[y] += contrast
             }
         }
@@ -70,27 +71,44 @@ final class ScrollStitcher: @unchecked Sendable {
     private func score(_ a: Signature, _ b: Signature, offset: Int, resolvingTie: Bool = false) -> Double {
         let columns = Self.columns
         var patches: [Double] = []
-        var matchedRows = Set<Int>()
+        patches.reserveCapacity((a.rows.count + b.rows.count) * ((movingColumns.count + 14) / 15))
+        var hasMatch = false
+        func vector(_ bytes: [UInt8], _ start: Int) -> SIMD16<UInt8> {
+            bytes.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: start, as: SIMD16<UInt8>.self) }
+        }
         func compare(_ ay: Int, _ by: Int) {
             guard min(ay, by) >= fixedTop, ay < frameHeight, by < frameHeight else { return }
             // Independent patches let stationary chrome or a small animation be an
             // outlier, instead of letting it reject the entire scrolling viewport.
             for left in stride(from: movingColumns.lowerBound, to: movingColumns.upperBound, by: 15) {
+                let ai = ay * columns + left, bi = by * columns + left
                 var difference = 0, samples = 0
-                for x in left..<min(left + 15, movingColumns.upperBound) where a.detail[ay * columns + x] || b.detail[by * columns + x] {
-                    let ai = ay * columns + x, bi = by * columns + x
-                    difference += abs(Int(a.gray[ai]) - Int(b.gray[bi])); samples += 1
+                if left + 15 <= movingColumns.upperBound {
+                    // The four-column margin keeps the 16th byte in this row.
+                    // Mask it out to preserve the original 15-pixel patches.
+                    var mask = vector(a.detail, ai) | vector(b.detail, bi)
+                    mask[15] = 0
+                    samples = Int(simd_reduce_add(mask))
+                    guard samples >= 2 else { continue }
+                    let first = vector(a.gray, ai), second = vector(b.gray, bi)
+                    let delta = simd_max(first, second) &- simd_min(first, second)
+                    // Widen before summing: the largest possible sum is 15 × 255.
+                    difference = Int(simd_reduce_add(SIMD16<UInt16>(truncatingIfNeeded: delta &* mask)))
+                } else {
+                    for i in 0..<(movingColumns.upperBound - left) where a.detail[ai + i] != 0 || b.detail[bi + i] != 0 {
+                        difference += abs(Int(a.gray[ai + i]) - Int(b.gray[bi + i])); samples += 1
+                    }
                 }
                 if samples >= 2 {
                     let error = Double(difference) / Double(samples)
                     patches.append(error)
-                    if error < 8 { matchedRows.insert(ay) }
+                    if error < 8 { hasMatch = true }
                 }
             }
         }
         for row in a.rows { compare(row, row - offset) }
         for row in b.rows { compare(row + offset, row) }
-        guard patches.count >= 3, matchedRows.count >= 1 else { return .greatestFiniteMagnitude }
+        guard patches.count >= 3, hasMatch else { return .greatestFiniteMagnitude }
         patches.sort()
         // A repeated list must also agree outside its best 70% of patches.
         // Use a looser bound here to tolerate fixed controls and repainting,
@@ -163,7 +181,7 @@ final class ScrollStitcher: @unchecked Sendable {
             var stationary = 0, moving = 0
             for x in movingColumns {
                 let i = y * Self.columns + x
-                guard previous.detail[i] || current.detail[i] else { continue }
+                guard previous.detail[i] != 0 || current.detail[i] != 0 else { continue }
                 if abs(Int(previous.gray[i]) - Int(current.gray[i])) < 8 { stationary += 1 }
                 else { moving += 1 }
             }
@@ -207,8 +225,8 @@ final class ScrollStitcher: @unchecked Sendable {
         let revealed = (start..<frameHeight).contains { y in
             var before = 0, after = 0
             for x in movingColumns {
-                if previous.detail[y * Self.columns + x] { before += 1 }
-                if signature.detail[(y - shift) * Self.columns + x] { after += 1 }
+                if previous.detail[y * Self.columns + x] != 0 { before += 1 }
+                if signature.detail[(y - shift) * Self.columns + x] != 0 { after += 1 }
             }
             return after >= 4 && after > 2 * before
         }

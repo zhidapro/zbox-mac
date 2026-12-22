@@ -182,9 +182,9 @@ final class CalendarView: NSView {
     }
     override func draw(_ dirtyRect: NSRect) {
         Style.surface.setFill(); bounds.fill()
-        NSGradient(starting: Style.adaptive(0xF0F8FF, 0x243448, minimal: (0xF9F9F9, 0x212121)), ending: Style.surface)?.draw(in: NSRect(x: 0, y: 0, width: bounds.width, height: 160), angle: 90)
+        NSGradient(starting: Style.adaptive(0xF0F8FF, 0x243448), ending: Style.surface)?.draw(in: NSRect(x: 0, y: 0, width: bounds.width, height: 160), angle: 90)
         let top = lunarTitle.frame.minY - 14
-        Style.adaptive(0xF6F7FB, 0x252F3E, minimal: (0xF9F9F9, 0x2F2F2F)).setFill()
+        Style.adaptive(0xF6F7FB, 0x252F3E).setFill()
         NSBezierPath(roundedRect: NSRect(x: 24, y: top, width: bounds.width - 48, height: bounds.height - top - 24), xRadius: 14, yRadius: 14).fill()
     }
     override func viewDidChangeEffectiveAppearance() {

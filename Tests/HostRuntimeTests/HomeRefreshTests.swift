@@ -7,7 +7,7 @@ import ToolboxCore
 final class HomeRefreshTests: XCTestCase {
     func testMouseReleaseRestoresTileBackgroundWhileItStillHasFocus() throws {
         _ = NSApplication.shared
-        let tile = LauncherTile(id: "test", name: "Test", icon: "box", imageForState: { _, _ in nil },
+        let tile = LauncherTile(id: "test", name: "Test", icon: "box", imageForState: { _ in nil },
                                 shortcut: ("", false, ""), shortcutUnavailable: false, showsShortcut: false)
         let window = NSWindow(contentRect: tile.bounds, styleMask: .borderless, backing: .buffered, defer: false)
         window.contentView = tile

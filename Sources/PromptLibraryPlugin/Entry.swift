@@ -38,7 +38,6 @@ final class PromptLibraryApp: NSObject, NSApplicationDelegate, NSWindowDelegate 
         switch message.action {
         case "context":
             applyContext(message.values)
-            model.skin = Style.skin
             model.english = message.values["language"] == "en"
             window?.title = model.t("提示词库", "Prompt Library")
             chrome?.update(english: model.english)

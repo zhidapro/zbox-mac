@@ -202,7 +202,7 @@ final class NetworkAssistantApp: NSObject, NSApplicationDelegate, NSWindowDelega
     private func configuration(_ type: String) -> [String: Any] {
         let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         return ["type": type, "language": english ? "en" : "zh", "theme": dark ? "dark" : "light",
-                "skin": context["skin"] ?? "clear-sky", "autoCheck": preferences.autoCheck,
+                "autoCheck": preferences.autoCheck,
                 "hideIP": preferences.hideIP, "timeout": preferences.timeout]
     }
 

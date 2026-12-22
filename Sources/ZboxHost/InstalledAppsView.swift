@@ -2,67 +2,64 @@ import AppKit
 import ToolboxUI
 
 extension HostWindow {
-    func my(_ body: NSStackView) {
-        let heading = heading(t("我的", "My"), t("管理已安装的轻应用、更新和使用偏好。", "Manage your light apps, updates and preferences."))
-        let discover = marketButton(t("发现更多", "Discover more"), key: "discover", symbol: "plus", tone: .primary) { [weak self] in
+    func my(_ body: NSStackView, header: NSStackView) {
+        let heading = label(t("我的轻应用", "My light apps"), size: 24, weight: .semibold)
+        let discover = marketButton(t("发现更多", "Discover more"), key: "discover", symbol: "plus",
+                                    tone: .primary, height: 36, size: 13.5) { [weak self] in
             self?.navigate("discover")
         }
-        let local = marketButton(t("本地导入", "Import"), key: "import", symbol: "folder", tone: .standard) { [weak self] in
+        let local = marketButton(t("本地导入", "Import"), key: "import", symbol: "folder",
+                                 tone: .standard, height: 36, size: 13.5) { [weak self] in
             self?.host.chooseLightAppPackage()
         }
-        add(stack([heading, NSView(), local, discover], vertical: false, spacing: 10), to: body)
-        let preferences = menuCard(t("通用设置", "General settings"), subtitle: t("启动、后台运行、外观与语言", "Startup, background, appearance and language"), icon: "settings") { [weak self] in
-            self?.navigate("general")
-        }
-        let about = menuCard(t("关于我们", "About us"), subtitle: t("了解 ZBox", "Meet ZBox"), icon: "info") { [weak self] in
-            self?.navigate("about")
-        }
-        add(grid([preferences, about], columns: 2), to: body)
-        about.heightAnchor.constraint(equalTo: preferences.heightAnchor).isActive = true
+        local.glyphTint = Style.muted
+        let title = stack([heading, NSView(), local, discover], vertical: false, spacing: 12)
+        title.heightAnchor.constraint(equalToConstant: 36).isActive = true
+        header.spacing = 24
+        add(title, to: header)
 
-        let pending = pendingInstalls()
-        if let pending { add(pending, to: body) }
         let installed = host.preferences.order.filter { host.runtime.states[$0]?.installed == true }
         let updates = installed.filter { host.market.hasUpdate($0) }
         let disabled = installed.filter { host.runtime.states[$0]?.enabled == false }
         let titles = [t("已安装", "Installed"), t("可更新", "Updates"), t("已停用", "Disabled")]
         let groups = [installed, updates, disabled]
-        let filters = NSSegmentedControl(labels: zip(titles, groups).map { "\($0.0) \($0.1.count)" },
-                                         trackingMode: .selectOne, target: self, action: #selector(changeInstalledFilter(_:)))
-        filters.controlSize = .large
-        filters.font = .systemFont(ofSize: 13, weight: .medium)
-        for index in groups.indices { filters.setWidth(host.context["language"] == "en" ? 94 : 84, forSegment: index) }
-        filters.selectedSegment = marketView.filter.rawValue
+        let labels = zip(titles, groups).map { "\($0.0) \($0.1.count)" }
+        let filters = marketSegments(labels, key: "filter", selected: marketView.filter.rawValue, extraWidth: 10) { [weak self] in
+            self?.changeInstalledFilter($0)
+        }
         filters.identifier = NSUserInterfaceItemIdentifier("market.filters")
         filters.setAccessibilityLabel(t("筛选轻应用", "Filter light apps"))
-        let controls = stack([filters, NSView(), refreshMarketButton()], vertical: false, spacing: 12)
+        let controls = stack([filters, NSView(), refreshMarketButton()], vertical: false, spacing: 21)
         if !updates.isEmpty {
-            let update = marketButton(t("全部更新", "Update all"), key: "updates", symbol: "download") { [weak self] in
+            let update = marketButton(t("全部更新", "Update all"), key: "updates", symbol: "download", size: 13.5) { [weak self] in
                 self?.updateInstalledApps()
             }
             update.isEnabled = !updates.contains { host.market.progress[$0] != nil }
             controls.addArrangedSubview(update)
         }
-        add(controls, to: body)
-        body.setCustomSpacing(12, after: controls)
+        add(controls, to: header)
+        let pending = pendingInstalls()
+        if let pending { add(pending, to: body) }
         if let error = host.market.catalogError { add(notice(error), to: body) }
         if let report = marketView.updateReport { add(notice(report), to: body) }
 
         let ids = groups[marketView.filter.rawValue]
+        // Keep transfers and notices scrollable, with the column titles directly above the rows.
+        let pinColumns = !ids.isEmpty && body.arrangedSubviews.isEmpty
+        if pinColumns {
+            header.setCustomSpacing(15, after: controls)
+            add(installedListHeader(), to: header)
+        } else {
+            header.edgeInsets.bottom = 15
+        }
         if !ids.isEmpty {
             let list = stack([], spacing: 0)
+            if !pinColumns { add(installedListHeader(), to: list) }
             let names = host.runtime.names
-            for (index, id) in ids.enumerated() {
-                if index > 0 {
-                    let line = Surface(Style.line)
-                    line.heightAnchor.constraint(equalToConstant: 1).isActive = true
-                    add(line, to: list)
-                }
+            for id in ids {
                 add(installedAppRow(id, name: marketName(id, installed: names[id])), to: list)
             }
-            let container = Surface(Style.surface, border: Style.line, radius: 10)
-            fill(list, in: container, inset: 2)
-            add(container, to: body)
+            add(list, to: body)
         } else if installed.isEmpty {
             guard pending == nil else { return }
             add(marketEmptyState(t("还没有安装轻应用", "No light apps installed"),
@@ -73,20 +70,9 @@ extension HostWindow {
         }
     }
 
-    private func menuCard(_ title: String, subtitle: String, icon: String, action: @escaping () -> Void) -> NSView {
-        let button = CardButton(action: action)
-        let text = stack([label(title, size: 14, weight: .semibold), label(subtitle, size: 12, secondary: true)], spacing: 3)
-        let content = stack([toolIcon(icon, neutral: true), text, NSView(), IconView("chevron", size: 15, color: Style.muted)],
-                            vertical: false, spacing: 13)
-        fill(content, in: button, inset: 17)
-        button.heightAnchor.constraint(greaterThanOrEqualToConstant: 78).isActive = true
-        button.setAccessibilityLabel(title)
-        return button
-    }
-
     func refreshMarketButton() -> ActionButton {
         let title = host.market.refreshing ? t("检查中…", "Checking…") : t("检查更新", "Check for updates")
-        let check = marketButton(title, key: "check", symbol: "refresh") { [weak self] in
+        let check = marketButton(title, key: "check", symbol: "refresh", size: 13.5) { [weak self] in
             self?.marketView.updateReport = nil
             self?.host.market.refresh(force: true)
         }
@@ -94,8 +80,8 @@ extension HostWindow {
         return check
     }
 
-    @objc private func changeInstalledFilter(_ sender: NSSegmentedControl) {
-        guard let filter = MarketViewState.InstalledFilter(rawValue: sender.selectedSegment) else { return }
+    private func changeInstalledFilter(_ index: Int) {
+        guard let filter = MarketViewState.InstalledFilter(rawValue: index) else { return }
         marketView.filter = filter
         marketView.updateReport = nil
         scroll?.contentView.scroll(to: .zero)
@@ -118,6 +104,48 @@ extension HostWindow {
         }
     }
 
+    private func installedColumns(app: NSView, current: NSView, update: NSView, state: NSView, actions: NSView) -> NSStackView {
+        let name = stack([app], vertical: false, spacing: 0)
+        name.distribution = .fill
+        name.edgeInsets = NSEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
+        let row = stack([name, current, update, state, actions], vertical: false, spacing: 0)
+        // Scale the four leading columns together so the headers follow their rows on resize.
+        for (column, width) in zip(row.arrangedSubviews, [CGFloat(246), 151, 225, 169]) {
+            column.widthAnchor.constraint(equalTo: row.widthAnchor, multiplier: width / 976).isActive = true
+        }
+        return row
+    }
+
+    private func installedListHeader() -> NSView {
+        func title(_ text: String) -> NSTextField {
+            let field = label(text, size: 12.5, weight: .medium, secondary: true)
+            field.textColor = Style.muted
+            return field
+        }
+        let actions = stack([NSView(), title(t("操作", "Actions"))], vertical: false, spacing: 0)
+        actions.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 53)
+        let headings = installedColumns(app: title(t("轻应用", "Light app")), current: title(t("当前版本", "Current version")),
+                                         update: title(t("版本更新", "Updates")), state: title(t("启用状态", "Status")), actions: actions)
+        return listHeader(headings)
+    }
+
+    private func installedUpdate(_ id: String) -> NSView {
+        let info = host.market.info(id)
+        guard host.market.hasUpdate(id) || host.market.progress[id] != nil else {
+            let current = info != nil && info?.issue == nil
+            let status = label(current ? t("已是最新", "Up to date") : "—", size: 13, secondary: true)
+            status.textColor = Style.muted
+            status.toolTip = info?.issue
+            return status
+        }
+        let version = label(info?.manifest.version ?? "—", size: 13.5, secondary: true)
+        version.lineBreakMode = .byTruncatingTail
+        version.maximumNumberOfLines = 1
+        version.toolTip = version.stringValue
+        version.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return stack([version, marketAction(id, compact: true), NSView()], vertical: false, spacing: 13)
+    }
+
     private func installedAppRow(_ id: String, name: String) -> NSView {
         let enabled = host.runtime.states[id]?.enabled == true
         let busy = host.market.progress[id] != nil || host.runtime.changingPackages.contains(id)
@@ -126,38 +154,43 @@ extension HostWindow {
         app.lightApp = true
         app.setAccessibilityLabel(name)
         app.identifier = NSUserInterfaceItemIdentifier("market.app." + id)
-        let image = marketIcon(id, size: 37)
-        app.hoverState.configure(image, hoverImage: Assets.toolImage(HostTools.icons[id] ?? "", hovered: true))
-        let title = label(name, size: 14, weight: .semibold)
+        let image = marketIcon(id, size: 32)
+        app.hoverState.configure(image, hoverImage: pluginImage(id, hovered: true))
+        let title = label(name, size: 14, weight: .medium)
         title.maximumNumberOfLines = 1
         title.lineBreakMode = .byTruncatingTail
-        var versions = host.runtime.manifests[id]?.version ?? host.runtime.states[id]?.version ?? t("旧版", "Legacy")
-        if host.market.hasUpdate(id), let target = host.market.info(id)?.manifest.version { versions += " → " + target }
-        let text = stack([title, label(versions, size: 12, secondary: true)], spacing: 2)
-        let metadata = stack([image, text, NSView()], vertical: false, spacing: 12)
-        fill(metadata, in: app, inset: 9)
-        app.heightAnchor.constraint(greaterThanOrEqualToConstant: 58).isActive = true
-        let row = stack([app], vertical: false, spacing: 14)
-        if host.market.hasUpdate(id) || host.market.progress[id] != nil { row.addArrangedSubview(marketAction(id)) }
+        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        app.toolTip = name
+        fill(stack([image, title], vertical: false, spacing: 11), in: app)
+
+        let version = host.runtime.manifests[id]?.version ?? host.runtime.states[id]?.version ?? t("旧版", "Legacy")
+        let current = label(version, size: 13.5, secondary: true)
+        current.maximumNumberOfLines = 1
+        current.lineBreakMode = .byTruncatingTail
+        current.toolTip = version
 
         let available = enabled ? t("已启用", "Enabled") : t("已停用", "Disabled")
-        let state = label(available, size: 12, secondary: true)
+        let state = label(available, size: 13, secondary: true)
         state.setContentCompressionResistancePriority(.required, for: .horizontal)
         let toggle = Toggle(enabled) { [weak self] in self?.changeAvailability(id, enabled: $0) }
         toggle.isEnabled = !busy
         toggle.identifier = NSUserInterfaceItemIdentifier("market.enable." + id)
         toggle.setAccessibilityLabel(t("启用", "Enable ") + name)
-        row.addArrangedSubview(stack([state, toggle], vertical: false, spacing: 8))
-        row.addArrangedSubview(marketButton(t("设置", "Settings"), key: "settings." + id) { settings() })
-        row.addArrangedSubview(moreMenu(id, name: name, busy: busy))
-
-        let content = stack([], spacing: 2)
+        let availability = stack([toggle, state, NSView()], vertical: false, spacing: 10)
+        let configure = marketButton(t("设置", "Settings"), key: "settings." + id, size: 13.5) { settings() }
+        let actions = stack([NSView(), configure, moreMenu(id, name: name, busy: busy)], vertical: false, spacing: 18)
+        actions.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 14)
+        let row = installedColumns(app: app, current: current, update: installedUpdate(id), state: availability, actions: actions)
+        row.heightAnchor.constraint(equalToConstant: 50.5).isActive = true
+        let content = stack([], spacing: 0)
         add(row, to: content)
         if let failure = host.market.failures[id] ?? host.runtime.failures[id] {
             add(label(failure, size: 12, secondary: true), to: content)
+            content.edgeInsets.bottom = 8
         }
         let container = NSView()
-        fill(content, in: container, inset: 5)
+        fill(content, in: container)
+        line(in: container)
         return container
     }
 
@@ -172,6 +205,7 @@ extension HostWindow {
         (menu.cell as? NSPopUpButtonCell)?.arrowPosition = .noArrow
         menu.imagePosition = .imageOnly
         menu.widthAnchor.constraint(equalToConstant: 30).isActive = true
+        menu.heightAnchor.constraint(equalToConstant: 28).isActive = true
         menu.menu?.autoenablesItems = false
         let details = NSMenuItem(title: t("查看详情", "Details"), action: #selector(openMarketDetails(_:)), keyEquivalent: "")
         let uninstall = NSMenuItem(title: t("卸载轻应用", "Uninstall light app"), action: #selector(uninstallMarketApp(_:)), keyEquivalent: "")

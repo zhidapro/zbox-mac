@@ -281,6 +281,7 @@ final class HabitApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Observa
     }
     func exportCSV() {
         let panel = NSSavePanel(); panel.allowedContentTypes = [.commaSeparatedText]; panel.nameFieldStringValue = "habit-reminders.csv"
+        panel.directoryURL = try? OutputDirectory.file.prepare()
         guard panel.runModal() == .OK, let url = panel.url else { return }
         perform {
             let r = range(), values = records.filter { $0.day >= r.0 && $0.day <= r.1 && (statsDimension != "habit" || $0.habit.id == statsHabit) }
@@ -294,6 +295,7 @@ final class HabitApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Observa
     }
     func backup() {
         let panel = NSSavePanel(); panel.nameFieldStringValue = "习惯提醒备份-\(today).zboxhabits"; panel.canCreateDirectories = true
+        panel.directoryURL = try? OutputDirectory.file.prepare()
         guard panel.runModal() == .OK, let url = panel.url else { return }; perform { try store.backup(to: url, settings: settings) }
     }
     func restore() {

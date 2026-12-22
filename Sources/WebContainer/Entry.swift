@@ -136,7 +136,7 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
     func effectiveContext() -> [String: String] {
         let theme = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? "dark" : "light"
         var value = context
-        value["icon"] = manifest?.iconPath(skin: context["skin"], dark: theme == "dark")
+        value["icon"] = manifest?.iconPath()
         return value.merging(["theme": context["theme"] == "system" ? theme : context["theme"] ?? theme, "language": context["language"] ?? "zh-CN"]) { _, new in new }
     }
     func open(_ request: Message) throws {

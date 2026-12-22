@@ -16,9 +16,8 @@ SETTINGS_ENTRIES = {"official." + name for name in
 
 
 def check_settings(ui, manifests):
-    for language, theme, skin, basic in [("zh-CN", "light", "clear-sky", "基础设置"),
-                                         ("en", "dark", "minimal-dark", "Basic settings")]:
-        ui.request("context", language=language, theme=theme, skin=skin)
+    for language, theme, basic in [("zh-CN", "light", "基础设置"), ("en", "dark", "Basic settings")]:
+        ui.request("context", language=language, theme=theme)
         ui.request("navigate", page="home")
         tiles = ui.request("ui.launcher", "launcher")["ids"].split(",")
         assert len(tiles) == len(manifests) and set(tiles) == manifests.keys(), tiles
@@ -45,7 +44,7 @@ def home(ui, manifest, keyboard):
 
 
 def check_disabled(ui, manifests):
-    ui.request("context", language="zh-CN", theme="light", skin="lavender")
+    ui.request("context", language="zh-CN", theme="light")
     for plugin in manifests:
         ui.request("disable", plugin=plugin, decision="discard")
     ui.request("navigate", page="home")
@@ -173,6 +172,7 @@ def check_web(ui, plugin, translate):
         wait("el('stamp').value && el('stampNow').textContent")
     elif plugin == "official.wechat-editor":
         wait("typeof WechatRenderer !== 'undefined'")
+        wait("el('folderPath').textContent.endsWith('/ZBox/ZBox-official.wechat-editor')")
 
 
 def main():

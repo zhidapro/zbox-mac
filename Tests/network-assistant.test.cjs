@@ -24,7 +24,7 @@ function ui(prefs = {}) {
   script.runInNewContext({document, window});
   const event = window.networkEvent;
   assert.deepEqual(sent.pop(), {action:'ready'});
-  const initial = {language:'zh', theme:'light', skin:'clear-sky', hideIP:false, autoCheck:false, ...prefs};
+  const initial = {language:'zh', theme:'light', hideIP:false, autoCheck:false, ...prefs};
   event({...initial, type:'init', connectivity, sites});
   const click = act => listeners.click({target:{closest:() => ({dataset:{act}, closest:() => null})}});
   const result = (page, id, payload) => event({type:'result', page, id, ...payload});
@@ -40,7 +40,7 @@ test('opening and changing preferences are local, auto-check starts the overview
   assert.deepEqual(view.sent, []);
   assert.match(view.html(), /IP\.SB/);
   assert.match(view.html(), /X\/Twitter/);
-  view.settings({language:'en', autoCheck:true, theme:'dark', skin:'minimal'});
+  view.settings({language:'en', autoCheck:true, theme:'dark'});
   assert.match(view.html(), /Check your public and local IPs/);
   view.click('split');
   assert.match(view.html(), /IP\.SB/);

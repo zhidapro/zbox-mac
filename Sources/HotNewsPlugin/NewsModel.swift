@@ -19,7 +19,6 @@ final class NewsModel: ObservableObject {
     typealias Fetch = @Sendable (FeedID) async throws -> NewsFeed
 
     @Published var english = false
-    @Published var skin = "classic"
     @Published private(set) var enabled = FeedID.enabled(in: [:])
     @Published private(set) var boards = [FeedID: NewsFeed]()
     @Published private(set) var loading = Set<FeedID>()

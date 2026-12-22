@@ -41,7 +41,9 @@ class IdleInterrupted(Exception):
 
 class Client:
     def __init__(self, data, log, development=None):
-        command = ["/usr/bin/arch", "-" + native_architecture(), str(bundle_executable(APP)), "--background"]
+        # Keep the graphical tests independent of the user's saved windows and macOS crash recovery.
+        command = ["/usr/bin/arch", "-" + native_architecture(), str(bundle_executable(APP)), "--background",
+                   "-ApplePersistenceIgnoreState", "YES"]
         development = APP.parent / "Development" if development is None else development
         env = dict(os.environ, TOOLBOX_TESTING="1", TOOLBOX_DATA_ROOT=str(data), TOOLBOX_FIXTURES=str(development))
         self.stderr = open(log, "w")

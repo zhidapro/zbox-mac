@@ -97,7 +97,7 @@ def verify(root, screenshots):
         expect("install", plugin=PLUGIN)
         assert state()["installed"] and state()["enabled"] and state()["version"] == version
         expect("plugin.inspect", "absent", plugin=PLUGIN)
-        expect("context", theme="light", skin="clear-sky", language="zh-CN")
+        expect("context", theme="light", language="zh-CN")
         window = launch()
         check("tab === 'home' && !page().batch && !page().results.size && !privacy.ip")
         capture("welcome")
@@ -185,12 +185,11 @@ def verify(root, screenshots):
         check("!page().batch && visibleSites().length === 100 && !report().includes('请求超时') && report().includes('未返回 IP')")
         fixture.write_text(json.dumps(samples()))
         click("home")
-        for theme, skin, language in [("dark", "clear-sky", "zh-CN"), ("dark", "minimal", "en"),
-                                      ("light", "lavender", "zh-CN"), ("light", "rose-white", "zh-CN")]:
-            expect("context", theme=theme, skin=skin, language=language)
-            check(f"document.documentElement.dataset.theme === '{theme}' && document.documentElement.dataset.skin === '{skin}'"
+        for theme, language in [("dark", "zh-CN"), ("dark", "en"), ("light", "en"), ("light", "zh-CN")]:
+            expect("context", theme=theme, language=language)
+            check(f"document.documentElement.dataset.theme === '{theme}' && !document.documentElement.hasAttribute('data-skin')"
                   f" && document.documentElement.lang === '{language}' && page().results.size === 14")
-            capture("overview-" + skin)
+            capture(f"overview-{theme}-{language}")
         invoke("window.chrome.test", "window.chrome", click="settings")
         categories = expect("ui.settings.state", "settings")["categories"].split(",")
         assert categories == ["基础设置", "应用快捷键"], categories

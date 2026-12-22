@@ -15,7 +15,7 @@ final class PluginCompatibilityTests: XCTestCase {
         XCTAssertEqual(decoded.maximumHostVersion, manifest.maximumHostVersion)
     }
     func testRecordingDirectoryDefaultsAndPersistsSelection() {
-        XCTAssertTrue(RecordingSettings().saveDirectory.path.hasSuffix("/zBox/video"))
+        XCTAssertTrue(RecordingSettings().saveDirectory.path.hasSuffix("/ZBox/video"))
         XCTAssertEqual(RecordingSettings(["saveDirectory": "/tmp/My Videos"]).saveDirectory.path, "/tmp/My Videos")
     }
     func testOversizedWindowFitsDestinationDisplay() {

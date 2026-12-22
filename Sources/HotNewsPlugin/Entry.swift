@@ -39,7 +39,6 @@ final class HotNewsApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         switch message.action {
         case "context":
             applyContext(message.values)
-            model.skin = Style.skin
             model.english = message.values["language"] == "en"
             window?.title = model.t("热点新闻", "Trending News")
             chrome?.update(english: model.english)

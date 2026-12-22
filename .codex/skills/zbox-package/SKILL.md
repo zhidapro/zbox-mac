@@ -8,7 +8,8 @@ description: 在 zbox-mac 仓库打包独立轻应用 .zbox，或生成并核对
 ## 默认签名与在线市场
 
 - 宿主打包、重打包和重试默认沿用 1.1.2 的 ad-hoc 签名和 Hardened Runtime，使用 `--allow-ad-hoc --cos-market`。保留原 Bundle ID、数据目录和 Gitee 宿主更新入口。此签名未经 Apple 公证，升级后可能需要重新授权。
-- 官方轻应用从[腾讯云 COS 签名目录](https://zbox-app-1311786908.cos.ap-guangzhou.myqcloud.com/apps/macos/catalog.json)在线安装和更新。用户安装宿主后无需在应用旁放置 `apps/`。保留 `dist/apps/` 供核验和后续发行，不将它加入宿主 ZIP、DMG 或 Gitee 附件。
+- 官方轻应用从[腾讯云 COS 签名目录](https://zbox-1311786908.cos.ap-guangzhou.myqcloud.com/apps/macos/catalog.json)在线安装和更新。用户安装宿主后无需在应用旁放置 `apps/`。保留 `dist/apps/` 供核验和后续发行，不将它加入宿主 ZIP、DMG 或 Gitee 附件。
+- 迁移到新桶时沿用了序号 `1797919908` 的签名目录。宿主和发布脚本在验签后将该序号及更早目录中的旧桶地址映射到新桶。复用目录时保留签名原文，下一次签发目录时使用新桶地址和更高序号。所有对象均从新桶核验。
 - 打包、重打或重试正式在线宿主，以及单独发行官方轻应用到正式市场时，按用户要求自动执行「读取 COS 基线」和「同步正式 COS 市场」，无需逐次询问。即使只改宿主也核查全部对象。一致时不写入。同步范围限于本次发行的新版或缺失包、对应截图和签名目录，不包括发布宿主附件、修改桶权限、删除旧文件或撤回版本。
 - 普通本地导入包、Debug、本地市场、Beta 和仅核对产物不触发正式市场写入。用户明确要求只打本地包或不上传时遵从本次要求，说明未同步的影响。不要把未通过线上核验的产物标为可在线交付。
 - 仅在用户明确指定时切换到本地市场、Beta 或 Developer ID 签名。缺少本地发行目录时，用独立取得的可信公钥验证 COS 目录，再按目录从 COS 补齐包和截图，核对包摘要。无法验签时说明缺少的输入，禁止静默改用临时密钥或本地市场。[COS 构建说明](../../../docs/development.md#用-ad-hoc-宿主连接现有-cos-市场)
@@ -47,7 +48,7 @@ mkdir -p "$PWD/.scratch" &&
   python3 "$COS_TOOL" snapshot --work "$COS_WORK" --public-key "$PUBLIC_KEY" --previous "$LAST_CATALOG"
 ```
 
-若终端的本机代理拒绝连接且允许直连，给本次读取和核验命令临时加上 `NO_PROXY="${NO_PROXY:+$NO_PROXY,}zbox-app-1311786908.cos.ap-guangzhou.myqcloud.com"` 再试。保持 HTTPS 证书校验，不改系统代理。
+若终端的本机代理拒绝连接且允许直连，给本次读取和核验命令临时加上 `NO_PROXY="${NO_PROXY:+$NO_PROXY,}zbox-1311786908.cos.ap-guangzhou.myqcloud.com"` 再试。保持 HTTPS 证书校验，不改系统代理。
 
 1. 对照 `$COS_WORK/baseline.json`、上一实际交付宿主内置目录、发行备份和 `PLUGIN_VERSIONS`。核对签名、序号、有效期和逐项版本。线上比本地新时先同步本地基线。禁止覆盖较新目录或同序号不同内容，禁止用更低版本重新签发。宿主会拒绝序号回退，即使两份目录都能通过验签。
 2. 已交付或同轮中断的有效候选目录领先线上且符合本次发行时，优先复用其原始签名和文件，继续同步，即使仅续签且所有轻应用版本相同。否则，线上目录未落后、有效且符合本轮时，复用与线上逐字节一致的完整发行目录。缺少本地文件时仅按已验签的正式 COS 路径补齐并核对包摘要。修复线上缺失对象时使用经核验的原文件。
@@ -100,14 +101,14 @@ mkdir -p "$PWD/.scratch" &&
 
 ## 同步正式 COS 市场
 
-只操作广州桶 `zbox-app-1311786908` 的 `apps/macos/` 和 `apps/assets/screenshots/`。使用已配置的 COS 上传工具，或直接操作本机已登录的 COSBrowser。不要提取登录凭据或上传私钥。根据下列命令返回的 `action` 自动完成相应上传和核验，不能停在生成清单或暂存文件这一步。
+只操作广州桶 `zbox-1311786908` 的 `apps/macos/` 和 `apps/assets/screenshots/`。使用已配置的 COS 上传工具，或直接操作本机已登录的 COSBrowser。不要提取登录凭据或上传私钥。根据下列命令返回的 `action` 自动完成相应上传和核验，不能停在生成清单或暂存文件这一步。
 
 ```sh
 python3 "$COS_TOOL" plan --work "$COS_WORK" --apps dist/apps --host "$ZBOX_APP"
 ```
 
-1. **`upload_objects`**。仅上传脚本列出的 404 对象。核对 `folder` 内文件恰好是 `objects` 列表，只有 `apps/macos/packages/<id>/<version>.zbox` 和 `apps/assets/screenshots/<id>/<version>.jpeg`。在 COSBrowser 的桶根目录上传这一个增量 `apps` 文件夹，选择同名跳过、继承权限，设置 `Cache-Control: max-age=2592000`。禁止整目录上传 `dist/apps`，保留旧版本。等传输完成后执行第 2 步。
-2. **`check_packages` 或上传完对象**。运行下列命令，内部执行与 `verify_market.py --remote packages` 相同的全量包和截图回读，检查签名、发布者、版本、文件内容及包缓存头，另外核对新增截图的缓存头。最后重读线上目录，检查是否有并发变更。
+1. **`upload_objects`**。仅上传脚本列出的 404 对象。核对 `folder` 内文件恰好是 `objects` 列表，只有 `apps/macos/packages/<id>/<version>.zbox` 和 `apps/assets/screenshots/<id>/<version>.jpeg`。在 COSBrowser 的桶根目录上传这一个增量 `apps` 文件夹，选择同名跳过、继承权限。安装包和截图的缓存策略不限，可省略 `Cache-Control`。禁止整目录上传 `dist/apps`，保留旧版本。等传输完成后执行第 2 步。
+2. **`check_packages` 或上传完对象**。运行下列命令，内部执行与 `verify_market.py --remote packages` 相同的全量包和截图回读，检查签名、发布者、版本和文件内容。最后重读线上目录，检查是否有并发变更。
 
    ```sh
    python3 "$COS_TOOL" ready --work "$COS_WORK" --apps dist/apps --host "$ZBOX_APP"
@@ -120,4 +121,4 @@ python3 "$COS_TOOL" plan --work "$COS_WORK" --apps dist/apps --host "$ZBOX_APP"
    python3 scripts/verify_market.py --apps dist/apps --host "$ZBOX_APP" --remote all
    ```
 
-任何步骤失败都不能跳到发布目录或宣称同步完成。403、网络超时、重定向和缓存头异常均不能视为缺失。遇到同路径内容冲突、并发变更或版本回退，停止写入，核对来源。网络或登录恢复后重跑检查，只补缺失项。若发布后读到旧缓存，等一个目录缓存周期再复核一次，不重复覆盖。未解决时保留候选产物，指出失败路径和未完成步骤。不要放宽客户端验签和防回退校验。
+任何步骤失败都不能跳到发布目录或宣称同步完成。403、网络超时、重定向和签名目录缓存头异常均不能视为缺失。遇到同路径内容冲突、并发变更或版本回退，停止写入，核对来源。网络或登录恢复后重跑检查，只补缺失项。若发布后读到旧缓存，等一个目录缓存周期再复核一次，不重复覆盖。未解决时保留候选产物，指出失败路径和未完成步骤。不要放宽客户端验签和防回退校验。

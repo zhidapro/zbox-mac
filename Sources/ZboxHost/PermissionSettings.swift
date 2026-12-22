@@ -1,9 +1,9 @@
 import AppKit
 import ApplicationServices
+import AVFoundation
 import ToolboxUI
 
-/// Only the process performing the protected operation can report its access.
-/// Reading these rows must never prompt the user or start a light app.
+/// Only read the host's current access. Never prompt or launch a light app here.
 enum SystemPermission: String, CaseIterable {
     case accessibility = "Accessibility"
     case inputMonitoring = "ListenEvent"
@@ -30,7 +30,10 @@ enum SystemPermission: String, CaseIterable {
         switch self {
         case .accessibility: return host.pasteAccessibilityGranted
         case .inputMonitoring: return CGPreflightListenEventAccess()
-        default: return nil
+        case .screenCapture: return CGPreflightScreenCaptureAccess()
+        case .microphone: return AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        case .camera: return AVCaptureDevice.authorizationStatus(for: .video) == .authorized
+        case .notesAutomation, .notesData: return nil
         }
     }
 
@@ -47,34 +50,36 @@ extension HostWindow {
         }
         let rows = permissions.map { permission -> (String, String, NSView) in
             let (title, purpose) = permissionText(permission, for: id)
-            let status = label("", size: 12, weight: .medium, secondary: true)
-            status.identifier = NSUserInterfaceItemIdentifier("permission.status." + permission.rawValue)
-            permissionLabels[permission] = status
-            let settings = ActionButton(t("系统设置", "System Settings"), symbol: "external") {
+            let settings = ActionButton("") {
                 if let url = permission.settingsURL { NSWorkspace.shared.open(url) }
             }
             settings.identifier = NSUserInterfaceItemIdentifier("permission.settings." + permission.rawValue)
             settings.tone = .text
             settings.font = .systemFont(ofSize: 12, weight: .medium)
             settings.glyphSize = 14
-            let control = stack([status, settings], spacing: 0)
+            permissionButtons[permission] = settings
+            let control = stack([settings], spacing: 0)
             control.alignment = .trailing
             control.widthAnchor.constraint(equalToConstant: 136).isActive = true
             return (title, purpose, control)
         }
-        refreshPermissionLabels()
+        refreshPermissionButtons()
         return rows
     }
 
-    @objc func refreshPermissionLabels(_ notification: Notification? = nil) {
-        for (permission, label) in permissionLabels {
-            if let granted = permission.hostAccess(host) {
-                label.stringValue = granted ? t("ZBox 已授权", "ZBox allowed") : t("ZBox 未授权", "ZBox not allowed")
-                label.textColor = granted ? Style.link : Style.secondary
-            } else {
-                label.stringValue = t("由轻应用核验", "Checked by app")
-                label.textColor = Style.secondary
-            }
+    @objc func refreshPermissionButtons(_ notification: Notification? = nil) {
+        updatePermissionButtons { $0.hostAccess(host) == true }
+    }
+
+    func updatePermissionButtons(isGranted: (SystemPermission) -> Bool) {
+        for (permission, button) in permissionButtons {
+            let granted = isGranted(permission)
+            button.isEnabled = !granted
+            button.title = granted ? t("已授权", "Granted") : t("系统设置", "System Settings")
+            button.setAccessibilityLabel(button.title)
+            button.glyph = granted ? nil : "external"
+            button.backgroundTint = granted ? .clear : nil
+            button.invalidateIntrinsicContentSize()
         }
     }
 

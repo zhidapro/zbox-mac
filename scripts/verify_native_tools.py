@@ -223,6 +223,11 @@ def notes(app, root):
 
     loaded = step(source=str(source))
     assert loaded["folders"] == "2" and loaded["hasSource"] == "true", loaded
+    assert loaded["destination"] == loaded["destinationDisplay"] == str(root / "data" / "ZBox" / "file"), loaded
+    assert loaded["ready"] == "true", loaded
+    default_export = step(start="true")
+    assert Path(default_export["output"]).parent == Path(loaded["destination"]), default_export
+    assert len(list(Path(default_export["output"]).rglob("*.md"))) == 2, default_export
     selected = step(destination=str(destination), selectFolder="work")
     assert selected["selected"] == "work" and selected["ready"] == "true", selected
     assert Path(selected["destination"]).samefile(destination)

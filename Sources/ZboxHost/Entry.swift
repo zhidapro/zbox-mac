@@ -12,8 +12,6 @@ struct Preferences: Codable {
     var floatingLauncher: Bool? = false
     var showHomeShortcuts: Bool? = true
     var theme = "system"
-    // Missing in existing preference files: keep the original appearance.
-    var skin: String? = "clear-sky"
     var language = "auto"
     var order = HostTools.defaultOrder + ["dev.native", "dev.web"]
     var appPaths: [String: String]?
@@ -99,10 +97,13 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
     var context: [String: String] {
         let language = preferences.language == "auto"
             ? (Locale.preferredLanguages.first?.hasPrefix("zh") == true ? "zh-CN" : "en") : preferences.language
-        return ["theme": preferences.theme, "skin": ["clear-sky", "warm-workbench", "rose-white", "lavender", "minimal"].contains(preferences.skin ?? "") ? preferences.skin! : "classic", "language": language, "jsonIndent": preferences.jsonIndent ?? "2"]
+        return ["theme": preferences.theme, "skin": "classic", "language": language, "jsonIndent": preferences.jsonIndent ?? "2"]
     }
     static func main() {
         signal(SIGPIPE, SIG_IGN)
+        // WindowPlacement owns the host window. AppKit's crash recovery can otherwise
+        // block startup with a second, unrelated window restoration prompt.
+        UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true])
         let app = NSApplication.shared; let delegate = HostApp(); app.delegate = delegate; app.run()
     }
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -127,6 +128,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
     private func showLaunchWindow() {
         if launchWindow == nil {
             let shell = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 360, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+            shell.isRestorable = false
             shell.isReleasedWhenClosed = false; shell.title = "ZBox"
             let indicator = NSProgressIndicator()
             indicator.style = .spinning; indicator.startAnimation(nil)
@@ -152,7 +154,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         runtime.changed = { [weak self] in self?.window?.invalidateHomeIcons(); self?.refresh() }
         runtime.processChanged = { [weak self] id in self?.refresh(processID: id) }
         runtime.usageChanged = { [weak self] in self?.window?.refreshStatistics() }
-        hotkeys = Hotkeys(); updateHotkeys(); setupMenu(); savePreferences()
+        hotkeys = Hotkeys(); updateHotkeys(); savePreferences()
         lastExternalPID = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
         activationObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
             guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
@@ -260,8 +262,10 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
     }
     func savePreferences() {
         try? JSONEncoder().encode(preferences).write(to: preferencesURL, options: .atomic)
-        applyContext(context); runtime.broadcast(context); setupMenu(); synchronizeFloatingLauncher()
+        applyContext(context); runtime.broadcast(context); synchronizeFloatingLauncher()
         desktopActions.languageChanged()
+        // Finish synchronous window layout before Control Center begins hosting the item.
+        RunLoop.main.perform { [weak self] in self?.setupMenu() }
     }
     func setupMenu() {
         let appMenu = NSMenu(); let root = NSMenuItem(); root.submenu = NSMenu()
@@ -277,9 +281,18 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
             edit.submenu?.addItem(withTitle: title, action: action, keyEquivalent: key)
         }
         appMenu.addItem(edit); NSApp.mainMenu = appMenu
-        if let status { NSStatusBar.system.removeStatusItem(status); self.status = nil }
-        guard preferences.menuBar else { return }
-        let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        guard preferences.menuBar else {
+            if let status { NSStatusBar.system.removeStatusItem(status); self.status = nil }
+            return
+        }
+        // Replacing a live item can disconnect its Control Center scene mid-creation.
+        if let menu = status?.menu {
+            menuNeedsUpdate(menu)
+            return
+        }
+        let menu = NSMenu(); menu.delegate = self
+        menuNeedsUpdate(menu)
+        var image: NSImage?
         if let glyph = Assets.image("brand/menubar-44.png") {
             let mark = NSImage(size: NSSize(width: 22, height: 22), flipped: false) { bounds in
                 NSColor.white.setFill()
@@ -288,10 +301,10 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
                 return true
             }
             mark.isTemplate = false
-            status.button?.image = mark
+            image = mark
         }
-        let menu = NSMenu(); menu.delegate = self
-        menuNeedsUpdate(menu)
+        let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        status.button?.image = image
         status.menu = menu; self.status = status
     }
     func menuNeedsUpdate(_ menu: NSMenu) {

@@ -57,6 +57,22 @@ final class PromptStoreTests: XCTestCase {
         }
     }
 
+    func testSaveChecksChangedBytesEvenWithTheSameSizeAndTimestamp() throws {
+        let store = PromptStore(root: business)
+        try store.save(PromptLibrary())
+        let library = try store.load()
+        let original = try Data(contentsOf: libraryURL)
+        let date = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: libraryURL.path)[.modificationDate] as? Date)
+        let newer = Data(String(decoding: original, as: UTF8.self)
+            .replacingOccurrences(of: #""version":1"#, with: #""version":2"#).utf8)
+        XCTAssertNotEqual(newer, original)
+        XCTAssertEqual(newer.count, original.count)
+        try newer.write(to: libraryURL)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: libraryURL.path)
+        XCTAssertThrowsError(try store.save(library))
+        XCTAssertEqual(try Data(contentsOf: libraryURL), newer)
+    }
+
     func testDuplicateIDsAndBrokenReferencesAreRejected() throws {
         let store = PromptStore(root: business)
         let prompt = Prompt(title: "记录", text: "内容")

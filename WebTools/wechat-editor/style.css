@@ -54,7 +54,6 @@ main:has(#editorView:not([hidden])){height:100vh;display:flex;flex-direction:col
 .preview{min-height:0}
 #problems:not([hidden]){flex:none;max-height:min(40vh,320px);overflow:auto}
 .library-top #back{height:34px;font-size:12px}
-:root[data-skin="clear-sky"][data-theme="light"] .toolbar button.primary:hover{background:#316be0}
 
 /* Fixed-width actions keep their position as the copy status changes. */
 .toolbar-primary{flex-wrap:nowrap}
@@ -89,10 +88,6 @@ main:has(#editorView:not([hidden])){height:100vh;display:flex;flex-direction:col
 .toolbar-primary #copy,.toolbar-primary #library{width:138px;flex-basis:138px}
 .library-top #back{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
 #back svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-:root[data-skin="warm-workbench"][data-theme="light"] .library-top button.primary,
-:root[data-skin="warm-workbench"][data-theme="light"] .toolbar button.primary{background:var(--blue);border-color:var(--blue)}
-:root[data-skin="warm-workbench"][data-theme="light"] .library-top button.primary:hover,
-:root[data-skin="warm-workbench"][data-theme="light"] .toolbar button.primary:hover{background:color-mix(in srgb,var(--blue) 88%,black)}
 .library-list{display:flex;flex:1;min-height:200px;flex-direction:column}
 .library-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border-bottom:1px solid var(--line)}
 .library-header>div{display:flex;align-items:baseline;gap:10px;white-space:nowrap}

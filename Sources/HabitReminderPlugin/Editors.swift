@@ -217,9 +217,12 @@ struct HabitHistory: View {
     @Environment(\.dismiss) private var dismiss
     var current:Habit { app.habits.first { $0.id == habit.id } ?? habit }
     var recentRows:[HabitOccurrence] { Array(rows.sorted { $0.scheduledAt > $1.scheduledAt }.prefix(100).reversed()) }
-    var metDays:[String] { Array(Set(rows.map(\.day))).filter { day in let p = app.progress(habit.id,day:day,rows:rows); return p.0 >= p.1 }.sorted() }
-    var streak:Int { var day = metDays.contains(app.today) ? app.today:HabitCalendar.adding(-1,to:app.today,calendar:app.calendar), count = 0, h = current; h.paused = false; h.archived = false; for _ in 0..<3661 { if h.scheduled(on:day,calendar:app.calendar) { if !metDays.contains(day) { break }; count += 1 }; day = HabitCalendar.adding(-1,to:day,calendar:app.calendar) }; return count }
     var body: some View { VStack(alignment:.leading,spacing:18) {
+        let metDays = Set(Dictionary(grouping: rows, by: \.day).compactMap { day, dailyRows -> String? in
+            let progress = app.progress(habit.id, day: day, rows: dailyRows)
+            return progress.0 >= progress.1 ? day : nil
+        })
+        let streak = HabitStatistics.currentStreak(for: current, metDays: metDays, today: app.today, calendar: app.calendar)
         HStack { HabitGlyph(kind:habit.kind,size:48); VStack(alignment:.leading,spacing:4) { Text(current.name).font(.system(size:17,weight:.semibold)); Text(app.frequency(current)).font(.system(size:12)).foregroundStyle(ink(Style.secondary)) }; Spacer(); Button("×") { dismiss() }.buttonStyle(.plain) }
         HStack { metric(app.t("连续达标","Current streak"),String(streak)); Spacer(); metric(app.t("累计达标","Goals met"),String(metDays.count)); Spacer(); metric(app.t("总完成量","Total amount"),rows.filter { $0.status == "completed" && $0.habit.sharesProgress(with:current) }.reduce(0) { $0+$1.amount }.formatted()) }.padding(14).background(ink(Style.canvas)).clipShape(RoundedRectangle(cornerRadius:9))
         HStack { Text(app.t("最近记录","Recent history")).font(.system(size:14,weight:.semibold)); Spacer(); Text(app.t("由早到晚","Oldest to newest")).font(.system(size:11)).foregroundStyle(ink(Style.secondary)) }
@@ -227,7 +230,7 @@ struct HabitHistory: View {
         HStack(spacing:10) { Button { app.toggleHabit(current) } label: { HStack(spacing:6) { LineIcon(name:current.paused ? "play":"pause"); Text(current.paused ? app.t("恢复","Resume"):app.t("暂停","Pause")) } }.buttonStyle(HabitButton()); Button { if presentReminder(title:app.t("更改归档状态？","Change archive status?"),message:app.t("历史记录保留，归档期间停止提醒。","History is kept. Archived habits send no reminders."),primary:app.t("返回","Back"),secondary:app.t("确定更改","Apply change")) { app.toggleHabit(current,archived:true) } } label: { HStack(spacing:6) { LineIcon(name:current.archived ? "unarchive":"archive"); Text(current.archived ? app.t("恢复归档","Unarchive"):app.t("归档","Archive")) } }.buttonStyle(HabitButton()); Button { _ = app.deleteHabit(current) } label: { HStack(spacing:6) { LineIcon(name:"trash"); Text(app.t("删除","Delete")) } }.buttonStyle(HabitButton(destructive:true)).accessibilityIdentifier("habit.history.delete"); Spacer(); Button { dismiss() } label: { HStack(spacing:6) { LineIcon(name:"close"); Text(app.t("关闭","Close")) } }.buttonStyle(HabitButton(primary:true)) }
     }.padding(24).frame(width:540).foregroundStyle(ink(Style.ink)).background(ink(Style.surface)).onAppear { load() }.sheet(item:$selected,onDismiss:{ load() }) { o in RecordEditor(app:app,occurrence:o) } }
     func metric(_ name:String,_ value:String) -> some View { VStack(alignment:.leading,spacing:7) { Text(name).font(.system(size:10)).foregroundStyle(ink(Style.secondary)); Text(value).font(.system(size:22,weight:.semibold)) } }
-    func load() { app.perform { rows = try app.store.allOccurrences().filter { $0.habit.id == habit.id } } }
+    func load() { app.perform { rows = try app.store.occurrences(for: habit.id) } }
 }
 struct StatisticsDay:View {
     @ObservedObject var app:HabitApp

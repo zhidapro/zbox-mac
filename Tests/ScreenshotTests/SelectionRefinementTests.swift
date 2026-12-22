@@ -125,23 +125,19 @@ final class SelectionRefinementTests: XCTestCase {
         XCTAssertEqual(CapturePixelColor.sample(normal, at: outside, in: editor.bounds.size),
                        CapturePixelColor.sample(live, at: outside, in: editor.bounds.size))
     }
-    func testFrameResolvesCurrentSkinAndAppearanceOnEachDraw() throws {
-        let editor = try editor(), savedSkin = Style.skin
-        defer { Style.setSkin(savedSkin) }
-        for skin in ["classic", "clear-sky", "warm-workbench", "rose-white", "lavender", "minimal"] {
-            Style.setSkin(skin)
-            for name in [NSAppearance.Name.aqua, .darkAqua] {
-                let appearance = try XCTUnwrap(NSAppearance(named: name))
-                appearance.performAsCurrentDrawingAppearance {
-                    do { try checkColor() } catch { XCTFail(String(describing: error)) }
-                }
-                func checkColor() throws {
-                    let image = try snapshot(editor)
-                    let color = try XCTUnwrap(CapturePixelColor.sample(image, at: CGPoint(x: 100.1, y: 200), in: editor.bounds.size))
-                    let accent = try XCTUnwrap(Style.accent.usingColorSpace(.sRGB))
-                    for (actual, channel) in [(color.red, accent.redComponent), (color.green, accent.greenComponent), (color.blue, accent.blueComponent)] {
-                        XCTAssertEqual(CGFloat(actual), (channel * 0.8 + 0.2) * 255, accuracy: 2, skin)
-                    }
+    func testFrameUsesBlueAccentInBothAppearances() throws {
+        let editor = try editor()
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            let appearance = try XCTUnwrap(NSAppearance(named: name))
+            appearance.performAsCurrentDrawingAppearance {
+                do { try checkColor() } catch { XCTFail(String(describing: error)) }
+            }
+            func checkColor() throws {
+                let image = try snapshot(editor)
+                let color = try XCTUnwrap(CapturePixelColor.sample(image, at: CGPoint(x: 100.1, y: 200), in: editor.bounds.size))
+                let accent = try XCTUnwrap(Style.accent.usingColorSpace(.sRGB))
+                for (actual, channel) in [(color.red, accent.redComponent), (color.green, accent.greenComponent), (color.blue, accent.blueComponent)] {
+                    XCTAssertEqual(CGFloat(actual), (channel * 0.8 + 0.2) * 255, accuracy: 2, name.rawValue)
                 }
             }
         }

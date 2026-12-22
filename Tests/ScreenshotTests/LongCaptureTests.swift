@@ -200,6 +200,18 @@ final class LongCaptureTests: XCTestCase {
         XCTAssertEqual(pixels(try XCTUnwrap(output.cropping(to: CGRect(x: 0, y: 0, width: 1000, height: 1400)))), pixels(before))
         XCTAssertEqual(pixels(try XCTUnwrap(output.cropping(to: CGRect(x: 0, y: 1400, width: 1000, height: 1233)))),
                        pixels(try XCTUnwrap(after.cropping(to: CGRect(x: 0, y: 167, width: 1000, height: 1233)))))
+        if ProcessInfo.processInfo.environment["ZBOX_CAPTURE_BENCHMARK"] == "1" {
+            var samples = [Double]()
+            for _ in 0..<15 {
+                let capture = try XCTUnwrap(ScrollStitcher(before))
+                let start = ProcessInfo.processInfo.systemUptime
+                let result = capture.append(after)
+                samples.append((ProcessInfo.processInfo.systemUptime - start) * 1000)
+                XCTAssertEqual(result, .added(1233))
+            }
+            samples.sort()
+            print("CAPTURE_PERF scroll=1000x1400 shift=1233 n=15 medianMS=\(samples[7]) p95MS=\(samples[14])")
+        }
     }
     func testFastScrollWithOnlyOneSeventhOverlapPreservesPixels() throws {
         let source = page()

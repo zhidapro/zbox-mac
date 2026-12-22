@@ -22,7 +22,8 @@ class VerificationArchitectureTests(unittest.TestCase):
                     client = verify.Client(Path(folder), Path(folder) / "stderr.log")
                     client.close()
                 self.assertEqual(spawn.call_args.args[0], ["/usr/bin/arch", "-" + expected,
-                                 str(Path(folder) / "zbox-host"), "--background"])
+                                 str(Path(folder) / "zbox-host"), "--background",
+                                 "-ApplePersistenceIgnoreState", "YES"])
                 self.assertEqual(spawn.call_args.kwargs["env"]["TOOLBOX_DATA_ROOT"], folder)
 
 

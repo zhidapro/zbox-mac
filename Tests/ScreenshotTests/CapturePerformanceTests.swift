@@ -6,6 +6,10 @@ import ScreenshotSupport
 @testable import ScreenshotPlugin
 
 final class CapturePerformanceTests: XCTestCase {
+    func testDetailedExportLatency() throws {
+        try checkExport(width: 640, height: 480, isLongCapture: false)
+    }
+
     func testHighResolutionExportLatency() throws {
         try checkExport(width: 3024, height: 1964, isLongCapture: false)
     }
@@ -41,7 +45,8 @@ final class CapturePerformanceTests: XCTestCase {
         let elapsed = ProcessInfo.processInfo.systemUptime - start
         print("CAPTURE_PERF pixels=\(width)x\(height) systemMS=\(baselineTime * 1000) exportMS=\(elapsed * 1000) systemBytes=\(baseline.count) exportBytes=\(output.png.count)")
         XCTAssertLessThan(elapsed, max(0.5, baselineTime * 3), "Interactive export must not spend seconds recompressing an already valid PNG")
-        XCTAssertLessThanOrEqual(output.png.count, baseline.count)
+        XCTAssertGreaterThan(baseline.count, 384 * 1024)
+        XCTAssertEqual(output.png, baseline, "Keep the system encoder's lossless PNG for large detailed captures")
         let source = try XCTUnwrap(CGImageSourceCreateWithData(output.png as CFData, nil))
         let decoded = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
         let originalSource = try XCTUnwrap(CGImageSourceCreateWithData(baseline as CFData, nil))

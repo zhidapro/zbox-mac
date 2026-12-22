@@ -15,8 +15,9 @@ import ToolboxUI
         view.cacheDisplay(in: view.bounds, to: bitmap)
         try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path).appendingPathComponent(name + ".png"))
     }
-    func testHostConfigurationDefaultsEditingPersistenceAndSkinChanges() throws {
+    func testHostConfigurationDefaultsEditingPersistenceAndThemeChanges() throws {
         _ = NSApplication.shared
+        let appearance = NSApp.appearance
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -27,7 +28,7 @@ import ToolboxUI
         host.runtime.manifests["official.translator"] = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: source))
         host.runtime.states["official.translator"] = PluginState(installed: true, enabled: false)
         let window = HostWindow(host: host); host.window = window
-        defer { window.modelEditor?.cancel(); window.modelEditor = nil; host.window = nil; window.close(); applyContext(["skin":"classic", "theme":"system"]) }
+        defer { window.modelEditor?.cancel(); window.modelEditor = nil; host.window = nil; window.close(); NSApp.appearance = appearance }
         window.navigate("official.translator"); window.contentView?.layoutSubtreeIfNeeded()
         XCTAssertEqual(try control("translator.channel.youdao", in: window, as: Toggle.self).state, .on)
         XCTAssertEqual(try control("translator.channel.bing", in: window, as: Toggle.self).state, .off)
@@ -45,13 +46,14 @@ import ToolboxUI
         }
         XCTAssertFalse(try control("model.test", in: window, as: ActionButton.self).isEnabled)
         let draftID = window.modelEditor?.model.id
-        for skin in ["classic", "clear-sky"] { for theme in ["light", "dark"] {
-            applyContext(["skin":skin,"theme":theme]); window.appearance = NSAppearance(named: theme == "dark" ? .darkAqua : .aqua)
+        for theme in ["light", "dark"] {
+            host.preferences.theme = theme
+            applyContext(host.context)
             window.render(); window.contentView?.layoutSubtreeIfNeeded()
             XCTAssertEqual(window.modelEditor?.model.id, draftID); XCTAssertEqual(window.modelEditor?.model.model, "demo-local:latest")
             XCTAssertEqual(try control("model.preset", in: window, as: Popup.self).indexOfSelectedItem, 7)
-            try snapshot(window.contentView!, name: "host-editor-\(skin)-\(theme)")
-        } }
+            try snapshot(window.contentView!, name: "host-editor-\(theme)")
+        }
         try control("model.save", in: window, as: ActionButton.self).performClick(nil)
         XCTAssertNil(window.modelEditor)
         let store = UserModelStore(plugin: "official.translator", root: host.runtime.businessRoot("official.translator"))
@@ -72,9 +74,11 @@ import ToolboxUI
     }
     func testEditorEnglishLayoutAndDefaultAPIKey() throws {
         _ = NSApplication.shared
+        let appearance = NSApp.appearance
+        defer { NSApp.appearance = appearance }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        for (width,skin,theme) in [(500.0,"classic","dark"),(640.0,"clear-sky","light")] {
-            applyContext(["skin":skin,"theme":theme])
+        for (width, theme) in [(500.0, "dark"), (640.0, "light")] {
+            applyContext(["theme": theme])
             let editor = UserModelEditor(plugin: "test.models", model: nil); editor.advanced = true
             let view = UserModelEditorView(editor: editor, english: true, store: UserModelStore(plugin: "test.models", root: root), allowed: { true }, rerender: {}, save: {}, cancel: {})
             let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: width, height: 1400), styleMask: [], backing: .buffered, defer: false)
@@ -102,11 +106,11 @@ import ToolboxUI
             try snapshot(canvas, name: "connection-feedback-failure-en-\(Int(width))-\(theme)")
             editor.cancel(); window.close()
         }
-        applyContext(["skin":"classic", "theme":"system"])
     }
     func testConnectionButtonFeedbackExpiresButFailureDetailsRemain() async throws {
         _ = NSApplication.shared
-        applyContext(["skin":"clear-sky", "theme":"light"])
+        let appearance = NSApp.appearance
+        applyContext(["theme": "light"])
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let editor = UserModelEditor(plugin: "test.models", model: nil)
         editor.model.name = "Test model"; editor.model.model = "example-model"; editor.model.url = "https://example.com/v1/chat/completions"
@@ -115,7 +119,7 @@ import ToolboxUI
         window.isReleasedWhenClosed = false; window.appearance = NSAppearance(named: .aqua)
         let canvas = Surface(Style.canvas); window.contentView = canvas; canvas.addSubview(view)
         NSLayoutConstraint.activate([view.leadingAnchor.constraint(equalTo: canvas.leadingAnchor, constant: 20), view.trailingAnchor.constraint(equalTo: canvas.trailingAnchor, constant: -20), view.topAnchor.constraint(equalTo: canvas.topAnchor, constant: 20)])
-        defer { editor.cancel(); window.close(); applyContext(["skin":"classic", "theme":"system"]) }
+        defer { editor.cancel(); window.close(); NSApp.appearance = appearance }
         let button = try control("model.test", in: window, as: ActionButton.self)
         let details = try control("model.test.error", in: window, as: NSTextField.self)
         canvas.layoutSubtreeIfNeeded(); let buttonWidth = button.frame.width

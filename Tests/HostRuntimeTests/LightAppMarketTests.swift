@@ -56,7 +56,7 @@ private struct TestMarket {
             let archive = try Data(contentsOf: path)
             releases.append([
                 "manifest": try JSONSerialization.jsonObject(with: data),
-                "downloadURL": "https://zbox-app-1311786908.cos.ap-guangzhou.myqcloud.com/apps/macos/packages/\(id)/\(version).zbox",
+                "downloadURL": "https://zbox-1311786908.cos.ap-guangzhou.myqcloud.com/apps/macos/packages/\(id)/\(version).zbox",
                 "bytes": archive.count,
                 "sha256": SHA256.hash(data: archive).map { String(format: "%02x", $0) }.joined(),
                 "recommended": true, "preselected": index == 0, "order": index, "notes": "", "screenshots": []

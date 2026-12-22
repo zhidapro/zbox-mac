@@ -141,8 +141,7 @@ struct PromptDetail: View {
             }
         }
         .padding(.horizontal, 18).padding(.vertical, 17)
-        .background(Color(Style.adaptive(0xF7F9FC, 0x253240, clearSky: 0xF7F8FA, warm: 0xF6F4EF, rose: 0xF8F5F5,
-                                         lavender: 0xF4F1FF, minimal: (0xF9F9F9, 0x212121))), in: RoundedRectangle(cornerRadius: 11))
+        .background(Color(Style.adaptive(0xF7F9FC, 0x253240)), in: RoundedRectangle(cornerRadius: 11))
         .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(Color(Style.line)))
     }
 

@@ -40,10 +40,10 @@ extension LibraryModel {
         let palette: [(UInt32, UInt32)] = [(0x4381EC, 0x78A6FF), (0x17A896, 0x4BCAB8), (0x9568DC, 0xB08AF6),
                                           (0xEE8A52, 0xFFA473), (0xDF6497, 0xFF94BC), (0x539E65, 0x86D48A)]
         let pair = palette[index % palette.count]
-        return Color(Style.adaptive(pair.0, pair.1, minimal: (0x626262, 0xB4B4B4)))
+        return Color(Style.adaptive(pair.0, pair.1))
     }
 
-    var starColor: Color { Color(Style.adaptive(0xF4AA20, 0xFFBD47, minimal: (0x212121, 0xECECEC))) }
+    var starColor: Color { Color(Style.adaptive(0xF4AA20, 0xFFBD47)) }
 }
 
 struct LibraryButton: ButtonStyle {
@@ -72,7 +72,7 @@ struct LibraryView: View {
                     Button(model.t("重试", "Retry"), action: model.load).buttonStyle(LibraryButton())
                 }
             } else {
-                workspace.id(model.skin).disabled(model.editor != nil).accessibilityHidden(model.editor != nil)
+                workspace.disabled(model.editor != nil).accessibilityHidden(model.editor != nil)
                 if let editor = model.editor {
                     Color.black.opacity(0.18)
                     switch editor {

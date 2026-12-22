@@ -45,6 +45,32 @@ final class QuitShortcutTests: XCTestCase {
         XCTAssertTrue(host.runtime.runs[manifest.id] === run)
     }
 
+    @MainActor func testPreferencesRefreshKeepsTheSameStatusItemUntilDisabled() throws {
+        _ = NSApplication.shared
+        let previous = NSApp.mainMenu
+        let host = HostApp()
+        defer {
+            if let status = host.status { NSStatusBar.system.removeStatusItem(status) }
+            NSApp.mainMenu = previous
+        }
+        host.preferences.language = "zh-CN"
+        host.setupMenu()
+        let original = try XCTUnwrap(host.status)
+        XCTAssertEqual(original.menu?.items.last?.title, "退出ZBox")
+
+        host.preferences.language = "en"
+        host.setupMenu()
+        XCTAssertTrue(host.status === original)
+        XCTAssertEqual(host.status?.menu?.items.last?.title, "Quit ZBox")
+
+        host.preferences.menuBar = false
+        host.setupMenu()
+        XCTAssertNil(host.status)
+        host.preferences.menuBar = true
+        host.setupMenu()
+        XCTAssertNotNil(host.status?.menu)
+    }
+
     @MainActor func testCommandQUsesNormalQuitWithOrWithoutStatusIcon() throws {
         _ = NSApplication.shared
         let previous = NSApp.mainMenu

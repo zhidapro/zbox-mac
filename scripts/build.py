@@ -13,31 +13,31 @@ import tempfile
 import time
 
 import market
+from optimize_artwork import compress_icns, compress_pngs, verify_pixels
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "assets/visual-identity"
-SKINS = ("clear-sky", "rose-white", "lavender", "minimal", "minimal-dark")
-HOST_VERSION = "2.0.3"
+HOST_VERSION = "2.0.5"
 MINIMUM_BUNDLED_HOST_VERSION = "1.1.1"
 PLUGIN_VERSIONS = {
-    "official.prompt-library": "1.0.1",
-    "official.timestamp": "1.0.3",
-    "official.hot-news": "1.2.1",
-    "official.sql": "1.0.11",
-    "official.wechat-editor": "2.0.13",
-    "official.image-workbench": "1.6.13",
-    "official.notes-export": "1.5.13",
-    "official.network-assistant": "1.1.1",
-    "official.input-source": "1.4.11",
-    "official.daily-reminder": "1.7.14",
-    "official.translator": "2.4.11",
-    "official.recorder": "1.8.13",
-    "official.calendar": "1.8.9",
-    "official.screenshot": "1.16.4", "official.recording": "1.6.17",
-    "official.colorpicker": "1.6.11", "official.pin": "1.8.12",
-    "official.capture-pin": "3.5.15", "official.switch": "3.4.17",
-    "official.layout": "3.4.19", "official.clipboard": "3.4.15",
-    "official.reply": "3.5.8", "official.diff": "1.7.13", "official.json": "1.7.17",
+    "official.prompt-library": "1.0.4",
+    "official.timestamp": "1.0.5",
+    "official.hot-news": "1.2.3",
+    "official.sql": "1.0.13",
+    "official.wechat-editor": "2.0.14",
+    "official.image-workbench": "1.6.14",
+    "official.notes-export": "1.5.16",
+    "official.network-assistant": "1.1.3",
+    "official.input-source": "1.4.13",
+    "official.daily-reminder": "1.7.17",
+    "official.translator": "2.4.12",
+    "official.recorder": "1.8.15",
+    "official.calendar": "1.8.10",
+    "official.screenshot": "1.16.7", "official.recording": "1.6.19",
+    "official.colorpicker": "1.6.13", "official.pin": "1.8.14",
+    "official.capture-pin": "3.5.18", "official.switch": "3.4.20",
+    "official.layout": "3.4.22", "official.clipboard": "3.4.18",
+    "official.reply": "3.5.11", "official.diff": "1.7.15", "official.json": "1.7.19",
 }
 
 
@@ -58,30 +58,54 @@ def verify_universal(path):
         raise RuntimeError(f"Expected universal binary: {path}: {architectures}")
 
 
-def app_icon(source, destination):
+def app_icon(source, destination, *, master=None, optimize=False):
     iconset = destination.with_suffix(".iconset")
     iconset.mkdir()
     for size in [16, 32, 128, 256, 512]:
         for scale in [1, 2]:
             suffix = "@2x" if scale == 2 else ""
-            run("sips", "-z", str(size * scale), str(size * scale), str(source), "--out", str(iconset / f"icon_{size}x{size}{suffix}.png"), stdout=subprocess.DEVNULL)
+            output = iconset / f"icon_{size}x{size}{suffix}.png"
+            if size * scale == 1024 and master is not None:
+                shutil.copy2(master, output)
+            else:
+                run("sips", "-z", str(size * scale), str(size * scale), str(source), "--out", str(output), stdout=subprocess.DEVNULL)
     run("iconutil", "-c", "icns", str(iconset), "-o", str(destination))
     shutil.rmtree(iconset)
+    if optimize:
+        compress_icns(destination)
+
+
+HOST_BRAND = ("logo-128.png", "menubar-44.png", "about-wechat.png")
+# Reviewed 1024 px originals for the largest system icon. Keep smaller representations unchanged.
+ICON_MASTERS = {"daily-reminder", "hot-news", "input-source", "network-assistant", "notes-export", "prompt-library"}
 
 
 def optimize_icons(build):
-    """Lossless deflate optimization once per skin, shared by host and package staging."""
-    output = build / "Development/IconCache"
-    for skin in ("png", *SKINS):
-        files = sorted((ART / "tools" / skin).glob("*-120.png"))
-        folder = output / skin
-        folder.mkdir(parents=True)
-        run("xcrun", "pngcrush", "-q", "-d", str(folder), *map(str, files), stdout=subprocess.DEVNULL)
-        for file in files:
-            candidate = folder / file.name
-            if not candidate.exists() or candidate.stat().st_size >= file.stat().st_size:
-                shutil.copy2(file, candidate)
+    """Only stage verified PNGs. Shared images use the same bytes in both bundles."""
+    cache = build / "Development/IconCache"
+    pairs = []
+    for folder, files in [
+        ("png", sorted((ART / "tools/png").glob("*-120.png"))),
+        ("brand", [ART / "brand" / name for name in HOST_BRAND]),
+        ("hot-news", sorted((ART / "hot-news").glob("*.png"))),
+        ("prompt-markets", sorted((ART / "prompt-markets").glob("*.png"))),
+    ]:
+        compress_pngs(files, cache / folder)
+        pairs.extend((file, cache / folder / file.name) for file in files)
+    verify_pixels(pairs)
 
+
+# Include tool fallbacks and dynamically selected repository and settings icons.
+HOST_GLYPHS = {
+    "back", "box", "calendar", "capture", "chart", "check", "clipboard", "close", "colorpicker", "compass",
+    "copy", "daily-reminder", "diff", "down", "download", "drag", "edit", "external", "eye", "folder",
+    "gitee", "github", "grid", "home", "image", "info", "json", "keyboard", "layout", "monitor", "move",
+    "pin", "pin-display", "play", "plus", "recorder", "recording", "refresh", "reply", "search", "settings",
+    "shield", "switch", "text", "translator", "trash", "user", "wechat", "wechat-editor",
+    "settings-groups/appearance", "settings-groups/basic", "settings-groups/data", "settings-groups/keyboard",
+    "settings-groups/launcher", "settings-groups/palette", "settings-groups/permissions",
+    "settings-groups/reminders", "settings-groups/startup",
+}
 
 LIGHT_APP_GLYPHS = {
     "UtilityPlugin": {"trash", "down", "copy"},
@@ -96,14 +120,12 @@ LIGHT_APP_GLYPHS = {
 
 
 def ui_artwork(name, destination):
-    if name == "zBox":
-        shutil.copytree(ART / "ui", destination, ignore=shutil.ignore_patterns(".*", "sprite.svg", "capture-*.svg"))
-        return
-    # Shared window controls plus the glyphs referenced by this executable.
-    glyphs = {"settings", "folder", "close"}.union(LIGHT_APP_GLYPHS.get(name, set()))
+    glyphs = HOST_GLYPHS if name == "zBox" else {"settings", "folder", "close"}.union(LIGHT_APP_GLYPHS.get(name, set()))
     destination.mkdir(parents=True)
     for glyph in sorted(glyphs):
-        shutil.copy2(ART / f"ui/{glyph}.svg", destination)
+        target = destination / f"{glyph}.svg"
+        target.parent.mkdir(exist_ok=True)
+        shutil.copy2(ART / f"ui/{glyph}.svg", target)
 
 
 def executable_name(product, plugin_id=None):
@@ -121,19 +143,16 @@ def bundle(name, display, identifier, parent, build, configuration, plugin_id=No
     binary.parent.mkdir(parents=True)
     (contents / "Resources").mkdir()
     artwork = contents / "Resources/VisualIdentity"
+    images = build / "Development/IconCache" if configuration == "release" else ART
     ui_artwork(name, artwork / "ui")
     if name == "zBox":
         (artwork / "brand").mkdir()
-        for file in ["logo-128.png", "warm-white-128.png", "rose-white-128.png", "lavender-128.png", "minimal-128.png", "minimal-dark-128.png", "menubar-16.png", "menubar-32.png", "menubar-44.png", "about-wechat.png"]:
-            shutil.copy2(ART / "brand" / file, artwork / "brand" / file)
+        for file in HOST_BRAND:
+            shutil.copy2(images / "brand" / file, artwork / "brand" / file)
         (artwork / "tools").mkdir()
         icons = build / "Development/IconCache" if configuration == "release" else ART / "tools"
         for file in (icons / "png").glob("*-120.png"):
             shutil.copy2(file, artwork / "tools" / file.name)
-        for skin in SKINS:
-            (artwork / "tools" / skin).mkdir()
-            for file in (icons / skin).glob("*-120.png"):
-                shutil.copy2(file, artwork / "tools" / skin / file.name)
         shutil.copy2(build / "AppIcon.icns", contents / "Resources/AppIcon.icns")
     shutil.copy2(ROOT / ".build" / configuration / name, binary)
     if configuration == "release":
@@ -149,10 +168,10 @@ def bundle(name, display, identifier, parent, build, configuration, plugin_id=No
         "CFBundleLocalizations": ["zh_CN", "en"],
     }
     if name in {"zBox", "HotNewsPlugin"}:
-        shutil.copytree(ART / "hot-news", contents / "Resources/HotNewsIcons", ignore=shutil.ignore_patterns(".*"))
+        shutil.copytree(images / "hot-news", contents / "Resources/HotNewsIcons", ignore=shutil.ignore_patterns(".*"))
     if name == "PromptLibraryPlugin":
         info["CFBundleName"] = info["CFBundleDisplayName"] = "提示词库"
-        shutil.copytree(ART / "prompt-markets", contents / "Resources/PromptMarkets", ignore=shutil.ignore_patterns(".*"))
+        shutil.copytree(images / "prompt-markets", contents / "Resources/PromptMarkets", ignore=shutil.ignore_patterns(".*"))
     if name == "HotNewsPlugin":
         info["CFBundleName"] = info["CFBundleDisplayName"] = "热点新闻"
     if name == "HabitReminderPlugin":
@@ -174,7 +193,6 @@ def bundle(name, display, identifier, parent, build, configuration, plugin_id=No
         info["CFBundleName"] = info["CFBundleDisplayName"] = "网络助手"
         resources = contents / "Resources"
         shutil.copytree(ROOT / "Sources/NetworkAssistantPlugin/Resources", resources, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".*"))
-        shutil.copy2(ROOT / "WebTools/shared/skin.css", resources / "shared-skin.css")
     if name == "NotesExportPlugin":
         shutil.copytree(ROOT / ".build" / configuration / "zbox_NotesExportCore.bundle", contents / "Resources/zbox_NotesExportCore.bundle")
         info["CFBundleName"] = "导出备忘录"
@@ -183,7 +201,10 @@ def bundle(name, display, identifier, parent, build, configuration, plugin_id=No
     if name == "ColorPickerPlugin":
         info["NSScreenCaptureUsageDescription"] = "仅在你开始取色时读取屏幕像素，颜色仅在本机处理。"
     if plugin_id:
-        app_icon(ART / "tools/png/recorder-1024.png" if plugin_id == "official.recorder" else parent / "icon.png", contents / "Resources/AppIcon.icns")
+        slug = plugin_id.removeprefix("official.")
+        original = ART / "tools/png" / f"{slug}-1024.png"
+        app_icon(original if slug == "recorder" else parent / "icon.png", contents / "Resources/AppIcon.icns",
+                 master=original if slug in ICON_MASTERS else None, optimize=configuration == "release")
         info["CFBundleIconFile"] = "AppIcon"
     if name == "zBox":
         info["CFBundleIconFile"] = "AppIcon"
@@ -266,13 +287,6 @@ def add_icons(folder, value, name, icons=ART / "tools"):
         filename = "icon" + suffix + ".png"
         shutil.copy2(icons / "png" / (name + suffix + "-120.png"), folder / filename)
         value[field] = filename
-    # 60 pt at 2x. Keep the original high-resolution masters in the artwork tree.
-    value["appearanceIcons"] = {}
-    for skin in SKINS:
-        (folder / skin).mkdir()
-        for suffix in ["", "-hover"]:
-            shutil.copy2(icons / skin / (name + suffix + "-120.png"), folder / skin / ("icon" + suffix + ".png"))
-        value["appearanceIcons"][skin] = {"icon": skin + "/icon.png", "hoverIcon": skin + "/icon-hover.png"}
     value["schemaVersion"] = 2
 
 
@@ -371,7 +385,7 @@ def stage_plugins(build, configuration, identity, selected):
             continue
         folder = seeds / ("official." + short)
         shutil.copytree(ROOT / "WebTools" / short, folder, ignore=shutil.ignore_patterns(".*", "*.test.cjs", "*.test.js", "*.map", "*.d.ts"))
-        shared = ["skin.css", "feedback.css", "feedback.js"]
+        shared = ["feedback.css", "feedback.js"]
         if short in ("diff", "json"):
             shared.extend(["style.css", "editors.js"])
         for filename in shared:
@@ -559,7 +573,7 @@ def main():
     if args.market_only:
         print(json.dumps({"market": str(apps), "serial": catalog["serial"], "versions": PLUGIN_VERSIONS}, indent=2))
         return
-    app_icon(ART / "brand/app-icon-ai.png", build / "AppIcon.icns")
+    app_icon(ART / "brand/app-icon-ai.png", build / "AppIcon.icns", optimize=configuration == "release")
     host = bundle("zBox", "ZBox Beta" if args.beta_market else "zBox", "com.zhida.prototype.host", build, build,
                   configuration, market_channel=channel)
     embedded = host / "Contents/Resources/Market"

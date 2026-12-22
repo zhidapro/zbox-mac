@@ -4,7 +4,7 @@ import ToolboxCore
 @testable import WebContainer
 
 final class ApplicationIconTests: XCTestCase {
-    @MainActor func testRunningDockIconFollowsSkinAndDarkFallback() throws {
+    @MainActor func testRunningDockAndWebViewUseBaseIconInBothAppearances() throws {
         _ = NSApplication.shared
         let previousIcon = NSApp.applicationIconImage, previousAppearance = NSApp.appearance
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -12,28 +12,30 @@ final class ApplicationIconTests: XCTestCase {
         let app = WebApp()
         defer {
             app.destroy()
-            app.receive(Message("context", ["theme": "system", "skin": "classic"]))
+            app.receive(Message("context", ["theme": "system"]))
             NSApp.appearance = previousAppearance; NSApp.applicationIconImage = previousIcon
             try? FileManager.default.removeItem(at: root)
         }
-        for (name, color) in [("original.png", NSColor.blue), ("sky.png", NSColor.green), ("rose.png", NSColor.red), ("lavender.png", NSColor.purple)] {
+        for (name, color) in [("original.png", NSColor.blue), ("legacy.png", NSColor.green)] {
             let image = NSImage(size: NSSize(width: 120, height: 120))
             image.lockFocus(); color.setFill(); NSRect(x: 0, y: 0, width: 120, height: 120).fill(); image.unlockFocus()
             let bitmap = try XCTUnwrap(NSBitmapImageRep(data: image.tiffRepresentation!))
             try bitmap.representation(using: .png, properties: [:])!.write(to: root.appendingPathComponent(name))
         }
-        var manifest = Manifest(id: "example.skin", name: "Skin test", runtime: "web", entry: "index.html", capabilities: [])
+        var manifest = Manifest(id: "example.icons", name: "Icon test", runtime: "web", entry: "index.html", capabilities: [])
         manifest.icon = "original.png"
-        manifest.appearanceIcons = ["clear-sky": AppearanceIcons(icon: "sky.png", hoverIcon: "sky.png"), "rose-white": AppearanceIcons(icon: "rose.png", hoverIcon: "rose.png"), "lavender": AppearanceIcons(icon: "lavender.png", hoverIcon: "lavender.png")]
+        manifest.appearanceIcons = ["legacy": AppearanceIcons(icon: "legacy.png", hoverIcon: "legacy.png")]
         try JSONEncoder().encode(manifest).write(to: root.appendingPathComponent("manifest.json"))
-        try Data("<html>Skin test</html>".utf8).write(to: root.appendingPathComponent("index.html"))
+        try Data("<html>Icon test</html>".utf8).write(to: root.appendingPathComponent("index.html"))
         try app.open(Message("open", ["root": root.path]))
-        for (skin, theme, file) in [("lavender", "light", "lavender.png"), ("lavender", "dark", "original.png"), ("rose-white", "light", "rose.png"), ("rose-white", "dark", "original.png"), ("clear-sky", "light", "sky.png"), ("clear-sky", "dark", "original.png"), ("classic", "light", "original.png"), ("clear-sky", "light", "sky.png")] {
-            NSApp.applicationIconImage = NSImage(contentsOf: root.appendingPathComponent(file))
-            let expected = try pixels(NSApp.applicationIconImage)
-            app.receive(Message("context", ["skin": skin, "theme": theme]))
-            XCTAssertEqual(try pixels(NSApp.applicationIconImage), expected, "\(skin) / \(theme)")
-            XCTAssertEqual(app.effectiveContext()["icon"], file)
+        NSApp.applicationIconImage = try XCTUnwrap(NSImage(contentsOf: root.appendingPathComponent("original.png")))
+        let expected = try pixels(NSApp.applicationIconImage)
+        for theme in ["light", "dark", "system"] {
+            // Simulate an old caller and ensure the Dock actually refreshes from the main icon.
+            NSApp.applicationIconImage = try XCTUnwrap(NSImage(contentsOf: root.appendingPathComponent("legacy.png")))
+            app.receive(Message("context", ["theme": theme, "skin": "legacy"]))
+            XCTAssertEqual(try pixels(NSApp.applicationIconImage), expected, theme)
+            XCTAssertEqual(app.effectiveContext()["icon"], "original.png")
         }
     }
     func pixels(_ image: NSImage?) throws -> Data {

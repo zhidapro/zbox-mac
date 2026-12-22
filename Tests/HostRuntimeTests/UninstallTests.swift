@@ -50,14 +50,31 @@ final class UninstallTests: XCTestCase {
             ["official.wechat-editor"],
             ["official.calendar", "official.daily-reminder", "official.hot-news"]
         ]
-        for language in ["zh-CN", "en"] {
+        func categories() throws -> NSView {
+            let root = try XCTUnwrap(window.contentView)
+            root.layoutSubtreeIfNeeded()
+            return try XCTUnwrap(views(in: root).first { $0.identifier?.rawValue == "market.categories" })
+        }
+        for (language, width) in [("zh-CN", 1014.0), ("en", 900.0)] {
             host.preferences.language = language
+            window.setContentSize(NSSize(width: width, height: 722))
             window.marketCategory = 0; window.navigate("discover")
             let names = language == "en" ? ["All 24", "Productivity 13", "Development 7", "Content Creation 1", "Everyday 3"] : ["全部 24", "办公效率 13", "研发设计 7", "内容创作 1", "生活日常 3"]
-            let buttons = views(in: window.contentView!).compactMap { ($0 as? NSButton)?.title }.filter { names.contains($0) }
-            XCTAssertEqual(buttons, names)
-            for (offset, ids) in expected.enumerated() {
-                window.marketCategory = offset + 2; window.render()
+            let all = try categories()
+            XCTAssertEqual(views(in: all).compactMap { ($0 as? NSButton)?.title }, names)
+            let allWidth = all.bounds.width
+            for index in [1, 2, 3, 4, 0] {
+                let button = try XCTUnwrap(views(in: categories()).first { $0.identifier?.rawValue == "market.category.\(index)" } as? NSButton)
+                button.performClick(nil)
+                XCTAssertEqual(window.marketCategory, index)
+                let group = try categories()
+                XCTAssertFalse(group.hasAmbiguousLayout)
+                XCTAssertEqual(group.bounds.width, allWidth, accuracy: 0.5)
+                let last = try XCTUnwrap(views(in: group).compactMap { $0 as? NSButton }.last)
+                XCTAssertEqual(group.bounds.maxX - last.convert(last.bounds, to: group).maxX, 3, accuracy: 0.5)
+
+                guard index >= 2 else { continue }
+                let offset = index - 2, ids = expected[offset]
                 let detailIDs = views(in: window.marketResults!).compactMap { ($0 as? NSButton)?.identifier?.rawValue }.filter { $0.hasPrefix("details.") }.map { String($0.dropFirst("details.".count)) }
                 XCTAssertEqual(Set(detailIDs), Set(ids))
                 let category = language == "en" ? ["Development", "Content Creation", "Everyday"][offset] : ["研发设计", "内容创作", "生活日常"][offset]
@@ -204,16 +221,18 @@ final class UninstallTests: XCTestCase {
             }
             window.navigate("my")
             XCTAssertTrue(views(in: window.contentView!).contains { $0.accessibilityLabel() == "Uninstall Test App" })
-            let filters = try XCTUnwrap(views(in: window.contentView!).compactMap { $0 as? NSSegmentedControl }.first)
-            XCTAssertEqual(filters.label(forSegment: 0), english ? "Installed 1" : "已安装 1")
-            XCTAssertEqual(filters.label(forSegment: 2), english ? "Disabled 0" : "已停用 0")
+            func filter(_ index: Int) throws -> NSButton {
+                let group = try XCTUnwrap(views(in: window.contentView!).first { $0.identifier?.rawValue == "market.filters" })
+                return try XCTUnwrap(views(in: group).first { $0.identifier?.rawValue == "market.filter.\(index)" } as? NSButton)
+            }
+            XCTAssertEqual(try filter(0).title, english ? "Installed 1" : "已安装 1")
+            XCTAssertEqual(try filter(2).title, english ? "Disabled 0" : "已停用 0")
             runtime.setEnabled(id, false) { XCTAssertTrue($0) }
             XCTAssertTrue(views(in: window.contentView!).contains { $0.accessibilityLabel() == "Uninstall Test App" })
-            let refreshed = try XCTUnwrap(views(in: window.contentView!).compactMap { $0 as? NSSegmentedControl }.first)
-            XCTAssertEqual(refreshed.label(forSegment: 0), english ? "Installed 1" : "已安装 1")
-            XCTAssertEqual(refreshed.label(forSegment: 2), english ? "Disabled 1" : "已停用 1")
-            refreshed.selectedSegment = 2
-            refreshed.sendAction(refreshed.action, to: refreshed.target)
+            XCTAssertEqual(try filter(0).title, english ? "Installed 1" : "已安装 1")
+            XCTAssertEqual(try filter(2).title, english ? "Disabled 1" : "已停用 1")
+            try filter(2).performClick(nil)
+            XCTAssertEqual(window.marketView.filter, .disabled)
             XCTAssertTrue(views(in: window.contentView!).contains { $0.identifier?.rawValue == "market.enable." + id })
             runtime.setEnabled(id, true) { XCTAssertTrue($0) }
             XCTAssertFalse(views(in: window.contentView!).contains { $0.identifier?.rawValue == "market.enable." + id })
@@ -278,6 +297,35 @@ final class UninstallTests: XCTestCase {
         XCTAssertTrue(restarted.manifests.isEmpty)
     }
 
+    @MainActor func testSaveLocationsMatchThePathsSentToInstalledLightApps() throws {
+        _ = NSApplication.shared
+        let host = HostApp()
+        host.runtime = try fixture(fresh: true)
+        let window = HostWindow(host: host)
+        defer { window.close() }
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        func check(_ id: String, _ path: String) throws {
+            window.navigate(id)
+            let labels = views(in: try XCTUnwrap(window.contentView)).compactMap { ($0 as? NSTextField)?.stringValue }
+            XCTAssertTrue(labels.contains(path), id)
+            XCTAssertEqual(host.runtime.settingsValues(id)["saveDirectory"], path)
+            if id == "official.screenshot" {
+                XCTAssertTrue(labels.contains(home.appendingPathComponent("ZBox/backgrounds/official.screenshot").path))
+            }
+        }
+        for (id, folder) in [("official.recording", "video"), ("official.recorder", "audio"), ("official.screenshot", "image")] {
+            try check(id, home.appendingPathComponent("ZBox/" + folder).path)
+            if id == "official.recording" {
+                try host.runtime.patchSettings(id, changes: ["format": "gif"])
+                try check(id, home.appendingPathComponent("ZBox/image").path)
+            }
+            XCTAssertNil(window.readToolSettings(id)["saveDirectory"])
+            try host.runtime.patchSettings(id, changes: ["saveDirectory": "/tmp/zBox/自选目录"])
+            try check(id, "/tmp/zBox/自选目录")
+        }
+        XCTAssertTrue(host.runtime.runs.isEmpty)
+    }
+
     @MainActor func testPermissionsAreScopedAndDoNotStartLightApps() throws {
         _ = NSApplication.shared
         let host = HostApp()
@@ -296,20 +344,54 @@ final class UninstallTests: XCTestCase {
         for (page, permissions) in expected {
             window.navigate(page)
             let controls = views(in: try XCTUnwrap(window.contentView))
-            XCTAssertEqual(Set(window.permissionLabels.keys), permissions, page)
+            XCTAssertEqual(Set(window.permissionButtons.keys), permissions, page)
+            XCTAssertFalse(controls.contains { $0.identifier?.rawValue.hasPrefix("permission.status.") == true })
             for permission in permissions {
-                let label = try XCTUnwrap(window.permissionLabels[permission])
-                XCTAssertTrue(controls.contains(label))
-                XCTAssertFalse(label.stringValue.isEmpty)
+                let button = try XCTUnwrap(window.permissionButtons[permission])
                 let key = "permission.settings." + permission.rawValue
-                XCTAssertEqual(controls.filter { $0.identifier?.rawValue == key }.count, 1)
-                if permission != .accessibility && permission != .inputMonitoring {
-                    XCTAssertNil(permission.hostAccess(host))
-                }
+                XCTAssertEqual(controls.filter { $0.identifier?.rawValue == key }, [button])
+                let access = permission.hostAccess(host)
+                XCTAssertEqual(access == nil, permission == .notesAutomation || permission == .notesData)
+                XCTAssertEqual(button.isEnabled, access != true)
+                XCTAssertEqual(button.title, access == true ? window.t("已授权", "Granted") : window.t("系统设置", "System Settings"))
             }
         }
         XCTAssertTrue(host.runtime.runs.isEmpty)
         XCTAssertFalse(host.runtime.clipboardCollectionApproved)
+    }
+
+    @MainActor func testRecordingPermissionButtonsReflectGrantsAndRevocations() throws {
+        _ = NSApplication.shared
+        let host = HostApp()
+        host.runtime = try fixture(fresh: true)
+        let window = HostWindow(host: host)
+        defer { window.close() }
+        for (language, width) in [("zh-CN", 1014.0), ("en", 900.0)] {
+            host.preferences.language = language
+            window.setContentSize(NSSize(width: width, height: 722))
+            window.navigate("official.recording")
+            window.selectCategory(window.t("系统权限", "System permissions"))
+            let root = try XCTUnwrap(window.contentView)
+            XCTAssertEqual(window.permissionButtons.count, 5)
+            for granted: Set<SystemPermission> in [[], [.accessibility, .microphone], Set(window.permissionButtons.keys), []] {
+                window.updatePermissionButtons { granted.contains($0) }
+                root.layoutSubtreeIfNeeded()
+                for (permission, button) in window.permissionButtons {
+                    let allowed = granted.contains(permission)
+                    XCTAssertEqual(button.title, allowed ? window.t("已授权", "Granted") : window.t("系统设置", "System Settings"))
+                    XCTAssertEqual(button.accessibilityLabel(), button.title)
+                    XCTAssertEqual(button.isEnabled, !allowed)
+                    XCTAssertEqual(button.glyph, allowed ? nil : "external")
+                    XCTAssertGreaterThanOrEqual(button.bounds.width + 0.5, button.intrinsicContentSize.width)
+                }
+            }
+            window.updatePermissionButtons { $0.hostAccess(host) != true }
+            NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+            for (permission, button) in window.permissionButtons {
+                XCTAssertEqual(button.isEnabled, permission.hostAccess(host) != true)
+            }
+        }
+        XCTAssertTrue(host.runtime.runs.isEmpty)
     }
 
     func testStartupPreservesStatesAndDoesNotInstallNewSeeds() throws {

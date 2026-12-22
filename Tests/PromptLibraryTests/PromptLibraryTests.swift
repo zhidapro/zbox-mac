@@ -75,6 +75,22 @@ final class PromptLibraryTests: XCTestCase {
         XCTAssertEqual(library, PromptLibrary())
     }
 
+    func testLargeLibrarySearchPreservesTiedOrderAndCombinedFilters() {
+        var library = PromptLibrary()
+        let edited = Date(timeIntervalSince1970: 100)
+        library.prompts = (0..<503).map { index in
+            Prompt(title: "Work \(index)", text: index.isMultiple(of: 3) ? "周报" : "月报",
+                   tags: index.isMultiple(of: 5) ? ["文案", "AI"] : ["AI"],
+                   starred: index.isMultiple(of: 2), edited: edited)
+        }
+        let matches = library.filtered(view: .starred, tags: ["文案"], query: "work 周报 ai", sort: .edited)
+        XCTAssertEqual(matches, stride(from: 0, to: 503, by: 30).map { library.prompts[$0] })
+        let byTag = library.filtered(view: .all, tags: [], query: "文案", sort: .edited)
+        XCTAssertEqual(byTag, stride(from: 0, to: 503, by: 5).map { library.prompts[$0] })
+        XCTAssertEqual(library.filtered(view: .all, tags: [], query: "work", sort: .edited), library.prompts)
+        XCTAssertTrue(library.filtered(view: .all, tags: [], query: "无结果", sort: .edited).isEmpty)
+    }
+
     func testSearchCombinesViewTagsAndTermsAcrossFields() throws {
         var library = PromptLibrary()
         let group = PromptGroup(name: "工作")

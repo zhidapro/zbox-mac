@@ -7,7 +7,6 @@
   const t = (zh, en) => english ? en : zh;
   function status(text, error = false) { $('status').textContent = text; $('status').classList.toggle('error', error); }
   function context(value) {
-    document.documentElement.dataset.skin = ['clear-sky', 'warm-workbench', 'rose-white', 'lavender', 'minimal'].includes(value.skin) ? value.skin : 'classic';
     document.documentElement.dataset.theme = value.theme;
     english = value.language === 'en'; document.documentElement.lang = english ? 'en' : 'zh-CN';
     document.querySelectorAll('[data-zh]').forEach(node => { node.textContent = english ? node.dataset.en : node.dataset.zh; });
@@ -113,6 +112,7 @@
       group.path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); group.path.classList.add('connection'); $('connections').append(group.path);
       group.buttons = sides.map(target => {
         const button = document.createElement('button'); button.className = 'merge-button to-' + target;
+        button.hidden = true;
         button.textContent = target === 'right' ? '→' : '←';
         button.title = target === 'right' ? t(`将第 ${index + 1} 处差异从左侧合并到右侧`, `Merge difference ${index + 1} from original to modified`) : t(`将第 ${index + 1} 处差异从右侧合并到左侧`, `Merge difference ${index + 1} from modified to original`);
         button.setAttribute('aria-label', button.title);
@@ -153,7 +153,7 @@
         $('rightLines').children[item.right].replaceChildren(...line(item.b, 'insert', parts, 'right').childNodes);
       } while (next < pendingDetails.length && performance.now() - start < 4);
       if (next < pendingDetails.length) detailFrame = requestAnimationFrame(fillDetails);
-      scheduleLayout();
+      if ($('wrap').checked) scheduleLayout();
     }
     if (pendingDetails.length) detailFrame = requestAnimationFrame(fillDetails);
   }
@@ -186,11 +186,6 @@
     $('previous').disabled = $('next').disabled = differences.length === 0;
     $('copyDiff').disabled = operations === null;
   }
-  function bounds(side, start, end) {
-    const nodes = $(side + 'Lines').children, input = $(side);
-    const boundary = index => index < nodes.length ? nodes[index].offsetTop : nodes.length ? nodes[nodes.length - 1].offsetTop + nodes[nodes.length - 1].offsetHeight : 8;
-    return [boundary(start) - input.scrollTop, boundary(end) - input.scrollTop];
-  }
   function layout() {
     for (const side of sides) {
       const input = $(side), highlights = $(side + 'Highlights');
@@ -204,20 +199,36 @@
       $(side + 'Gutter').style.height = input.clientHeight + 'px';
       sync(side);
     }
+    // Read line geometry together after wrapping/resizing. Scrolling only changes
+    // the viewport offsets, so it needn't force a new layout for every arrow.
+    for (const side of sides) {
+      const rows = $(side + 'Lines').children;
+      const last = rows[rows.length - 1];
+      const boundary = i => i < rows.length ? rows[i].offsetTop : last ? last.offsetTop + last.offsetHeight : 8;
+      for (const group of differences) {
+        group[side] = [boundary(group[side + 'Start']), boundary(group[side + 'End'])];
+      }
+    }
     drawConnections();
   }
   function drawConnections() {
     const width = $('mergeTrack').clientWidth, height = $('mergeTrack').clientHeight;
+    const leftTop = $('left').scrollTop, rightTop = $('right').scrollTop;
     differences.forEach(group => {
-      const [a, b] = bounds('left', group.leftStart, group.leftEnd), [c, d] = bounds('right', group.rightStart, group.rightEnd);
+      const a = group.left[0] - leftTop, b = group.left[1] - leftTop;
+      const c = group.right[0] - rightTop, d = group.right[1] - rightTop;
+      // A merge button can still overlap the top even if its path is clipped.
+      const offscreen = Math.max(b, d) < -20 || Math.min(a, c) > height;
+      if (offscreen && !group.onScreen) return;
+      group.onScreen = !offscreen;
       const visible = Math.max(b, d) >= 0 && Math.min(a, c) <= height;
       group.path.style.display = visible ? '' : 'none';
-      group.path.setAttribute('d', `M0 ${a} C${width / 2} ${a} ${width / 2} ${c} ${width} ${c} L${width} ${d} C${width / 2} ${d} ${width / 2} ${b} 0 ${b} Z`);
+      if (visible) group.path.setAttribute('d', `M0 ${a} C${width / 2} ${a} ${width / 2} ${c} ${width} ${c} L${width} ${d} C${width / 2} ${d} ${width / 2} ${b} 0 ${b} Z`);
       group.buttons.forEach((button, index) => {
         // A rightward arrow sits at its left source; a leftward arrow at its right source.
         const y = index === 0 ? c : a;
         button.hidden = y < -20 || y > height;
-        button.style.top = Math.max(0, y + 1) + 'px';
+        if (!button.hidden) button.style.top = Math.max(0, y + 1) + 'px';
       });
     });
   }
@@ -254,8 +265,8 @@
     const group = differences[selected]; group.path.classList.add('current');
     for (const side of sides) {
       const input = $(side), nodes = $(side + 'Lines').children;
-      const [start, end] = bounds(side, group[side + 'Start'], group[side + 'End']);
-      input.scrollTop += (start + Math.min(end, start + input.clientHeight)) / 2 - input.clientHeight / 2;
+      const [start, end] = group[side];
+      input.scrollTop = (start + Math.min(end, start + input.clientHeight)) / 2 - input.clientHeight / 2;
       for (let i = group[side + 'Start']; i < group[side + 'End']; i++) nodes[i].classList.add('current');
       rememberScroll(side); sync(side);
     }

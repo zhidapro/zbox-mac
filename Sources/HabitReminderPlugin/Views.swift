@@ -3,11 +3,11 @@ import SwiftUI
 import HabitReminderCore
 import ToolboxUI
 
-private struct HabitAppearanceKey: EnvironmentKey { static let defaultValue = "classic|light" }
+private struct HabitAppearanceKey: EnvironmentKey { static let defaultValue = "light" }
 extension EnvironmentValues { var habitAppearance: String { get { self[HabitAppearanceKey.self] } set { self[HabitAppearanceKey.self] = newValue } } }
 @MainActor func ink(_ color: NSColor, appearance: String? = nil) -> Color {
     var result = Color(nsColor: color)
-    let resolved = appearance.map { NSAppearance(named: $0.hasSuffix("|dark") ? .darkAqua : .aqua)! } ?? NSApp.effectiveAppearance
+    let resolved = appearance.map { NSAppearance(named: $0 == "dark" ? .darkAqua : .aqua)! } ?? NSApp.effectiveAppearance
     resolved.performAsCurrentDrawingAppearance { if let rgb = color.usingColorSpace(.sRGB) { result = Color(red: rgb.redComponent, green: rgb.greenComponent, blue: rgb.blueComponent, opacity: rgb.alphaComponent) } }
     return result
 }
@@ -112,7 +112,7 @@ struct HabitRoot: View {
         .sheet(item:$app.detail) { o in RecordEditor(app:app,occurrence:o) }
         .sheet(item:$app.habitDetail) { h in HabitHistory(app:app,habit:h) }
         .sheet(isPresented:$app.managingGroups) { GroupsEditor(app:app) }
-        .environment(\.habitAppearance, (app.context["skin"] ?? "classic") + "|" + (app.context["theme"] == "system" ? (colorScheme == .dark ? "dark":"light") : (app.context["theme"] ?? "light")))
+        .environment(\.habitAppearance, (app.context["theme"] == "system" ? (colorScheme == .dark ? "dark":"light") : (app.context["theme"] ?? "light")))
     }
 }
 struct CalendarPage: View {

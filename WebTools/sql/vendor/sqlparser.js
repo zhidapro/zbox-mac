@@ -602,8 +602,18 @@ function initSync(module) {
 }
 
 
+// Decode the local parser on first use without creating an intermediate array
+// of millions of numbers on older versions of WebKit.
+function parserBytes() {
+    if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(sqlParserBytes);
+    const binary = atob(sqlParserBytes);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+}
+
 return sql => {
-    if (!wasm) initSync({module: Uint8Array.from(atob(sqlParserBytes), c => c.charCodeAt(0))});
+    if (!wasm) initSync({module: parserBytes()});
     return validate_sql('ansi', sql);
 };
 })();

@@ -96,8 +96,17 @@ extension HostApp {
                   let item = control.itemArray.first(where: { ($0.representedObject as? String ?? "") == (request.values["plugin"] ?? "") }) else { respond("error"); return }
             control.select(item); control.sendAction(control.action, to: control.target); respond()
         case "ui.export":
-            guard let view = request.values["frame"] == "true" ? window?.contentView?.superview : window?.contentView, let path = request.values["path"],
-                  let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { respond("error"); return }
+            guard let view = request.values["frame"] == "true" ? window?.contentView?.superview : window?.contentView,
+                  let path = request.values["path"] else { respond("error"); return }
+            view.layoutSubtreeIfNeeded()
+            let image: NSBitmapImageRep?
+            if request.values["scale"] == "2" {
+                image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * 2),
+                                         pixelsHigh: Int(view.bounds.height * 2), bitsPerSample: 8, samplesPerPixel: 4,
+                                         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+                image?.size = view.bounds.size
+            } else { image = view.bitmapImageRepForCachingDisplay(in: view.bounds) }
+            guard let rep = image else { respond("error"); return }
             view.cacheDisplay(in: view.bounds, to: rep)
             do { try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)); respond() }
             catch { respond("error") }
@@ -351,7 +360,6 @@ extension HostApp {
         case "capture":
             capture(exercise: true, values: request.values) { message in respond(message.action, message.values) }
         case "context":
-            if let skin = request.values["skin"] { preferences.skin = skin }
             preferences.theme = request.values["theme"] ?? "system"; preferences.language = request.values["language"] ?? "zh-CN"
             savePreferences(); respond()
         case "fixture":

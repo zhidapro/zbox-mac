@@ -50,7 +50,7 @@ struct LibrarySidebar: View {
                 model.market = true
             } label: {
                 HStack(spacing: 9) {
-                    let purple = Color(Style.adaptive(0x7956CF, 0xB69CFF, rose: 0xA8103D, minimal: (0x343434, 0xECECEC)))
+                    let purple = Color(Style.adaptive(0x7956CF, 0xB69CFF))
                     Glyph("compass", 20).foregroundStyle(purple).frame(width: 29, height: 29)
                         .background(purple.opacity(0.13), in: RoundedRectangle(cornerRadius: 8))
                     Text(model.t("提示词市场", "Marketplace")).font(.system(size: 14, weight: .medium)).lineLimit(1).minimumScaleFactor(0.85)
@@ -62,8 +62,7 @@ struct LibrarySidebar: View {
                 .background(model.market ? Color(Style.selection) : .clear, in: RoundedRectangle(cornerRadius: 8))
                 .contentShape(Rectangle())
             }.padding(11).accessibilityIdentifier("prompt.market")
-        }.background(Color(Style.adaptive(0xF7F8FA, 0x18212E, clearSky: 0xF4F7FB, warm: 0xEBE8E0,
-                                          rose: 0xF0E7E8, lavender: 0xECE8FF, minimal: (0xF9F9F9, 0x171717))))
+        }.background(Color(Style.adaptive(0xF7F8FA, 0x18212E)))
     }
 
     private var tagPicker: some View {

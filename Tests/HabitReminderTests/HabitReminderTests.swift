@@ -22,6 +22,33 @@ final class HabitReminderTests: XCTestCase {
         XCTAssertEqual(try store.firstDay(for: ""), "2026-10-20")
         XCTAssertNil(try store.firstDay(for: "missing"))
     }
+    func testHistoryAndPausingStayScopedToOneHabit() throws {
+        var first = try habit("2026-10-26", ["10:30", "14:30"])
+        let other = try habit("2026-10-26", ["10:30", "14:30"])
+        try store.ensure(from: "2026-10-26", through: "2026-10-27", calendar: calendar)
+        let rows = try store.allOccurrences()
+        let own = rows.filter { $0.habit.id == first.id }
+        XCTAssertEqual(try store.occurrences(for: first.id), own)
+        XCTAssertTrue(try store.occurrences(for: "missing").isEmpty)
+        first.paused = true
+        let now = at("2026-10-26", "12:00")
+        try store.save(first, now: now)
+        XCTAssertEqual(try store.occurrences(for: first.id), own.filter { $0.scheduledAt < now })
+        XCTAssertEqual(try store.occurrences(for: other.id), rows.filter { $0.habit.id == other.id })
+    }
+    func testStreakCountsScheduledDaysAcrossWeekendAndStopsAtFirstGap() throws {
+        var item = try habit("2026-10-21")
+        item.frequency = "weekdays"
+        item.archived = true
+        item.paused = true
+        let days: Set<String> = ["2026-10-21", "2026-10-23", "2026-10-26"]
+        XCTAssertEqual(HabitStatistics.currentStreak(for: item, metDays: days, today: "2026-10-26", calendar: calendar), 2)
+        XCTAssertEqual(HabitStatistics.currentStreak(for: item, metDays: days, today: "2026-10-27", calendar: calendar), 2)
+        XCTAssertEqual(HabitStatistics.currentStreak(for: item, metDays: days, today: "2026-10-28", calendar: calendar), 0)
+        XCTAssertEqual(HabitStatistics.currentStreak(for: item, metDays: [], today: "2026-10-26", calendar: calendar), 0)
+        item.startDay = "2026-10-26"
+        XCTAssertEqual(HabitStatistics.currentStreak(for: item, metDays: days, today: "2026-10-26", calendar: calendar), 1)
+    }
     func testSnoozeRestartAndUniqueCounts() throws {
         _ = try habit(); try store.ensure(from: "2026-10-26", through: "2026-10-26", calendar: calendar)
         let id = try XCTUnwrap(store.allOccurrences().first?.id)

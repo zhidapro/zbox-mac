@@ -30,7 +30,7 @@ private struct SignedCatalog {
             "downloadURL": url.absoluteString, "bytes": data.count,
             "sha256": SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(),
             "recommended": true, "preselected": false, "order": 2, "notes": "更新说明",
-            "screenshots": ["https://zbox-app-1311786908.cos.ap-guangzhou.myqcloud.com/apps/assets/screenshots/official.diff/1.0.0.jpeg"]
+            "screenshots": ["https://zbox-1311786908.cos.ap-guangzhou.myqcloud.com/apps/assets/screenshots/official.diff/1.0.0.jpeg"]
         ]
     }
 
@@ -115,15 +115,37 @@ extension PluginPackageTests {
         XCTAssertTrue(try store.accept(fixture.signed(6, [record])).isCurrent)
     }
 
+    func testCopiedCatalogUsesNewBucketWithoutChangingSignedRevision() throws {
+        let fixture = try SignedCatalog(root: root), store = try fixture.store()
+        let current = "https://zbox-1311786908.cos.ap-guangzhou.myqcloud.com/apps"
+        let former = "https://zbox-app-1311786908.cos.ap-guangzhou.myqcloud.com/apps"
+        let package = "/macos/packages/official.diff/1.0.0.zbox"
+        let screenshot = "/assets/screenshots/official.diff/1.0.0.jpeg"
+        XCTAssertEqual(CatalogStore.catalogURL.absoluteString, current + "/macos/catalog.json")
+        var old = try fixture.record(official())
+        old["downloadURL"] = former + package
+        old["screenshots"] = [former + screenshot]
+        let serial = 1797919908
+        let signed = try fixture.signed(serial, [old])
+        let release = try XCTUnwrap(store.accept(signed).releases["official.diff"])
+        XCTAssertEqual(release.downloadURL.absoluteString, current + package)
+        XCTAssertEqual(release.screenshots.map(\.absoluteString), [current + screenshot])
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("market/catalog.json")), signed)
+        let restarted = try fixture.store()
+        XCTAssertThrowsError(try restarted.accept(fixture.signed(serial, [fixture.record(official())])))
+        XCTAssertThrowsError(try restarted.accept(fixture.signed(serial + 1, [old])))
+        XCTAssertNoThrow(try restarted.accept(fixture.signed(serial + 1, [fixture.record(official())])))
+    }
+
     func testSignedEntryMustUseCanonicalCOSPathsAndReasonableSizes() throws {
         let fixture = try SignedCatalog(root: root), store = try fixture.store()
         let good = try fixture.record(official())
         let patches: [[String: Any]] = [
-            ["downloadURL": "https://zbox-app-1311786908.cos.ap-guangzhou.myqcloud.com/apps/beta/macos/packages/official.diff/1.0.0.zbox"],
-            ["screenshots": ["https://zbox-app-1311786908.cos.ap-guangzhou.myqcloud.com/apps/beta/assets/screenshots/official.diff/1.0.0.jpeg"]],
+            ["downloadURL": "https://zbox-1311786908.cos.ap-guangzhou.myqcloud.com/apps/beta/macos/packages/official.diff/1.0.0.zbox"],
+            ["screenshots": ["https://zbox-1311786908.cos.ap-guangzhou.myqcloud.com/apps/beta/assets/screenshots/official.diff/1.0.0.jpeg"]],
             ["downloadURL": "https://example.org/apps/macos/packages/official.diff/1.0.0.zbox"],
             ["downloadURL": (try XCTUnwrap(good["downloadURL"] as? String)) + "?download=true"],
-            ["screenshots": ["https://zbox-app-1311786908.cos.ap-guangzhou.myqcloud.com/apps/assets/screenshots/../private.png"]],
+            ["screenshots": ["https://zbox-1311786908.cos.ap-guangzhou.myqcloud.com/apps/assets/screenshots/../private.png"]],
             ["screenshots": ["file:///tmp/image.png"]], ["bytes": 0], ["bytes": PluginPackage.maxArchiveBytes + 1],
             ["sha256": String(repeating: "z", count: 64)]
         ]

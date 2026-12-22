@@ -44,32 +44,25 @@ final class PluginPackageTests: XCTestCase {
         plugin = nil
         XCTAssertFalse(FileManager.default.fileExists(atPath: temporary.path))
     }
-    func testOptionalAppearanceIconsAreValidatedAndLegacyIconsRemainFallback() throws {
+    func testLegacyIconVariantsAreValidatedButNeverSelected() throws {
         var value = manifest()
         value.icon = "icon.png"; value.hoverIcon = "hover.png"
-        value.appearanceIcons = ["clear-sky": AppearanceIcons(icon: "sky.png", hoverIcon: "sky-hover.png"), "rose-white": AppearanceIcons(icon: "rose.png", hoverIcon: "rose-hover.png"), "lavender": AppearanceIcons(icon: "lavender.png", hoverIcon: "lavender-hover.png")]
-        let icons: [(String, Entry.EntryType, Data)] = ["icon.png", "hover.png", "sky.png", "sky-hover.png", "rose.png", "rose-hover.png", "lavender.png", "lavender-hover.png"].map { ($0, .file, Data([1])) }
+        let pair = AppearanceIcons(icon: "old/icon.png", hoverIcon: "old/hover.png")
+        value.appearanceIcons = ["old": pair]
+        let icons: [(String, Entry.EntryType, Data)] = ["icon.png", "hover.png", pair.icon, pair.hoverIcon].map { ($0, .file, Data([1])) }
         let prepared = try prepare(archive(value, extras: icons))
-        XCTAssertEqual(prepared.manifest.iconPath(skin: "clear-sky", dark: false), "sky.png")
-        XCTAssertEqual(prepared.manifest.iconPath(skin: "clear-sky", dark: false, hovered: true), "sky-hover.png")
-        XCTAssertEqual(prepared.manifest.iconPath(skin: "warm-workbench", dark: false), "sky.png")
-        XCTAssertEqual(prepared.manifest.iconPath(skin: "warm-workbench", dark: false, hovered: true), "sky-hover.png")
-        XCTAssertEqual(prepared.manifest.iconPath(skin: "rose-white", dark: false), "rose.png")
-        XCTAssertEqual(prepared.manifest.iconPath(skin: "rose-white", dark: false, hovered: true), "rose-hover.png")
-        XCTAssertEqual(prepared.manifest.iconPath(skin: "lavender", dark: false), "lavender.png")
-        XCTAssertEqual(prepared.manifest.iconPath(skin: "lavender", dark: false, hovered: true), "lavender-hover.png")
-        var legacy = prepared.manifest; legacy.appearanceIcons?["lavender"] = nil
-        XCTAssertEqual(legacy.iconPath(skin: "lavender", dark: false), "icon.png")
-        legacy.appearanceIcons?["rose-white"] = nil
-        XCTAssertEqual(legacy.iconPath(skin: "rose-white", dark: false), "icon.png")
-        for skin in ["classic", "unknown", "clear-sky", "warm-workbench", "rose-white", "lavender"] {
-            XCTAssertEqual(prepared.manifest.iconPath(skin: skin, dark: true), "icon.png")
-        }
-        XCTAssertEqual(prepared.manifest.iconPath(skin: nil, dark: false), "icon.png")
+        XCTAssertEqual(prepared.manifest.appearanceIcons?["old"]?.icon, pair.icon)
+        XCTAssertEqual(prepared.manifest.appearanceIcons?["old"]?.hoverIcon, pair.hoverIcon)
+        XCTAssertEqual(prepared.manifest.iconPath(), "icon.png")
+        XCTAssertEqual(prepared.manifest.iconPath(hovered: true), "hover.png")
         for invalid in ["../outside.png", "/tmp/icon.png", "missing.png", "index.html"] {
-            value.appearanceIcons?["rose-white"]?.icon = invalid
+            value.appearanceIcons = ["old": AppearanceIcons(icon: invalid, hoverIcon: pair.hoverIcon)]
+            XCTAssertThrowsError(try prepare(archive(value, extras: icons)), invalid)
+            value.appearanceIcons = ["old": AppearanceIcons(icon: pair.icon, hoverIcon: invalid)]
             XCTAssertThrowsError(try prepare(archive(value, extras: icons)), invalid)
         }
+        value.appearanceIcons = ["bad key": pair]
+        XCTAssertThrowsError(try prepare(archive(value, extras: icons)))
     }
     func testRejectsTraversalAbsoluteSymlinksDuplicateAndCaseAliases() throws {
         for path in ["../escaped", "/tmp/escaped", "a/../../escaped", "a\\escaped", "a//file", "a/./file", "index.html", "INDEX.HTML"] {

@@ -2,6 +2,13 @@ import XCTest
 @testable import WebContainer
 
 final class FileExportTests: XCTestCase {
+    func testDefaultExportDirectories() {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        for (id, path) in [("official.image-workbench", "ZBox/image"), ("official.json", "ZBox/file"), ("official.sql", "ZBox/file")] {
+            XCTAssertEqual(FileExport.defaultDirectory(for: id).resolve().path, home.appendingPathComponent(path).path)
+        }
+    }
+
     func testExportPreservesExistingFilesAndRejectsUnsafeNames() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

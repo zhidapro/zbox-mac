@@ -13,18 +13,18 @@ final class LightAppHoverTests: XCTestCase {
 
     func testHomeHoverRequiresMovementAndClearsBeforeOpening() throws {
         _ = NSApplication.shared
-        let window = PointerWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 80), styleMask: .borderless, backing: .buffered, defer: false)
+        let window = PointerWindow(contentRect: NSRect(x: 0, y: 0, width: 976, height: 120), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let normal = NSImage(size: NSSize(width: 2, height: 2)), hover = NSImage(size: NSSize(width: 3, height: 3))
-        func tile(_ id: String, x: CGFloat) -> LauncherTile {
-            let view = LauncherTile(id: id, name: id, icon: "box", imageForState: { active, _ in active ? hover : normal },
+        func tile(_ id: String, y: CGFloat) -> LauncherTile {
+            let view = LauncherTile(id: id, name: id, icon: "box", imageForState: { active in active ? hover : normal },
                                     shortcut: ("", false, ""), shortcutUnavailable: false, showsShortcut: false)
-            view.setFrameOrigin(NSPoint(x: x, y: 0))
+            view.setFrameOrigin(NSPoint(x: 0, y: y))
             window.contentView?.addSubview(view)
             return view
         }
-        let first = tile("first", x: 0), second = tile("second", x: 190)
+        let first = tile("first", y: 0), second = tile("second", y: 60)
         let firstIcon = try XCTUnwrap(first.subviews.first { $0 is NSImageView } as? NSImageView)
         let secondIcon = try XCTUnwrap(second.subviews.first { $0 is NSImageView } as? NSImageView)
         func event(_ type: NSEvent.EventType) throws -> NSEvent {
@@ -35,8 +35,8 @@ final class LightAppHoverTests: XCTestCase {
             return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: window.pointer, modifierFlags: [], timestamp: 0,
                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0))
         }
-        func move(to x: CGFloat) {
-            window.pointer.x = x
+        func move(to y: CGFloat) {
+            window.pointer.y = y
             LauncherTile.trackPointer(in: window, at: window.pointer)
         }
         window.orderFront(nil)
@@ -46,7 +46,7 @@ final class LightAppHoverTests: XCTestCase {
         XCTAssertTrue(first.trackingAreas.contains { $0.rect == first.bounds.intersection(first.visibleRect) })
         move(to: 21)
         XCTAssertTrue(firstIcon.image === hover)
-        move(to: 210)
+        move(to: 80)
         XCTAssertTrue(firstIcon.image === normal && secondIcon.image === hover)
         first.mouseExited(with: try event(.mouseExited))
         XCTAssertTrue(secondIcon.image === hover)
@@ -59,10 +59,10 @@ final class LightAppHoverTests: XCTestCase {
         XCTAssertTrue(opened)
         second.updateTrackingAreas()
         second.mouseEntered(with: try event(.mouseEntered))
-        move(to: 211)
+        move(to: 81)
         XCTAssertTrue(secondIcon.image === normal)
-        move(to: 185)
-        move(to: 210)
+        move(to: 55)
+        move(to: 80)
         XCTAssertTrue(secondIcon.image === hover)
         LightAppHover.clear(in: window)
         XCTAssertTrue(secondIcon.image === normal)
@@ -116,11 +116,39 @@ final class LightAppHoverTests: XCTestCase {
         XCTAssertFalse(card.hoverState.hovered)
     }
 
-    func testInstalledAndDiscoveryCardsChangeFillButKeepBorderAcrossAppearances() throws {
+    func testInstalledAppButtonExtendsToVersionColumnInset() throws {
         _ = NSApplication.shared
-        let savedSkin = Style.skin
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data("{}".utf8).write(to: root.appendingPathComponent("registry.json"))
+        let host = HostApp(), id = "official.recording"
+        host.preferences.language = "zh-CN"
+        host.runtime = try PluginRuntime(dataRootOverride: root, bundledRoot: root)
+        host.runtime.states[id] = PluginState(installed: true, enabled: true, version: "1.6.16")
+        let window = HostWindow(host: host)
+        defer { window.close() }
+        window.navigate("my")
+        let content = try XCTUnwrap(window.contentView)
+        func views(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(views) }
+        let controls = views(content)
+        let app = try XCTUnwrap(controls.first { $0.identifier?.rawValue == "market.app." + id } as? CardButton)
+        let version = try XCTUnwrap(controls.first { ($0 as? NSTextField)?.stringValue == "1.6.16" })
+        for width in [window.minSize.width, 1014, 1200] {
+            window.setContentSize(NSSize(width: width, height: 650))
+            content.layoutSubtreeIfNeeded()
+            let buttonFrame = app.convert(app.bounds, to: content.superview)
+            let versionFrame = version.convert(version.bounds, to: content.superview)
+            XCTAssertLessThan(buttonFrame.maxX, versionFrame.minX)
+            XCTAssertTrue(content.hitTest(NSPoint(x: versionFrame.minX - 20, y: buttonFrame.midY)) === app)
+            XCTAssertFalse(content.hitTest(NSPoint(x: versionFrame.minX + 2, y: buttonFrame.midY)) === app)
+        }
+    }
+
+    func testOnlyDiscoveryCardChangesFillOnHoverAcrossAppearances() throws {
+        _ = NSApplication.shared
         let savedAppearance = NSApp.appearance
-        defer { Style.setSkin(savedSkin); NSApp.appearance = savedAppearance }
+        defer { NSApp.appearance = savedAppearance }
         func pixels(_ view: NSView) throws -> NSBitmapImageRep {
             let image = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 200, pixelsHigh: 100, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
             NSGraphicsContext.saveGraphicsState()
@@ -129,28 +157,24 @@ final class LightAppHoverTests: XCTestCase {
             NSGraphicsContext.restoreGraphicsState()
             return image
         }
-        for skin in ["classic", "clear-sky", "warm-workbench", "rose-white", "lavender", "minimal"] {
-            Style.setSkin(skin)
-            for appearance in [NSAppearance.Name.aqua, .darkAqua] {
-                NSApp.appearance = NSAppearance(named: appearance)
-                try XCTUnwrap(NSAppearance(named: appearance)).performAsCurrentDrawingAppearance {
-                    let installed = CardButton(action: {}); installed.lightApp = true
-                    let discovery = DiscoveryCard(Style.surface, border: Style.line, radius: 10)
-                    for (view, state) in [(installed as NSView, installed.hoverState), (discovery as NSView, discovery.hoverState)] {
-                        view.frame = NSRect(x: 0, y: 0, width: 200, height: 100)
-                        let normal = try! pixels(view)
-                        state.setHovered(true)
-                        let hover = try! pixels(view)
-                        XCTAssertNotEqual(normal.colorAt(x: 100, y: 50), hover.colorAt(x: 100, y: 50), "\(skin) \(appearance)")
-                        // Lavender's discovery card has a shadow and no stroke; preserve that outline.
-                        if view !== discovery || !Style.colorIcons || skin != "lavender" {
-                            XCTAssertEqual(normal.colorAt(x: 0, y: 50), hover.colorAt(x: 0, y: 50), "\(skin) \(appearance)")
-                        } else {
-                            XCTAssertEqual(normal.colorAt(x: 0, y: 50)?.alphaComponent, hover.colorAt(x: 0, y: 50)?.alphaComponent)
-                        }
-                        state.setHovered(false)
-                        XCTAssertEqual(normal.colorAt(x: 100, y: 50), try! pixels(view).colorAt(x: 100, y: 50))
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            NSApp.appearance = NSAppearance(named: appearance)
+            try XCTUnwrap(NSAppearance(named: appearance)).performAsCurrentDrawingAppearance {
+                let installed = CardButton(action: {}); installed.lightApp = true
+                let discovery = DiscoveryCard(Style.surface, border: Style.line, radius: 7)
+                for (view, state) in [(installed as NSView, installed.hoverState), (discovery as NSView, discovery.hoverState)] {
+                    view.frame = NSRect(x: 0, y: 0, width: 200, height: 100)
+                    let normal = try! pixels(view)
+                    state.setHovered(true)
+                    let hover = try! pixels(view)
+                    if view === installed {
+                        XCTAssertEqual(normal.colorAt(x: 100, y: 50), hover.colorAt(x: 100, y: 50), "\(appearance)")
+                    } else {
+                        XCTAssertNotEqual(normal.colorAt(x: 100, y: 50), hover.colorAt(x: 100, y: 50), "\(appearance)")
                     }
+                    XCTAssertEqual(normal.colorAt(x: 0, y: 50), hover.colorAt(x: 0, y: 50), "\(appearance)")
+                    state.setHovered(false)
+                    XCTAssertEqual(normal.colorAt(x: 100, y: 50), try! pixels(view).colorAt(x: 100, y: 50))
                 }
             }
         }

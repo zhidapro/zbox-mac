@@ -1,4 +1,5 @@
 import AppKit
+import os
 import ToolboxCore
 import ToolboxUI
 
@@ -134,11 +135,23 @@ final class ClipboardPanel: NSObject {
     var previewVisible: Bool { preview?.isShown == true }
     private(set) var results: [ClipboardRecord] = []
     private func filteredRecords() -> [ClipboardRecord] {
-        if category == "all", app.query.isEmpty { return history.records }
-        return history.records.filter {
-            (category == "all" || category == $0.kind) && (app.query.isEmpty ||
-                ($0.text + "\n" + $0.files.map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: "\n")).localizedCaseInsensitiveContains(app.query))
+        let records = history.records, category = self.category, query = app.query
+        if query.isEmpty { return category == "all" ? records : records.filter { $0.kind == category } }
+        let matches: @Sendable (ClipboardRecord) -> Bool = { item in
+            guard category == "all" || category == item.kind else { return false }
+            let names = item.files.map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: "\n")
+            return (item.text + "\n" + names).localizedCaseInsensitiveContains(query)
         }
+        // Search immutable slices and restore history order before selection or paste can run.
+        let batches = min(8, records.count / 100)
+        guard batches > 1 else { return records.filter(matches) }
+        let hits = OSAllocatedUnfairLock(initialState: IndexSet())
+        DispatchQueue.concurrentPerform(iterations: batches) { batch in
+            let first = batch * records.count / batches, end = (batch + 1) * records.count / batches
+            let indices = IndexSet((first..<end).filter { matches(records[$0]) })
+            hits.withLock { $0.formUnion(indices) }
+        }
+        return hits.withLock { $0 }.map { records[$0] }
     }
     var selectedIndex: Int { results.firstIndex { $0.id == selectedID } ?? 0 }
     var selected: ClipboardRecord? { results.first { $0.id == selectedID } }
@@ -170,7 +183,7 @@ final class ClipboardPanel: NSObject {
         guard let window = app.window else { return }
         closePreview(); refreshAppearance = true
         relativeTime.locale = Locale(identifier: app.english ? "en" : "zh_CN"); relativeTime.unitsStyle = .short
-        let root = Surface(Style.adaptive(0xF4F6FA, 0x161D28, clearSky: 0xF7F8FA, minimal: (0xFFFFFF, 0x212121)), border: Style.line, radius: 16)
+        let root = Surface(Style.adaptive(0xF4F6FA, 0x161D28), border: Style.line, radius: 16)
         let body = stack([], spacing: 12); body.distribution = .fill; body.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(body)
         NSLayoutConstraint.activate([body.topAnchor.constraint(equalTo: root.topAnchor, constant: 16), body.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16), body.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16), body.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -8)])
         app.content = body

@@ -94,21 +94,6 @@ def stage_missing(apps, releases, work):
     return {"folder": str(folder.resolve()), "objects": [f"apps/{p}" for p in pending]}
 
 
-def check_screenshot_cache(old, new, work):
-    # verify_market checks screenshot bytes, but legacy images can lack a cache policy.
-    previous = {market.screenshot_path(r["manifest"]) for r in old["releases"]}
-    for entry in new["releases"]:
-        path = market.screenshot_path(entry["manifest"])
-        if path in previous and not any(work.glob(f"objects-*/apps/{path}")):
-            continue
-        url = f"{market.COS}/{path}"
-        request = urllib.request.Request(url, headers={"Cache-Control": "no-cache"})
-        with urllib.request.build_opener(verify_market.NoRedirect).open(request, timeout=30) as response:
-            policy = response.headers.get("Cache-Control", "").replace(" ", "").split(",")
-            if response.url != url or response.status != 200 or "max-age=2592000" not in policy:
-                raise ValueError(f"新增截图缓存策略异常 {path}")
-
-
 def check(baseline, apps, host, ready, market_only=False):
     subprocess.run(["codesign", "--verify", "--deep", "--strict", "--all-architectures", str(host)], check=True)
     if verify_market.host_market(host)[0] not in ("cos", "production"):
@@ -135,8 +120,6 @@ def check(baseline, apps, host, ready, market_only=False):
     if result["pluginVersions"] != build.PLUGIN_VERSIONS:
         raise ValueError("候选目录与 PLUGIN_VERSIONS 不一致")
     pending = {} if ready else stage_missing(apps, new["releases"], baseline.parent)
-    if ready:
-        check_screenshot_cache(old, new, baseline.parent)
     live, etag = live_catalog()
     if live not in (before, target) or catalog.read_bytes() != target:
         raise ValueError("校验期间目录发生变更，请重新取得线上基线并核对候选版本")

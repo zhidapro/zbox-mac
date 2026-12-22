@@ -16,7 +16,7 @@ import compare_market
 import market
 from package_plugin import package, package_official
 from reissue_market import reissue
-from verify_market import verify_market, verify_remote
+from verify_market import verify_icons, verify_market, verify_remote
 
 
 class MarketTests(unittest.TestCase):
@@ -83,13 +83,34 @@ class MarketTests(unittest.TestCase):
                 archive = self.root / (app + ".zbox")
                 package_official(source, archive, app)
                 with zipfile.ZipFile(archive) as reader:
-                    entry = Path(json.loads(reader.read("manifest.json"))["entry"])
+                    manifest = json.loads(reader.read("manifest.json"))
+                    self.assertNotIn("appearanceIcons", manifest)
+                    self.assertNotIn("skin.css", reader.namelist())
+                    verify_icons(reader, manifest, build.ART / "tools/png")
+                    entry = Path(manifest["entry"])
                     page = EntryPage()
                     page.feed(reader.read(str(entry)).decode())
                     page.close()
                     self.assertTrue(page.dependencies)
                     for dependency in page.dependencies:
                         self.assertGreater(reader.getinfo(str(entry.parent / dependency)).file_size, 0)
+
+    def test_old_catalog_icons_are_checked_without_obsolete_host_assets(self):
+        manifest = {"id": "official.json", "icon": "icon.png", "hoverIcon": "icon-hover.png"}
+        legacy = {"icon": "old/icon.png", "hoverIcon": "old/icon-hover.png"}
+        manifest["appearanceIcons"] = {"old": legacy}
+        tools = build.ART / "tools/png"
+        with zipfile.ZipFile(io.BytesIO(), "w") as archive:
+            for field, name in [("icon", "json"), ("hoverIcon", "json-hover")]:
+                archive.write(tools / (name + "-120.png"), manifest[field])
+                archive.write(tools / (name + "-120.png"), legacy[field])
+            verify_icons(archive, manifest, tools)
+            legacy["hoverIcon"] = "missing.png"
+            with self.assertRaisesRegex(ValueError, "Missing package icon"):
+                verify_icons(archive, manifest, tools)
+            archive.writestr(legacy["hoverIcon"], b"truncated")
+            with self.assertRaisesRegex(ValueError, "Invalid package icon"):
+                verify_icons(archive, manifest, tools)
 
     def test_signed_update_reuses_only_unchanged_releases(self):
         versions = {name: build.PLUGIN_VERSIONS[name] for name in ("official.json", "official.diff")}
@@ -175,6 +196,37 @@ class MarketTests(unittest.TestCase):
             self.assertEqual(reused[app], entry)
 
     @patch.object(market, "LISTINGS", {"json": market.LISTINGS["json"]})
+    def test_copied_catalog_reuses_package_and_signs_new_bucket_urls(self):
+        app = "official.json"
+        versions = {app: build.PLUGIN_VERSIONS[app]}
+        key, public = self.root / "private.key", self.root / "public.key"
+        market.sign_command("generate", key)
+        public.write_bytes(market.sign_command("public", key))
+        build.stage_plugins(self.root, "debug", "-", {app})
+        apps = self.root / "apps"
+        old = market.make_release(build.ROOT / "assets/readme", self.root / "Development/Bundled" / app,
+                                  apps, versions[app], 1797919908, origin=market.LEGACY_COS)
+        market.write_catalog(self.root, key, 1797919908, [old])
+        catalog = apps / "macos/catalog.json"
+        host = self.root / "host"
+        host.mkdir()
+        market.stage_published(host, versions, catalog, public)
+        self.assertEqual((host / "apps/macos/catalog.json").read_bytes(), catalog.read_bytes())
+
+        output = self.root / "next"
+        output.mkdir()
+        market.assemble(output, versions, self.assertFalse, private_key=key, serial=1797919909, base_catalog=catalog)
+        signed = (output / "apps/macos/catalog.json").read_bytes()
+        entry = json.loads(market.sign_command("verify", public, signed))["releases"][0]
+        origin = "https://zbox-1311786908.cos.ap-guangzhou.myqcloud.com/apps"
+        self.assertEqual(entry["downloadURL"], f"{origin}/macos/packages/{app}/{versions[app]}.zbox")
+        self.assertEqual(entry["screenshots"], [f"{origin}/assets/screenshots/{app}/{versions[app]}.jpeg"])
+        self.assertEqual(entry["sha256"], old["sha256"])
+        market.write_catalog(self.root, key, 1797919909, [old])
+        with self.assertRaisesRegex(ValueError, "下载地址"):
+            market.stage_published(host, versions, catalog, public)
+
+    @patch.object(market, "LISTINGS", {"json": market.LISTINGS["json"]})
     def test_cos_host_pins_published_catalog_without_reissuing_it(self):
         versions = {"official.json": build.PLUGIN_VERSIONS["official.json"]}
         published = self.root / "published"
@@ -199,6 +251,24 @@ class MarketTests(unittest.TestCase):
                 self.assertEqual((output / item.relative_to(published)).read_bytes(), item.read_bytes())
 
     @patch("verify_market.urllib.request.build_opener")
+    def test_packages_and_screenshots_allow_any_cache_policy(self, opener):
+        response = opener.return_value.open.return_value.__enter__.return_value
+        response.status = 200
+        manifest = {"id": "official.diff", "version": "1.0.0"}
+        for relative in (market.package_path(manifest), market.screenshot_path(manifest)):
+            file = self.root / relative.name
+            file.write_bytes(b"release")
+            response.url = f"{market.COS}/{relative}"
+            for policy in (None, "no-store", "public, max-age=3600"):
+                with self.subTest(path=relative, policy=policy):
+                    response.headers = {} if policy is None else {"Cache-Control": policy}
+                    response.read.return_value = file.read_bytes()
+                    verify_remote(file, relative)
+                    response.read.return_value = b"changed"
+                    with self.assertRaisesRegex(ValueError, "content"):
+                        verify_remote(file, relative)
+
+    @patch("verify_market.urllib.request.build_opener")
     def test_public_verification_checks_anonymous_get_body_and_cache(self, opener):
         file = self.root / "catalog.json"
         file.write_bytes(b"signed")
@@ -213,9 +283,10 @@ class MarketTests(unittest.TestCase):
         request = fetch.call_args.args[0]
         self.assertEqual(request.get_method(), "GET")
         self.assertFalse(request.has_header("Authorization"))
-        response.headers.clear()
-        with self.assertRaisesRegex(ValueError, "Cache-Control"):
-            verify_remote(file, relative)
+        for headers in ({}, {"Cache-Control": "max-age=3600"}):
+            response.headers = headers
+            with self.assertRaisesRegex(ValueError, "Cache-Control"):
+                verify_remote(file, relative)
         response.read.return_value = b"truncated"
         with self.assertRaisesRegex(ValueError, "content"):
             verify_remote(file, relative)

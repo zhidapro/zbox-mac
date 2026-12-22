@@ -16,7 +16,6 @@ final class WechatEditorEntryTests: XCTestCase {
         let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("WebTools")
         try FileManager.default.createDirectory(at: package.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: sources.appendingPathComponent("wechat-editor"), to: package)
-        try FileManager.default.copyItem(at: sources.appendingPathComponent("shared/skin.css"), to: package.appendingPathComponent("skin.css"))
         var manifest = Manifest(id: id, name: "公众号排版", runtime: "web", entry: "index.html", capabilities: ["archive.manage", "clipboard.writeRichText", "network.image"])
         manifest.minimumHostVersion = "0.11.19"
         try JSONEncoder().encode(manifest).write(to: package.appendingPathComponent("manifest.json"))

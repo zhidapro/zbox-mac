@@ -9,6 +9,13 @@ public final class ExportDirectory {
     private var descriptors: [String: Int32]
     private var paths: [String: [String]]
     private let rootKey = ""
+    private let lock = NSLock()
+    private struct Name: Hashable {
+        let directory: Int32
+        let base: String
+        let suffix: String
+    }
+    private var nextIndex: [Name: Int] = [:]
 
     public init(parent: URL, date: Date = Date()) throws {
         let parentFD = open(parent.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
@@ -30,14 +37,12 @@ public final class ExportDirectory {
 
     /// IDs identify source folders and prevent accidental merging of different same-named folders.
     @discardableResult public func folder(id: String, name: String, parentID: String? = nil) throws -> [String] {
+        lock.lock(); defer { lock.unlock() }
         guard !id.isEmpty, descriptors[id] == nil, let parent = descriptors[parentID ?? rootKey] else { throw ExportDirectoryError.invalidParent }
-        let base = Self.clean(name), descriptor: Int32
-        var candidate = base, index = 1
-        while mkdirat(parent, candidate, 0o700) != 0 {
-            guard errno == EEXIST, index < 10_000 else { throw ExportDirectoryError.fileSystem(errno) }
-            index += 1; candidate = "\(base) (\(index))"
+        let candidate = try createUniqueName(in: parent, base: Self.clean(name)) {
+            mkdirat(parent, $0, 0o700)
         }
-        descriptor = openat(parent, candidate, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        let descriptor = openat(parent, candidate, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard descriptor >= 0 else { let code = errno; _ = unlinkat(parent, candidate, AT_REMOVEDIR); throw ExportDirectoryError.fileSystem(code) }
         descriptors[id] = descriptor
         let components = (paths[parentID ?? rootKey] ?? []) + [candidate]
@@ -47,7 +52,7 @@ public final class ExportDirectory {
 
     /// Writes through a private temporary inode, then links it into place without overwriting.
     @discardableResult public func write(_ data: Data, title: String, fileExtension: String, folderID: String? = nil) throws -> String {
-        guard let dir = descriptors[folderID ?? rootKey] else { throw ExportDirectoryError.invalidParent }
+        guard let dir = lock.withLock({ descriptors[folderID ?? rootKey] }) else { throw ExportDirectoryError.invalidParent }
         guard !fileExtension.isEmpty, fileExtension.count <= 12, fileExtension.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) && $0.isASCII }) else { throw ExportDirectoryError.invalidExtension }
         let temp = ".zbox-\(UUID().uuidString).tmp"
         let fd = openat(dir, temp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
@@ -63,13 +68,30 @@ public final class ExportDirectory {
             }
         }
         guard fsync(fd) == 0 else { throw ExportDirectoryError.fileSystem(errno) }
-        let base = Self.clean(title), ext = "." + fileExtension
-        var candidate = base + ext, index = 1
-        while linkat(dir, temp, dir, candidate, 0) != 0 {
-            guard errno == EEXIST, index < 10_000 else { throw ExportDirectoryError.fileSystem(errno) }
-            index += 1; candidate = "\(base) (\(index))" + ext
+        let base = Self.clean(title)
+        return try lock.withLock {
+            try createUniqueName(in: dir, base: base, suffix: "." + fileExtension) {
+                linkat(dir, temp, dir, $0, 0)
+            }
         }
-        return candidate
+    }
+
+    /// Called under lock. Remember only repeated names, and always let mkdirat/linkat
+    /// decide whether the candidate is available, including externally created files.
+    private func createUniqueName(in directory: Int32, base: String, suffix: String = "",
+                                  create: (String) -> Int32) throws -> String {
+        let name = Name(directory: directory, base: base, suffix: suffix)
+        var index = nextIndex[name] ?? 1
+        while index <= 10_000 {
+            let candidate = index == 1 ? base + suffix : "\(base) (\(index))" + suffix
+            if create(candidate) == 0 {
+                if index > 1 { nextIndex[name] = index + 1 }
+                return candidate
+            }
+            guard errno == EEXIST else { throw ExportDirectoryError.fileSystem(errno) }
+            index += 1
+        }
+        throw ExportDirectoryError.fileSystem(EEXIST)
     }
 
     public static func clean(_ name: String) -> String {

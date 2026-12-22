@@ -122,7 +122,7 @@ def verify(root, screenshots):
         expect("install", plugin=PLUGIN)
         assert state()["installed"] and state()["enabled"] and state()["version"] == version
         expect("plugin.inspect", "absent", plugin=PLUGIN)
-        expect("context", theme="light", skin="clear-sky", language="zh-CN")
+        expect("context", theme="light", language="zh-CN")
         window = launch()
         inspect(count=0, visible=0, readFailed="false", start="all")
         capture("empty")
@@ -170,13 +170,13 @@ def verify(root, screenshots):
         saved = json.loads(library.read_text())["prompts"][0]
         assert saved["text"] == original and saved["copyCount"] == 28
         assert values["文章主题"] not in library.read_text()
-        expect("context", theme="dark", skin="clear-sky", language="zh-CN")
+        expect("context", theme="dark", language="zh-CN")
         if screenshots:
             time.sleep(2.7)  # Let the copy feedback dismiss before exporting the preview.
         capture("filled-dark")
         assert step(market="true")["market"] == "true"
         capture("market-dark")
-        expect("context", theme="light", skin="clear-sky", language="zh-CN")
+        expect("context", theme="light", language="zh-CN")
         capture("market")
         step(editor="collect")
         capture("collect")
@@ -187,7 +187,7 @@ def verify(root, screenshots):
         stored = next(item for item in json.loads(library.read_text())["prompts"] if item["title"] == added["title"])
         assert stored["text"] == added["text"] and stored["source"] == added["source"]
         step(scope="all")
-        expect("context", theme="light", skin="lavender", language="en")
+        expect("context", theme="light", language="en")
         assert window == launch(query="prompt", title="Prompt Library", keyCode="36")
         if screenshots:
             time.sleep(2.7)
@@ -197,13 +197,13 @@ def verify(root, screenshots):
         step(market="false")
         frame = invoke("window.placement.test", "window.frame")
         invoke("window.placement.test", "window.frame", operation="set", x=frame["x"], y=frame["y"], width="900", height="600")
-        expect("context", theme="dark", skin="minimal", language="en")
+        expect("context", theme="dark", language="en")
         capture("compact")
         step(editor="new")
         capture("compact-editor")
         step(editor="cancel")
         invoke("window.placement.test", "window.frame", operation="set", **{k: frame[k] for k in ("x", "y", "width", "height")})
-        expect("context", theme="light", skin="clear-sky", language="zh-CN")
+        expect("context", theme="light", language="zh-CN")
         invoke("window.chrome.test", "window.chrome", click="settings")
         expect("ui.resize", width="1180", height="870")
         categories = expect("ui.settings.state", "settings")["categories"].split(",")

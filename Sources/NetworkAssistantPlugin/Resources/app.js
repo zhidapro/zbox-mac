@@ -569,7 +569,6 @@ function settings(event) {
   english = event.language === 'en';
   root.lang = t('zh-CN', 'en');
   root.dataset.theme = event.theme;
-  root.dataset.skin = event.skin;
   document.title = t('网络助手', 'Network Assistant');
   if (!started || defaultMask !== event.hideIP) privacy.ip = event.hideIP;
   defaultMask = event.hideIP;

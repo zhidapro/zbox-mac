@@ -191,7 +191,6 @@ order by orders desc;`;
   function context(value) {
     english = value.language === 'en';
     document.documentElement.lang = english ? 'en' : 'zh-CN';
-    document.documentElement.dataset.skin = value.skin || 'classic';
     document.documentElement.dataset.theme = value.theme;
     if (value.icon) $('icon').src = value.icon;
     for (const [node,zh] of labels) node.textContent = t(zh,node.dataset.en);

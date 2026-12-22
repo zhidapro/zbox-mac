@@ -1,6 +1,7 @@
 import Foundation
 import CoreGraphics
 import ImageIO
+import ToolboxCore
 
 public enum ScreenshotBackground: Equatable, Sendable {
     case image(String)
@@ -200,8 +201,9 @@ public struct ScreenshotBackgroundAsset {
 
 public struct ScreenshotBackgroundStore: Sendable {
     public let directory: URL
-    public init(directory: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("zBox/backgrounds/official.screenshot", isDirectory: true)) {
-        self.directory = directory
+    public init(directory: URL? = nil) {
+        let folder = "backgrounds/official.screenshot"
+        self.directory = directory ?? OutputDirectory.root(preserving: [folder]).appendingPathComponent(folder, isDirectory: true)
     }
     private func url(_ file: String) throws -> URL {
         guard file == (file as NSString).lastPathComponent, UUID(uuidString: (file as NSString).deletingPathExtension) != nil,

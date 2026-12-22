@@ -57,7 +57,7 @@ public final class HabitStore {
             var next = normalized
             if let old = try habits().first(where: { $0.id == habit.id }) {
                 next.revision = old.revision + 1; next.effectiveAt = now
-                for occurrence in try allOccurrences() where occurrence.habit.id == habit.id && occurrence.status == "pending" && occurrence.firstShownAt == nil && occurrence.scheduledAt >= now {
+                for occurrence in try occurrences(for: habit.id) where occurrence.status == "pending" && occurrence.firstShownAt == nil && occurrence.scheduledAt >= now {
                     try run("DELETE FROM occurrences WHERE id=?", [occurrence.id])
                 }
             }
@@ -99,6 +99,9 @@ public final class HabitStore {
         return try strings("SELECT day FROM occurrences WHERE habit_id=? ORDER BY day LIMIT 1", [habit]).first
     }
     public func allOccurrences() throws -> [HabitOccurrence] { try readOccurrences("SELECT data FROM occurrences") }
+    public func occurrences(for habitID: String) throws -> [HabitOccurrence] {
+        try readOccurrences("SELECT data FROM occurrences WHERE habit_id=? ORDER BY rowid", [habitID])
+    }
     private func readOccurrences(_ sql: String, _ bindings: [String] = []) throws -> [HabitOccurrence] { try strings(sql, bindings).map { try JSONDecoder().decode(HabitOccurrence.self, from: Data($0.utf8)) } }
     public func occurrences(from: String, through: String) throws -> [HabitOccurrence] { try readOccurrences("SELECT data FROM occurrences WHERE day>=? AND day<=?", [from, through]).sorted { $0.nextAt < $1.nextAt } }
     private func write(_ occurrence: HabitOccurrence) throws {

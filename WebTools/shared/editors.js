@@ -77,15 +77,15 @@
     if (output.length > 4_000_000) throw new JSONIssue('Formatted output limit: 4,000,000 characters / 格式化结果超过 400 万字符', tree.start);
     return output;
   }
-  function diffSequence(left, right, equal, maxCells) {
+  function diffSequence(left, right, maxCells, leftKeys = left, rightKeys = right) {
     if ((left.length + 1) * (right.length + 1) > maxCells) throw new Error('Comparison size limit exceeded / 比对规模超限，请缩短文本');
     const width = right.length + 1, matrix = new Uint16Array((left.length + 1) * width);
     for (let i = left.length - 1; i >= 0; i--) {
-      for (let j = right.length - 1; j >= 0; j--) matrix[i * width + j] = equal(left[i], right[j]) ? 1 + matrix[(i + 1) * width + j + 1] : Math.max(matrix[(i + 1) * width + j], matrix[i * width + j + 1]);
+      for (let j = right.length - 1; j >= 0; j--) matrix[i * width + j] = leftKeys[i] === rightKeys[j] ? 1 + matrix[(i + 1) * width + j + 1] : Math.max(matrix[(i + 1) * width + j], matrix[i * width + j + 1]);
     }
     let i = 0, j = 0; const result = [];
     while (i < left.length || j < right.length) {
-      if (i < left.length && j < right.length && equal(left[i], right[j])) { result.push({type: 'equal', left: left[i++], right: right[j++]}); }
+      if (i < left.length && j < right.length && leftKeys[i] === rightKeys[j]) { result.push({type: 'equal', left: left[i++], right: right[j++]}); }
       else if (i < left.length && (j === right.length || matrix[(i + 1) * width + j] >= matrix[i * width + j + 1])) result.push({type: 'delete', left: left[i++]});
       else result.push({type: 'insert', right: right[j++]});
     }
@@ -93,18 +93,18 @@
   }
   // Strip matching edges before allocating an LCS matrix. Keep both originals
   // on equal line operations (whitespace-insensitive equality can differ).
-  function matchingEdges(a, b, equal, key) {
+  function matchingEdges(a, b) {
     let start = 0, end = 0;
-    while (start < a.length && start < b.length && equal(a[start], b[start])) start++;
+    while (start < a.length && start < b.length && a[start] === b[start]) start++;
     while (end < a.length - start && end < b.length - start &&
-           equal(a[a.length - 1 - end], b[b.length - 1 - end])) end++;
+           a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
     if (end) {
       // A repeated suffix can match an earlier unmatched token. Leave such
       // ties to the original LCS so the boundaries of merge buttons stay stable.
-      const tail = new Set(a.slice(a.length - end).map(key));
+      const tail = new Set(a.slice(a.length - end));
       for (const tokens of [a, b]) {
         for (let i = start; i < tokens.length - end; i++) {
-          if (tail.has(key(tokens[i]))) return {start, end: 0};
+          if (tail.has(tokens[i])) return {start, end: 0};
         }
       }
     }
@@ -115,27 +115,33 @@
     const split = text => text === '' ? [] : text.replace(/\r\n?/g, '\n').split('\n');
     const a = split(left), b = split(right);
     if (a.length > 2000 || b.length > 2000) throw new Error('Line limit: 2,000 per side / 每侧上限 2000 行');
-    const normalized = ignoreWhitespace ? new Map([...a, ...b].map(text => [text, text.replace(/\s/g, '')])) : null;
-    const key = text => normalized ? normalized.get(text) : text;
-    const equal = (x, y) => key(x) === key(y);
-    const {start, end} = matchingEdges(a, b, equal, key);
+    // Normalize and intern each line once. The LCS inner loop compares integer
+    // IDs while the output and merge operations still use the original lines.
+    const ids = new Map();
+    const key = line => {
+      const text = ignoreWhitespace ? line.replace(/\s/g, '') : line;
+      if (!ids.has(text)) ids.set(text, ids.size);
+      return ids.get(text);
+    };
+    const aKeys = a.map(key), bKeys = b.map(key);
+    const {start, end} = matchingEdges(aKeys, bKeys);
     const leftMiddle = a.slice(start, a.length - end), rightMiddle = b.slice(start, b.length - end);
+    const leftKeys = aKeys.slice(start, a.length - end), rightKeys = bKeys.slice(start, b.length - end);
     let middle;
     if (leftMiddle.length * rightMiddle.length >= 65_536) {
-      const keys = new Set(leftMiddle.map(key));
-      if (!rightMiddle.some(line => keys.has(key(line)))) {
+      const keys = new Set(leftKeys);
+      if (!rightKeys.some(id => keys.has(id))) {
         middle = leftMiddle.map(left => ({type: 'delete', left})).concat(rightMiddle.map(right => ({type: 'insert', right})));
       }
     }
     const equalLine = (left, right) => ({type: 'equal', left, right});
     return a.slice(0, start).map((line, i) => equalLine(line, b[i])).concat(
-      middle ?? diffSequence(leftMiddle, rightMiddle, equal, 4_004_001),
+      middle ?? diffSequence(leftMiddle, rightMiddle, 4_004_001, leftKeys, rightKeys),
       a.slice(a.length - end).map((line, i) => equalLine(line, b[b.length - end + i])));
   }
   function inlineDiff(left, right, budget) {
     const a = Array.from(left), b = Array.from(right);
-    const equal = (x, y) => x === y;
-    const {start, end} = matchingEdges(a, b, equal, char => char);
+    const {start, end} = matchingEdges(a, b);
     const leftMiddle = a.slice(start, a.length - end), rightMiddle = b.slice(start, b.length - end);
     const result = [];
     if (start) result.push({type: 'equal', left: a.slice(0, start).join(''), right: b.slice(0, start).join('')});
@@ -147,7 +153,7 @@
         if (cells > budget.remaining) return null;
         budget.remaining -= cells;
       }
-      for (const op of diffSequence(leftMiddle, rightMiddle, equal, 250_000)) result.push(op);
+      for (const op of diffSequence(leftMiddle, rightMiddle, 250_000)) result.push(op);
     } else {
       if (leftMiddle.length) result.push({type: 'delete', left: leftMiddle.join('')});
       if (rightMiddle.length) result.push({type: 'insert', right: rightMiddle.join('')});

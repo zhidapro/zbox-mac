@@ -92,7 +92,7 @@ def verify(root, screenshots):
         expect("install", plugin=PLUGIN)
         assert state()["installed"] and state()["enabled"] and state()["version"] == version
         expect("plugin.inspect", "absent", plugin=PLUGIN)
-        expect("context", theme="light", skin="clear-sky", language="zh-CN")
+        expect("context", theme="light", language="zh-CN")
         home()
         first = wait_for_sources(DEFAULT)
         assert saved() == set(DEFAULT) - {"x"}
@@ -174,25 +174,25 @@ def verify(root, screenshots):
             invoke("hot-news.test", query="")
         assert int(invoke("hot-news.test", view="list")["visible"]) == int(current["count"])
         assert int(invoke("hot-news.test", view="list", feed="ai")["visible"]) == counts["ai"]
-        expect("context", theme="dark", skin="clear-sky", language="zh-CN")
+        expect("context", theme="dark", language="zh-CN")
         capture("full-list")
         invoke("hot-news.test", view="list", feed="x")
         capture("x-dark")
         assert invoke("hot-news.test", query="__zbox_no_such_headline__")["visible"] == "0"
         capture("empty")
         invoke("hot-news.test", view="grid", query="")
-        expect("context", theme="light", skin="lavender", language="en")
+        expect("context", theme="light", language="en")
         capture("english")
         frame = invoke("window.placement.test", "window.frame")
         invoke("window.placement.test", "window.frame", operation="set", x=frame["x"], y=frame["y"], width="780", height="560")
-        expect("context", theme="dark", skin="minimal", language="en")
+        expect("context", theme="dark", language="en")
         capture("compact")
         invoke("hot-news.test", view="list", feed="github")
         capture("github-compact")
         invoke("hot-news.test", view="list", feed="x")
         capture("x-compact")
         invoke("hot-news.test", view="grid")
-        expect("context", theme="light", skin="clear-sky", language="zh-CN")
+        expect("context", theme="light", language="zh-CN")
         invoke("window.chrome.test", "window.chrome", click="settings")
         expect("ui.click", identifier="hot-news.clear-cache", dialogs=json.dumps([{"button": "取消"}]))
         assert saved() == CACHED

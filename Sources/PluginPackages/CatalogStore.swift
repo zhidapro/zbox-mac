@@ -89,12 +89,12 @@ private struct CatalogPayload: Decodable {
 
 private struct CatalogRecord: Decodable {
     let manifest: Manifest
-    let downloadURL: URL
+    var downloadURL: URL
     let bytes: Int
     let sha256, notes: String
     let recommended, preselected: Bool
     let order: Int
-    let screenshots: [URL]
+    var screenshots: [URL]
     let permissions: [String]?
     let publishedAt: Int?
 }
@@ -114,10 +114,9 @@ public final class CatalogStore {
         return selected.first
     }()
     public static let isBetaMarket = adHocMarket == .beta
-    private static let baseURL: URL = {
-        let root = URL(string: "https://zbox-app-1311786908.cos.ap-guangzhou.myqcloud.com/apps")!
-        return isBetaMarket ? root.appendingPathComponent("beta") : root
-    }()
+    private static let root = URL(string: "https://zbox-1311786908.cos.ap-guangzhou.myqcloud.com/apps")!
+    private static let lastLegacyBucketSerial = 1797919908
+    private static let baseURL = isBetaMarket ? root.appendingPathComponent("beta") : root
     public static let catalogURL = baseURL.appendingPathComponent("macos/catalog.json")
     public static let maxCatalogBytes = 2 * 1024 * 1024
     fileprivate static let expired = PluginPackageError("目录已过期或尚未生效，请联网重试。 / Refresh the catalog and try again.")
@@ -198,7 +197,13 @@ public final class CatalogStore {
         var selected = [String: OfficialRelease]()
         var seen = Set<URL>()
         // Newer hosts may know more IDs. Never grant a new ID an official entry route here.
-        for record in payload.releases where allowedIDs.contains(record.manifest.id) {
+        for var record in payload.releases where allowedIDs.contains(record.manifest.id) {
+            // The last catalog copied to the new bucket still signs the former URLs.
+            // Keep the signed bytes for revision checks and validate the mapped paths as usual.
+            if payload.serial <= Self.lastLegacyBucketSerial {
+                record.downloadURL = Self.migratedURL(record.downloadURL)
+                record.screenshots = record.screenshots.map(Self.migratedURL)
+            }
             let release = try OfficialRelease(record, validity: start..<end, hostVersion: hostVersion)
             guard seen.insert(release.downloadURL).inserted else { throw Self.invalid }
             if let previous = selected[release.id], !release.preferred(over: previous) { continue }
@@ -206,6 +211,12 @@ public final class CatalogStore {
         }
         return CatalogSnapshot(releases: selected, serial: payload.serial, validity: start..<end,
                                payloadDigest: SHA256.hash(data: envelope.payload))
+    }
+
+    private static func migratedURL(_ url: URL) -> URL {
+        let prefix = "https://zbox-app-1311786908.cos.ap-guangzhou.myqcloud.com/apps/"
+        guard url.absoluteString.hasPrefix(prefix) else { return url }
+        return URL(string: root.absoluteString + "/" + url.absoluteString.dropFirst(prefix.count)) ?? url
     }
 
     fileprivate static func packageURL(id: String, version: String) -> URL {

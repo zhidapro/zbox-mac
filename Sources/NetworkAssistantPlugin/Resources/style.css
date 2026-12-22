@@ -21,7 +21,6 @@ body {
   --chip:var(--surface);
 }
 :root[data-theme=dark] body { --link:color-mix(in srgb,var(--blue) 45%,var(--ink)); --chip:color-mix(in srgb,var(--muted) 20%,var(--surface)) }
-:root[data-skin=minimal] body { --link:var(--ink) }
 main { display:flex; flex-direction:column; height:100vh; min-height:600px; padding:0 22px }
 .body { display:flex; flex:1; flex-direction:column; min-height:0; gap:14px }
 h2,h3,p { margin:0 }
@@ -117,10 +116,6 @@ button.mini { width:21px; height:22px }
 .color-3 { --key:var(--orange) }
 .color-4 { --key:#e35979 }
 .color-5 { --key:#9ba448 }
-/* These two skins give teal and violet the same value. Keep the exit
-   markers distinguishable even when the addresses are hidden. */
-:root:is([data-skin=minimal],[data-skin=rose-white]) :is(.dot.color-1,.color-1 .dot) { border-radius:2px }
-:root:is([data-skin=minimal],[data-skin=rose-white]) :is(.dot.color-2,.color-2 .dot) { border-radius:1px; transform:rotate(45deg) }
 .links { border-top:1px solid var(--rule); padding:12px 0 13px }
 .linkgroup { padding:0 20px }
 .linkgroup + .linkgroup { border-left:1px solid var(--line) }
