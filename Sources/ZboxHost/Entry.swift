@@ -138,7 +138,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
             let indicator = NSProgressIndicator()
             indicator.style = .spinning; indicator.startAnimation(nil)
             let title = Locale.preferredLanguages.first?.hasPrefix("zh") == true ? "正在准备轻应用…" : "Preparing light apps…"
-            let content = stack([indicator, label(title)], vertical: false, spacing: 12)
+            let content = stack([indicator, hostLabel(title)], vertical: false, spacing: 12)
             if let root = shell.contentView {
                 root.addSubview(content); content.translatesAutoresizingMaskIntoConstraints = false
                 NSLayoutConstraint.activate([content.centerXAnchor.constraint(equalTo: root.centerXAnchor), content.centerYAnchor.constraint(equalTo: root.centerYAnchor)])

@@ -97,13 +97,13 @@ final class PickerView: NSView {
         NSColor.white.setStroke(); let outer = NSBezierPath(rect: center.insetBy(dx: -1, dy: -1)); outer.lineWidth = 3; outer.stroke()
         NSColor.black.setStroke(); let inner = NSBezierPath(rect: center); inner.lineWidth = 1; inner.stroke()
         nsColor(color).setFill(); NSBezierPath(roundedRect: CGRect(x: card.minX + 14, y: card.minY + 63, width: 20, height: 20), xRadius: 4, yRadius: 4).fill()
-        func text(_ value: String, _ y: CGFloat, size: CGFloat, secondary: Bool = false, x: CGFloat = 14) {
-            (value as NSString).draw(at: CGPoint(x: card.minX + x, y: card.minY + y), withAttributes: [.font: NSFont.monospacedSystemFont(ofSize: size, weight: .medium), .foregroundColor: secondary ? Style.secondary : Style.ink])
+        func text(_ value: String, _ y: CGFloat, font: NSFont, color: NSColor = Style.secondary, x: CGFloat = 14) {
+            (value as NSString).draw(at: CGPoint(x: card.minX + x, y: card.minY + y), withAttributes: [.font: font, .foregroundColor: color])
         }
-        text(color.text(settings), 66, size: 12, x: 42)
-        text(settings.format == "rgb" ? color.hex : color.rgb, 44, size: 11, secondary: true)
-        text(english ? "Click / Enter: copy" : "点击 / Enter 复制", 24, size: 11, secondary: true)
-        text(english ? "Arrows: move · Esc: cancel" : "方向键微调 · Esc / 右键取消", 8, size: 10, secondary: true)
+        text(color.text(settings), 66, font: .monospacedSystemFont(ofSize: 12, weight: .medium), color: Style.ink, x: 42)
+        text(settings.format == "rgb" ? color.hex : color.rgb, 44, font: .monospacedSystemFont(ofSize: 11, weight: .medium))
+        text(english ? "Click / Enter: copy" : "点击 / Enter 复制", 25, font: ZBoxTextStyle.caption.font)
+        text(english ? "Arrows: move · Esc: cancel" : "方向键微调 · Esc / 右键取消", 7, font: ZBoxTextStyle.caption.font)
     }
     override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
 }

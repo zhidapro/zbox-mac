@@ -18,8 +18,8 @@ struct HabitEditor: View {
         VStack(spacing:0) {
             HStack(alignment:.top,spacing:16) {
                 VStack(alignment:.leading,spacing:7) {
-                    Text(app.habits.contains { $0.id == initial.id } ? app.t("编辑习惯","Edit habit"):app.t("开始一个小习惯","Start a small ritual")).font(.system(size:20,weight:.semibold))
-                    Text(app.t("让提醒适应生活，也给自己留一点余地。","Make room for a routine that fits your life.")).font(.system(size:13)).foregroundStyle(ink(Style.secondary))
+                    Text(app.habits.contains { $0.id == initial.id } ? app.t("编辑习惯","Edit habit"):app.t("开始一个小习惯","Start a small ritual")).font(ZBoxTextStyle.windowTitle.swiftUIFont)
+                    Text(app.t("让提醒适应生活，也给自己留一点余地。","Make room for a routine that fits your life.")).font(ZBoxTextStyle.body.swiftUIFont).foregroundStyle(ink(Style.secondary))
                 }
                 Spacer()
                 Button("×") { cancel() }.buttonStyle(.plain).font(.system(size:20)).foregroundStyle(ink(Style.secondary)).frame(width:30,height:30).background(ink(Style.canvas)).clipShape(RoundedRectangle(cornerRadius:8)).accessibilityLabel(app.t("关闭","Close"))
@@ -47,15 +47,15 @@ struct HabitEditor: View {
                                     TextField(app.t("目标量","Amount"),value:$draft.target,format:.number).frame(width:104)
                                     Rectangle().fill(ink(Style.line)).frame(width:1,height:20)
                                     TextField(app.t("单位","Unit"),text:$draft.unit)
-                                }.textFieldStyle(.plain).font(.system(size:14)).padding(.horizontal,12).frame(height:42).modifier(HabitFieldBorder())
+                                }.textFieldStyle(.plain).font(ZBoxTextStyle.reading.swiftUIFont).padding(.horizontal,12).frame(height:42).modifier(HabitFieldBorder())
                             }
                         }
                         field(app.t("每次默认记录","Default check-in amount")) {
                             HStack(spacing:8) {
-                                TextField("",value:$draft.increment,format:.number).textFieldStyle(.plain).font(.system(size:14))
-                                Text(draft.goal == "each" ? app.t("次","times"):draft.unit).font(.system(size:12)).foregroundStyle(ink(Style.secondary))
+                                TextField("",value:$draft.increment,format:.number).textFieldStyle(.plain).font(ZBoxTextStyle.reading.swiftUIFont)
+                                Text(draft.goal == "each" ? app.t("次","times"):draft.unit).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(ink(Style.secondary))
                             }.padding(.horizontal,12).frame(height:42).modifier(HabitFieldBorder()).disabled(draft.goal == "each").opacity(draft.goal == "each" ? 0.6:1)
-                            Text(app.t("打卡时可以调整本次完成量","You can adjust the amount at check-in")).font(.system(size:11)).foregroundStyle(ink(Style.muted)).padding(.top,3)
+                            Text(app.t("打卡时可以调整本次完成量","You can adjust the amount at check-in")).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(ink(Style.muted)).padding(.top,3)
                         }
                     }
                     HStack(alignment:.top,spacing:20) {
@@ -76,7 +76,7 @@ struct HabitEditor: View {
                     field(app.t("提醒时对自己说","A little encouragement")) {
                         TextField(app.t("给自己一句温柔的提醒","A gentle reminder to yourself"),text:$draft.note,axis:.vertical).lineLimit(1...3).textFieldStyle(HabitInputStyle())
                     }
-                    if !error.isEmpty { Text(error).font(.system(size:12)).foregroundStyle(.red).fixedSize(horizontal:false,vertical:true) }
+                    if !error.isEmpty { Text(error).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(.red).fixedSize(horizontal:false,vertical:true) }
                 }.padding(.horizontal,28).padding(.top,2).padding(.bottom,20)
             }
             Divider()
@@ -97,7 +97,7 @@ struct HabitEditor: View {
                 Button {
                     var value = app.template(kind); value.id = draft.id; value.startDay = draft.startDay; value.effectiveAt = draft.effectiveAt; draft = value; windows = value.reminderWindows; durationChoice = 0
                 } label: {
-                    VStack(spacing:6) { HabitGlyph(kind:kind,size:32); Text(kindName(kind)).font(.system(size:12,weight:.medium)) }
+                    VStack(spacing:6) { HabitGlyph(kind:kind,size:32); Text(kindName(kind)).font(ZBoxTextStyle.badge.swiftUIFont) }
                         .frame(maxWidth:.infinity).frame(height:68).background(ink(draft.kind == kind ? Style.soft:Style.surface))
                         .clipShape(RoundedRectangle(cornerRadius:10)).overlay(RoundedRectangle(cornerRadius:10).stroke(ink(draft.kind == kind ? Style.accent:Style.line),lineWidth:draft.kind == kind ? 1.5:1))
                 }.buttonStyle(.plain)
@@ -113,7 +113,7 @@ struct HabitEditor: View {
             } }
         }
         if draft.frequency == "weekly" { HabitSelect(title:app.t("每周天数","Days per week"),selection:$draft.weeklyDays,choices:(1...7).map { (app.t("每周 \($0) 天","\($0) days per week"),$0) }) }
-        if draft.frequency == "interval" { HStack { Text(app.t("间隔天数","Days apart")).font(.system(size:12)); TextField("",value:$draft.interval,format:.number).textFieldStyle(HabitInputStyle()) } }
+        if draft.frequency == "interval" { HStack { Text(app.t("间隔天数","Days apart")).font(ZBoxTextStyle.caption.swiftUIFont); TextField("",value:$draft.interval,format:.number).textFieldStyle(HabitInputStyle()) } }
     }
     func kindName(_ kind:String) -> String { app.t(["water":"喝水","stand":"起立","run":"锻炼","meditate":"冥想","book":"阅读","words":"背单词"][kind]!,["water":"Water","stand":"Stand","run":"Move","meditate":"Calm","book":"Read","words":"Words"][kind]!) }
     var overlappingWindows: Set<Int> {
@@ -126,25 +126,25 @@ struct HabitEditor: View {
     var timeWindows: some View {
         VStack(alignment:.leading,spacing:10) {
             HStack {
-                Text(app.t("分段安排","Time windows")).font(.system(size:12,weight:.medium)).foregroundStyle(ink(Style.secondary))
+                Text(app.t("分段安排","Time windows")).font(ZBoxTextStyle.control.swiftUIFont).foregroundStyle(ink(Style.secondary))
                 Spacer()
                 Button { addWindow() } label: { HStack(spacing:6) { LineIcon(name:"plus"); Text(app.t("添加时间段","Add window")) } }.buttonStyle(HabitButton(compact:true,height:32)).accessibilityIdentifier("habit.windows.add")
             }
-            if !overlappingWindows.isEmpty { Text(app.t("标记的时间段存在重叠，请调整开始或结束时间。","The marked windows overlap. Adjust their start or end times.")).font(.system(size:12)).foregroundStyle(.red).accessibilityIdentifier("habit.windows.overlap") }
+            if !overlappingWindows.isEmpty { Text(app.t("标记的时间段存在重叠，请调整开始或结束时间。","The marked windows overlap. Adjust their start or end times.")).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(.red).accessibilityIdentifier("habit.windows.overlap") }
             ForEach(windows.indices,id:\.self) { i in
                 HStack(spacing:10) {
-                    Text(String(format:"%02d",i+1)).font(.system(size:11,weight:.medium)).foregroundStyle(ink(Style.secondary)).frame(width:22)
+                    Text(String(format:"%02d",i+1)).font(ZBoxTextStyle.badge.swiftUIFont).foregroundStyle(ink(Style.secondary)).frame(width:22)
                     TextField("09:00",text:windowValue(i,\.start,fallback:"")).frame(width:112).accessibilityLabel(app.t("时间段\(i+1)开始","Window \(i+1) start")).accessibilityIdentifier("habit.windows.\(i).start")
                     Text("–").foregroundStyle(ink(Style.muted))
                     TextField("18:00",text:windowValue(i,\.end,fallback:"")).frame(width:112).accessibilityLabel(app.t("时间段\(i+1)结束","Window \(i+1) end")).accessibilityIdentifier("habit.windows.\(i).end")
                     Spacer(minLength:0)
-                    Text(app.t("每","Every")).font(.system(size:12))
+                    Text(app.t("每","Every")).font(ZBoxTextStyle.caption.swiftUIFont)
                     TextField("60",value:windowValue(i,\.minutes,fallback:60),format:.number.grouping(.never)).frame(width:76).accessibilityLabel(app.t("时间段\(i+1)间隔分钟","Window \(i+1) interval in minutes")).accessibilityIdentifier("habit.windows.\(i).minutes")
-                    Text(app.t("分钟","min")).font(.system(size:12))
+                    Text(app.t("分钟","min")).font(ZBoxTextStyle.caption.swiftUIFont)
                     Button { windows.remove(at:i) } label: { LineIcon(name:"trash").frame(width:32,height:32) }.buttonStyle(.plain).foregroundStyle(ink(Style.secondary)).disabled(windows.count == 1).accessibilityLabel(app.t("删除时间段\(i+1)","Remove window \(i+1)")).accessibilityIdentifier("habit.windows.\(i).remove")
                 }.textFieldStyle(HabitInputStyle()).padding(12).background(ink(Style.canvas)).clipShape(RoundedRectangle(cornerRadius:10)).overlay(RoundedRectangle(cornerRadius:10).stroke(overlappingWindows.contains(i) ? Color.red:.clear))
             }
-            Text(app.t("各段独立设置间隔，时间段不能重叠；首尾相接时只提醒一次。每天最多48次，间隔15–720分钟。","Set each interval independently. Windows must not overlap; shared endpoints remind once. Up to 48 times per day, 15–720 minutes apart.")).font(.system(size:11)).foregroundStyle(ink(Style.secondary)).fixedSize(horizontal:false,vertical:true)
+            Text(app.t("各段独立设置间隔，时间段不能重叠；首尾相接时只提醒一次。每天最多48次，间隔15–720分钟。","Set each interval independently. Windows must not overlap; shared endpoints remind once. Up to 48 times per day, 15–720 minutes apart.")).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(ink(Style.secondary)).fixedSize(horizontal:false,vertical:true)
         }
     }
     func addWindow() {
@@ -159,16 +159,16 @@ struct HabitEditor: View {
             windows.append(HabitReminderWindow(start:String(format:"%02d:%02d",gap.0/60,gap.0%60),end:String(format:"%02d:%02d",end/60,end%60)))
         } else { error = app.t("当天已无空余时间，请先调整已有时间段。","No time remains in the day. Adjust an existing window first.") }
     }
-    func field<Content:View>(_ title:String,@ViewBuilder content:()->Content) -> some View { VStack(alignment:.leading,spacing:8) { Text(title).font(.system(size:12,weight:.medium)).foregroundStyle(ink(Style.secondary)); content() }.frame(maxWidth:.infinity,alignment:.leading) }
+    func field<Content:View>(_ title:String,@ViewBuilder content:()->Content) -> some View { VStack(alignment:.leading,spacing:8) { Text(title).font(ZBoxTextStyle.control.swiftUIFont).foregroundStyle(ink(Style.secondary)); content() }.frame(maxWidth:.infinity,alignment:.leading) }
     var timeChips: some View { VStack(alignment:.leading,spacing:8) {
         LazyVGrid(columns:[GridItem(.adaptive(minimum:94,maximum:104),spacing:10)],alignment:.leading,spacing:10) {
-            ForEach(Array(draft.times.indices),id:\.self) { i in HStack(spacing:0) { TextField("HH:mm",text:Binding(get:{ draft.times.indices.contains(i) ? draft.times[i]:"" },set:{ if draft.times.indices.contains(i) { draft.times[i] = String($0.prefix(5)) } })).textFieldStyle(.plain).multilineTextAlignment(.center).font(.system(size:14)).padding(.leading,10); Button { timeIndex = i } label: { LineIcon(name:"down").frame(width:24,height:40).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(app.t("选择提醒时间","Choose reminder time")) }.frame(height:42).modifier(HabitFieldBorder()).onHover { hoveringTime = $0 ? i:nil }.overlay(alignment:.topTrailing) { if hoveringTime == i || timeIndex == i { Button("×") { timeIndex = nil; if draft.times.indices.contains(i) { draft.times.remove(at:i) } }.buttonStyle(.plain).font(.system(size:12)).foregroundStyle(ink(Style.surface)).frame(width:16,height:16).background(ink(Style.secondary)).clipShape(Circle()).offset(x:4,y:-5) } }.popover(isPresented:Binding(get:{ timeIndex == i },set:{ if !$0 { timeIndex = nil } }),arrowEdge:.bottom) {
+            ForEach(Array(draft.times.indices),id:\.self) { i in HStack(spacing:0) { TextField("HH:mm",text:Binding(get:{ draft.times.indices.contains(i) ? draft.times[i]:"" },set:{ if draft.times.indices.contains(i) { draft.times[i] = String($0.prefix(5)) } })).textFieldStyle(.plain).multilineTextAlignment(.center).font(ZBoxTextStyle.reading.swiftUIFont).padding(.leading,10); Button { timeIndex = i } label: { LineIcon(name:"down").frame(width:24,height:40).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(app.t("选择提醒时间","Choose reminder time")) }.frame(height:42).modifier(HabitFieldBorder()).onHover { hoveringTime = $0 ? i:nil }.overlay(alignment:.topTrailing) { if hoveringTime == i || timeIndex == i { Button("×") { timeIndex = nil; if draft.times.indices.contains(i) { draft.times.remove(at:i) } }.buttonStyle(.plain).font(.system(size:12)).foregroundStyle(ink(Style.surface)).frame(width:16,height:16).background(ink(Style.secondary)).clipShape(Circle()).offset(x:4,y:-5) } }.popover(isPresented:Binding(get:{ timeIndex == i },set:{ if !$0 { timeIndex = nil } }),arrowEdge:.bottom) {
                 let values = Array(Set((0..<48).map { String(format:"%02d:%02d",$0/2,$0%2*30) } + (draft.times.indices.contains(i) && HabitCalendar.validTime(draft.times[i]) ? [draft.times[i]]:[]))).sorted()
-                ScrollViewReader { proxy in ScrollView { VStack(spacing:0) { ForEach(values,id:\.self) { time in Button { if draft.times.indices.contains(i) { draft.times[i] = time }; timeIndex = nil } label: { HStack { Text(time); Spacer(); if draft.times.indices.contains(i),draft.times[i] == time { LineIcon(name:"check").foregroundStyle(ink(Style.accent)) } }.font(.system(size:13)).padding(10).contentShape(Rectangle()) }.buttonStyle(.plain).id(time) } } }.frame(width:145,height:240).onAppear { if draft.times.indices.contains(i) { proxy.scrollTo(draft.times[i],anchor:.center) } } }
+                ScrollViewReader { proxy in ScrollView { VStack(spacing:0) { ForEach(values,id:\.self) { time in Button { if draft.times.indices.contains(i) { draft.times[i] = time }; timeIndex = nil } label: { HStack { Text(time); Spacer(); if draft.times.indices.contains(i),draft.times[i] == time { LineIcon(name:"check").foregroundStyle(ink(Style.accent)) } }.font(ZBoxTextStyle.body.swiftUIFont).padding(10).contentShape(Rectangle()) }.buttonStyle(.plain).id(time) } } }.frame(width:145,height:240).onAppear { if draft.times.indices.contains(i) { proxy.scrollTo(draft.times[i],anchor:.center) } } }
             } }
             Button { addTime() } label: { LineIcon(name:"plus").frame(width:42,height:42).modifier(HabitFieldBorder()).frame(maxWidth:.infinity,alignment:.leading) }.buttonStyle(.plain).accessibilityLabel(app.t("添加提醒时间","Add reminder time"))
         }
-        Text(app.t("可直接输入时间，或展开列表选择；＋ 添加，悬浮可删除。","Type a time or open the list. Use + to add; hover to remove.")).font(.system(size:11)).foregroundStyle(ink(Style.muted))
+        Text(app.t("可直接输入时间，或展开列表选择；＋ 添加，悬浮可删除。","Type a time or open the list. Use + to add; hover to remove.")).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(ink(Style.muted))
     } }
     func addTime() {
         guard draft.times.count < 48 else { error = app.t("每天最多48个提醒时间。","Up to 48 reminder times per day."); return }
@@ -195,18 +195,18 @@ struct RecordEditor: View {
     @State private var note:String
     init(app:HabitApp,occurrence:HabitOccurrence) { self.app = app; self.occurrence = occurrence; _amount = State(initialValue:occurrence.amount > 0 ? occurrence.amount:occurrence.habit.increment); _note = State(initialValue:occurrence.note) }
     var body: some View { VStack(alignment:.leading,spacing:18) {
-        HStack { HabitGlyph(kind:occurrence.habit.kind,size:48); VStack(alignment:.leading,spacing:5) { Text(occurrence.habit.name).font(.system(size:17,weight:.semibold)); Text(app.dateTitle(HabitCalendar.date(occurrence.day,calendar:app.calendar)!,full:true)+" · "+occurrence.time).font(.system(size:12)).foregroundStyle(ink(Style.secondary)) }; Spacer() }
+        HStack { HabitGlyph(kind:occurrence.habit.kind,size:48); VStack(alignment:.leading,spacing:5) { Text(occurrence.habit.name).font(ZBoxTextStyle.sectionTitle.swiftUIFont); Text(app.dateTitle(HabitCalendar.date(occurrence.day,calendar:app.calendar)!,full:true)+" · "+occurrence.time).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(ink(Style.secondary)) }; Spacer() }
         let p = app.progress(occurrence.habit.id,day:occurrence.day)
         HStack { detailValue(app.t("当日累计","Daily total"),p.0.formatted()); Spacer(); detailValue(app.t("当日目标","Daily goal"),p.1.formatted()); Spacer(); detailValue(app.t("延后次数","Snoozes"),String(occurrence.snoozes)) }.padding(14).background(ink(Style.canvas)).clipShape(RoundedRectangle(cornerRadius:9))
-        Text(app.t("本次完成量","Amount this time")).font(.system(size:12)); HStack { TextField("",value:$amount,format:.number).textFieldStyle(.roundedBorder); Text(occurrence.habit.unit) }
-        Text(app.t("打卡日志（可选）","A note (optional)")).font(.system(size:12)); TextEditor(text:$note).font(.system(size:13)).frame(height:100).padding(6).background(ink(Style.surface)).overlay(RoundedRectangle(cornerRadius:7).stroke(ink(Style.line)))
+        Text(app.t("本次完成量","Amount this time")).font(ZBoxTextStyle.control.swiftUIFont); HStack { TextField("",value:$amount,format:.number).textFieldStyle(.roundedBorder); Text(occurrence.habit.unit) }
+        Text(app.t("打卡日志（可选）","A note (optional)")).font(ZBoxTextStyle.control.swiftUIFont); TextEditor(text:$note).font(ZBoxTextStyle.body.swiftUIFont).frame(height:100).padding(6).background(ink(Style.surface)).overlay(RoundedRectangle(cornerRadius:7).stroke(ink(Style.line)))
         HStack(spacing:10) {
             Button(app.t("返回","Back")) { cancel() }.buttonStyle(HabitButton()); Spacer()
             Button(occurrence.status == "pending" ? app.t("忽略本次","Skip this time"):app.t("撤销处理","Undo")) { if app.update(occurrence,occurrence.status == "pending" ? "ignore":"undo") { app.recordDirty = false; dismiss() } }.buttonStyle(HabitButton())
             Button(app.t("保存记录","Save log")) { if app.update(occurrence,"complete",amount:amount,note:note) { app.recordDirty = false; dismiss() } }.buttonStyle(HabitButton(primary:true))
         }
     }.padding(24).frame(width:480).foregroundStyle(ink(Style.ink)).background(ink(Style.surface)).onChange(of:amount) { _ in app.recordDirty = true }.onChange(of:note) { _ in app.recordDirty = true }.onDisappear { app.recordDirty = false }.onExitCommand { cancel() } }
-    func detailValue(_ name:String,_ value:String) -> some View { VStack(alignment:.leading,spacing:7) { Text(name).font(.system(size:10)).foregroundStyle(ink(Style.secondary)); Text(value).font(.system(size:22,weight:.semibold)) } }
+    func detailValue(_ name:String,_ value:String) -> some View { VStack(alignment:.leading,spacing:7) { Text(name).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(ink(Style.secondary)); Text(value).font(.system(size:22,weight:.semibold)) } }
     func cancel() { if app.recordDirty,app.preferences.closeReminder,!presentReminder(title:app.t("放弃本次编辑？","Discard these edits?"),message:app.t("尚未保存的记录修改会被丢弃。","Unsaved log changes will be discarded."),primary:app.t("返回编辑","Back to editing"),secondary:app.t("放弃编辑","Discard edits")) { return }; app.recordDirty = false; dismiss() }
 }
 struct HabitHistory: View {
@@ -223,13 +223,13 @@ struct HabitHistory: View {
             return progress.0 >= progress.1 ? day : nil
         })
         let streak = HabitStatistics.currentStreak(for: current, metDays: metDays, today: app.today, calendar: app.calendar)
-        HStack { HabitGlyph(kind:habit.kind,size:48); VStack(alignment:.leading,spacing:4) { Text(current.name).font(.system(size:17,weight:.semibold)); Text(app.frequency(current)).font(.system(size:12)).foregroundStyle(ink(Style.secondary)) }; Spacer(); Button("×") { dismiss() }.buttonStyle(.plain) }
+        HStack { HabitGlyph(kind:habit.kind,size:48); VStack(alignment:.leading,spacing:4) { Text(current.name).font(ZBoxTextStyle.sectionTitle.swiftUIFont); Text(app.frequency(current)).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(ink(Style.secondary)) }; Spacer(); Button("×") { dismiss() }.buttonStyle(.plain) }
         HStack { metric(app.t("连续达标","Current streak"),String(streak)); Spacer(); metric(app.t("累计达标","Goals met"),String(metDays.count)); Spacer(); metric(app.t("总完成量","Total amount"),rows.filter { $0.status == "completed" && $0.habit.sharesProgress(with:current) }.reduce(0) { $0+$1.amount }.formatted()) }.padding(14).background(ink(Style.canvas)).clipShape(RoundedRectangle(cornerRadius:9))
-        HStack { Text(app.t("最近记录","Recent history")).font(.system(size:14,weight:.semibold)); Spacer(); Text(app.t("由早到晚","Oldest to newest")).font(.system(size:11)).foregroundStyle(ink(Style.secondary)) }
-        ScrollView { VStack(spacing:0) { ForEach(recentRows) { o in HStack { Text(app.dateTitle(o.scheduledAt)+" "+o.time).frame(width:115,alignment:.leading); Text(o.status == "completed" ? "+\(o.amount.formatted()) \(o.habit.unit)":o.status == "ignored" ? app.t("已忽略","Skipped"):app.t("未完成","Pending")); Spacer(); Button(app.t("查看记录","View log")) { selected = o }.buttonStyle(.plain).foregroundStyle(ink(Style.accent)) }.font(.system(size:11)).padding(.vertical,10); Divider() } } }.frame(height:220)
+        HStack { Text(app.t("最近记录","Recent history")).font(ZBoxTextStyle.headline.swiftUIFont); Spacer(); Text(app.t("由早到晚","Oldest to newest")).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(ink(Style.secondary)) }
+        ScrollView { VStack(spacing:0) { ForEach(recentRows) { o in HStack { Text(app.dateTitle(o.scheduledAt)+" "+o.time).frame(width:115,alignment:.leading); Text(o.status == "completed" ? "+\(o.amount.formatted()) \(o.habit.unit)":o.status == "ignored" ? app.t("已忽略","Skipped"):app.t("未完成","Pending")); Spacer(); Button(app.t("查看记录","View log")) { selected = o }.buttonStyle(.plain).foregroundStyle(ink(Style.accent)) }.font(ZBoxTextStyle.body.swiftUIFont).padding(.vertical,10); Divider() } } }.frame(height:220)
         HStack(spacing:10) { Button { app.toggleHabit(current) } label: { HStack(spacing:6) { LineIcon(name:current.paused ? "play":"pause"); Text(current.paused ? app.t("恢复","Resume"):app.t("暂停","Pause")) } }.buttonStyle(HabitButton()); Button { if presentReminder(title:app.t("更改归档状态？","Change archive status?"),message:app.t("历史记录保留，归档期间停止提醒。","History is kept. Archived habits send no reminders."),primary:app.t("返回","Back"),secondary:app.t("确定更改","Apply change")) { app.toggleHabit(current,archived:true) } } label: { HStack(spacing:6) { LineIcon(name:current.archived ? "unarchive":"archive"); Text(current.archived ? app.t("恢复归档","Unarchive"):app.t("归档","Archive")) } }.buttonStyle(HabitButton()); Button { _ = app.deleteHabit(current) } label: { HStack(spacing:6) { LineIcon(name:"trash"); Text(app.t("删除","Delete")) } }.buttonStyle(HabitButton(destructive:true)).accessibilityIdentifier("habit.history.delete"); Spacer(); Button { dismiss() } label: { HStack(spacing:6) { LineIcon(name:"close"); Text(app.t("关闭","Close")) } }.buttonStyle(HabitButton(primary:true)) }
     }.padding(24).frame(width:540).foregroundStyle(ink(Style.ink)).background(ink(Style.surface)).onAppear { load() }.sheet(item:$selected,onDismiss:{ load() }) { o in RecordEditor(app:app,occurrence:o) } }
-    func metric(_ name:String,_ value:String) -> some View { VStack(alignment:.leading,spacing:7) { Text(name).font(.system(size:10)).foregroundStyle(ink(Style.secondary)); Text(value).font(.system(size:22,weight:.semibold)) } }
+    func metric(_ name:String,_ value:String) -> some View { VStack(alignment:.leading,spacing:7) { Text(name).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(ink(Style.secondary)); Text(value).font(.system(size:22,weight:.semibold)) } }
     func load() { app.perform { rows = try app.store.occurrences(for: habit.id) } }
 }
 struct StatisticsDay:View {
@@ -238,7 +238,7 @@ struct StatisticsDay:View {
     @State private var selected:HabitOccurrence?
     @Environment(\.dismiss) private var dismiss
     var rows:[HabitOccurrence] { app.records.filter { $0.day == day && $0.habit.id == habitID }.sorted { $0.nextAt < $1.nextAt } }
-    var body:some View { VStack(alignment:.leading,spacing:16) { HStack { VStack(alignment:.leading,spacing:4) { Text(app.habits.first { $0.id == habitID }?.name ?? app.t("习惯记录","Habit history")).font(.system(size:17,weight:.semibold)); Text(day).font(.system(size:12)).foregroundStyle(ink(Style.secondary)) }; Spacer(); Button("×") { dismiss() }.buttonStyle(.plain) }; let s = HabitStatistics(rows); Text(app.t("提醒 \(s.reminders) · 完成 \(s.completed) · 忽略 \(s.ignored) · 延后 \(s.snoozed)","Reminded \(s.reminders) · Done \(s.completed) · Skipped \(s.ignored) · Snoozed \(s.snoozed)")).font(.system(size:12)).padding(12).frame(maxWidth:.infinity,alignment:.leading).background(ink(Style.soft)).clipShape(RoundedRectangle(cornerRadius:8)); ScrollView { ForEach(rows) { o in HStack { Text(o.time); Spacer(); Text(o.status == "completed" ? app.t("已完成","Done"):o.status == "ignored" ? app.t("已忽略","Skipped"):app.t("未完成","Pending")); Button(app.t("查看记录","View log")) { selected = o }.buttonStyle(.plain).foregroundStyle(ink(Style.accent)) }.font(.system(size:12)).padding(.vertical,9); Divider() } }.frame(maxHeight:300); Button(app.t("返回统计","Back to insights")) { dismiss() }.buttonStyle(HabitButton(primary:true)).frame(maxWidth:.infinity,alignment:.trailing) }.padding(24).frame(width:500).foregroundStyle(ink(Style.ink)).background(ink(Style.surface)).sheet(item:$selected) { o in RecordEditor(app:app,occurrence:o) } }
+    var body:some View { VStack(alignment:.leading,spacing:16) { HStack { VStack(alignment:.leading,spacing:4) { Text(app.habits.first { $0.id == habitID }?.name ?? app.t("习惯记录","Habit history")).font(ZBoxTextStyle.sectionTitle.swiftUIFont); Text(day).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(ink(Style.secondary)) }; Spacer(); Button("×") { dismiss() }.buttonStyle(.plain) }; let s = HabitStatistics(rows); Text(app.t("提醒 \(s.reminders) · 完成 \(s.completed) · 忽略 \(s.ignored) · 延后 \(s.snoozed)","Reminded \(s.reminders) · Done \(s.completed) · Skipped \(s.ignored) · Snoozed \(s.snoozed)")).font(ZBoxTextStyle.caption.swiftUIFont).padding(12).frame(maxWidth:.infinity,alignment:.leading).background(ink(Style.soft)).clipShape(RoundedRectangle(cornerRadius:8)); ScrollView { ForEach(rows) { o in HStack { Text(o.time); Spacer(); Text(o.status == "completed" ? app.t("已完成","Done"):o.status == "ignored" ? app.t("已忽略","Skipped"):app.t("未完成","Pending")); Button(app.t("查看记录","View log")) { selected = o }.buttonStyle(.plain).foregroundStyle(ink(Style.accent)) }.font(ZBoxTextStyle.caption.swiftUIFont).padding(.vertical,9); Divider() } }.frame(maxHeight:300); Button(app.t("返回统计","Back to insights")) { dismiss() }.buttonStyle(HabitButton(primary:true)).frame(maxWidth:.infinity,alignment:.trailing) }.padding(24).frame(width:500).foregroundStyle(ink(Style.ink)).background(ink(Style.surface)).sheet(item:$selected) { o in RecordEditor(app:app,occurrence:o) } }
 }
 struct GroupsEditor: View {
     @ObservedObject var app: HabitApp
@@ -255,14 +255,14 @@ struct GroupsEditor: View {
         VStack(spacing:0) {
             HStack(alignment:.top,spacing:16) {
                 VStack(alignment:.leading,spacing:7) {
-                    Text(app.t("管理分组","Manage groups")).font(.system(size:20,weight:.semibold))
-                    Text(app.t("按生活节奏整理习惯，修改完成后统一保存。","Organize your routines, then save your changes together.")).font(.system(size:13)).foregroundStyle(ink(Style.secondary))
+                    Text(app.t("管理分组","Manage groups")).font(ZBoxTextStyle.windowTitle.swiftUIFont)
+                    Text(app.t("按生活节奏整理习惯，修改完成后统一保存。","Organize your routines, then save your changes together.")).font(ZBoxTextStyle.body.swiftUIFont).foregroundStyle(ink(Style.secondary))
                 }
                 Spacer()
                 Button("×") { cancel() }.font(.system(size:20)).foregroundStyle(ink(Style.secondary)).frame(width:30,height:30).background(ink(Style.canvas)).clipShape(RoundedRectangle(cornerRadius:8)).buttonStyle(.plain).accessibilityLabel(app.t("关闭","Close"))
             }.padding(.horizontal,28).padding(.top,26).padding(.bottom,22)
             VStack(alignment:.leading,spacing:14) {
-                HStack { Text(app.t("当前分组","Your groups")).font(.system(size:12,weight:.semibold)); Text(String(drafts.count)).font(.system(size:11)).foregroundStyle(ink(Style.secondary)).padding(.horizontal,7).padding(.vertical,3).background(ink(Style.canvas)).clipShape(Capsule()); Spacer() }
+                HStack { Text(app.t("当前分组","Your groups")).font(ZBoxTextStyle.rowTitle.swiftUIFont); Text(String(drafts.count)).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(ink(Style.secondary)).padding(.horizontal,7).padding(.vertical,3).background(ink(Style.canvas)).clipShape(Capsule()); Spacer() }
                 ScrollView {
                     VStack(spacing:10) {
                         ForEach(drafts) { group in groupRow(group) }
@@ -270,26 +270,26 @@ struct GroupsEditor: View {
                 }.frame(maxHeight:.infinity)
                 if let last = removed.last {
                     HStack(spacing:10) {
-                        Text(app.t("已移除「\(last.0.name)」，保存后生效。","“\(last.0.name)” will be removed when saved.")).font(.system(size:12)).lineLimit(2)
+                        Text(app.t("已移除「\(last.0.name)」，保存后生效。","“\(last.0.name)” will be removed when saved.")).font(ZBoxTextStyle.caption.swiftUIFont).lineLimit(2)
                         Spacer()
-                        Button(app.t("撤销","Undo")) { if let value = removed.popLast() { drafts.insert(value.0,at:min(value.1,drafts.count)) }; error = "" }.buttonStyle(.plain).font(.system(size:12,weight:.medium)).foregroundStyle(ink(Style.accent))
+                        Button(app.t("撤销","Undo")) { if let value = removed.popLast() { drafts.insert(value.0,at:min(value.1,drafts.count)) }; error = "" }.buttonStyle(.plain).font(ZBoxTextStyle.control.swiftUIFont).foregroundStyle(ink(Style.accent))
                     }.padding(12).background(ink(Style.soft)).clipShape(RoundedRectangle(cornerRadius:9))
                 }
-                Text(app.t("删除分组后，其中的习惯会移入「\(destination)」，打卡记录保留。","Habits in removed groups move to “\(destination)”. Check-in history is kept.")).font(.system(size:11)).foregroundStyle(ink(Style.secondary)).fixedSize(horizontal:false,vertical:true)
+                Text(app.t("删除分组后，其中的习惯会移入「\(destination)」，打卡记录保留。","Habits in removed groups move to “\(destination)”. Check-in history is kept.")).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(ink(Style.secondary)).fixedSize(horizontal:false,vertical:true)
                 Divider().padding(.vertical,2)
                 VStack(alignment:.leading,spacing:8) {
-                    Text(app.t("新建分组","New group")).font(.system(size:12,weight:.medium)).foregroundStyle(ink(Style.secondary))
+                    Text(app.t("新建分组","New group")).font(ZBoxTextStyle.control.swiftUIFont).foregroundStyle(ink(Style.secondary))
                     HStack(spacing:12) {
                         TextField(app.t("输入分组名称","Enter a group name"),text:$newName).textFieldStyle(HabitInputStyle()).onSubmit { add() }.accessibilityIdentifier("habit.groups.new")
                         Button { add() } label: { HStack(spacing:6) { LineIcon(name:"plus"); Text(app.t("添加","Add")) } }.buttonStyle(HabitButton(width:104,height:42))
                     }
-                    Text(app.t("名称最多20字，按 Enter 添加，保存后生效。","Up to 20 characters. Press Enter to add; save to apply.")).font(.system(size:11)).foregroundStyle(ink(Style.muted))
+                    Text(app.t("名称最多20字，按 Enter 添加，保存后生效。","Up to 20 characters. Press Enter to add; save to apply.")).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(ink(Style.muted))
                 }
-                if !error.isEmpty { Text(error).font(.system(size:12)).foregroundStyle(.red).fixedSize(horizontal:false,vertical:true) }
+                if !error.isEmpty { Text(error).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(.red).fixedSize(horizontal:false,vertical:true) }
             }.padding(.horizontal,28).padding(.bottom,22)
             Divider()
             HStack(spacing:12) {
-                Text(dirty ? app.t("有未保存的修改","Unsaved changes"):app.t("所有修改已保存","All changes saved")).font(.system(size:11)).foregroundStyle(ink(Style.muted))
+                Text(dirty ? app.t("有未保存的修改","Unsaved changes"):app.t("所有修改已保存","All changes saved")).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(ink(Style.muted))
                 Spacer()
                 Button(app.t("取消","Cancel")) { cancel() }.buttonStyle(HabitButton(width:128,height:40))
                 Button(app.t("保存更改","Save changes")) { save() }.buttonStyle(HabitButton(primary:true,width:128,height:40)).disabled(!dirty).opacity(dirty ? 1:0.5).accessibilityIdentifier("habit.groups.save")
@@ -304,7 +304,7 @@ struct GroupsEditor: View {
         return HStack(spacing:10) {
             LineIcon(name:"groups").foregroundStyle(ink(Style.accent)).frame(width:36,height:36).background(ink(Style.soft)).clipShape(RoundedRectangle(cornerRadius:9))
             TextField(app.t("分组名称","Group name"),text:Binding(get:{ drafts.first { $0.id == group.id }?.name ?? "" },set:{ value in if let index = drafts.firstIndex(where:{ $0.id == group.id }) { drafts[index].name = value } })).textFieldStyle(HabitInputStyle()).accessibilityIdentifier("habit.groups.name."+group.id)
-            Text(app.t("\(count)个习惯","\(count) habits")).font(.system(size:11)).foregroundStyle(ink(Style.secondary)).frame(width:64)
+            Text(app.t("\(count)个习惯","\(count) habits")).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(ink(Style.secondary)).lineLimit(1).minimumScaleFactor(0.9).frame(width:64)
             Button { if let index = drafts.firstIndex(where:{ $0.id == group.id }) { removed.append((drafts[index],index)); drafts.remove(at:index) } } label: { LineIcon(name:group.id == "life" ? "lock":"trash") }.buttonStyle(HabitButton(compact:true,width:32,height:32)).disabled(group.id == "life").opacity(group.id == "life" ? 0.45:1)
                 .help(group.id == "life" ? app.t("用于接收未分组的习惯，不能删除。","Kept for habits from removed groups."):app.t("删除分组，保存后生效","Remove group when saved"))
                 .accessibilityLabel(group.id == "life" ? app.t("保留分组，不能删除","Protected group"):app.t("删除分组","Remove group")).accessibilityIdentifier("habit.groups.remove."+group.id)

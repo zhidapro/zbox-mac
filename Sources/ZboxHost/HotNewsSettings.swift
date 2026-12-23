@@ -22,17 +22,17 @@ extension HostWindow {
         let sources = matchingFeeds.isEmpty && matches([title, hint, note, open.title].joined(separator: " ")) ? order : matchingFeeds
         if !sources.isEmpty {
             let count = "\(enabled.count) / \(order.count)"
-            let status = label(t("已开启 " + count, count + " enabled"), size: 12, secondary: true)
+            let status = hostLabel(t("已开启 " + count, count + " enabled"), .caption)
             let reset = ActionButton(t("恢复默认排序", "Reset order")) { [weak self] in
                 self?.saveToolSetting(id, key: FeedID.orderKey, value: FeedID.encodeOrder(FeedID.allCases))
             }
             reset.identifier = NSUserInterfaceItemIdentifier("hot-news.reset-order")
             reset.tone = .text
-            reset.font = .systemFont(ofSize: 12)
+            reset.font = HostTextStyle.caption.font
             reset.isEnabled = sources.count == order.count && order != FeedID.allCases
-            let header = stack([label(title, size: 14, weight: .semibold), status, NSView(), reset, open], vertical: false, spacing: 9)
+            let header = stack([hostLabel(title, .rowTitle), status, NSView(), reset, open], vertical: false, spacing: 9)
             add(header, to: base)
-            add(label(hint, size: 12, secondary: true), to: base)
+            add(hostLabel(hint, .detail), to: base)
             let panel = HotNewsOrderPanel(Style.surface, border: Style.line, radius: 9)
             panel.onMove = { [weak self] from, to in
                 guard let self else { return }
@@ -68,7 +68,7 @@ extension HostWindow {
             }
             fill(grid(panel.cells, columns: 2, gap: 0), in: panel, inset: 1)
             add(panel, to: base)
-            add(label(note, size: 12, secondary: true), to: base)
+            add(hostLabel(note, .detail), to: base)
         }
 
         let group = t("应用数据", "App data"), cache = t("榜单缓存", "Feed cache")
@@ -100,7 +100,7 @@ extension HostWindow {
         icon.widthAnchor.constraint(equalToConstant: 26).isActive = true
         icon.heightAnchor.constraint(equalToConstant: 26).isActive = true
         let text = stack([], spacing: 2)
-        for field in [label(name, size: 14, weight: .semibold), label(feed.domain, size: 12, secondary: true)] {
+        for field in [hostLabel(name, .rowTitle), hostLabel(feed.domain, .caption)] {
             field.maximumNumberOfLines = 1
             field.lineBreakMode = .byTruncatingTail
             field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

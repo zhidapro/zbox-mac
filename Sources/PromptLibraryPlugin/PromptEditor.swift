@@ -27,7 +27,7 @@ private struct EditorPanel<Fields: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(title).font(.system(size: isGroup ? 17 : 19, weight: .semibold))
+                Text(title).font(isGroup ? ZBoxTextStyle.sectionTitle.swiftUIFont : ZBoxTextStyle.windowTitle.swiftUIFont)
                 Spacer()
                 if !isGroup {
                     Button(action: cancel) {
@@ -43,7 +43,7 @@ private struct EditorPanel<Fields: View>: View {
             .scrollBounceBehavior(.basedOnSize)
             .frame(maxHeight: ceil(fieldsHeight))
             if let error {
-                Text(error).font(.system(size: 12))
+                Text(error).font(ZBoxTextStyle.caption.swiftUIFont)
                     .foregroundStyle(Color(Style.adaptive(0xBD3941, 0xFF9999)))
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 8)
                     .accessibilityIdentifier("prompt.editor.error")
@@ -64,10 +64,10 @@ private struct EditorPanel<Fields: View>: View {
                 .help(english ? "Save (⌘ Return)" : "保存 (⌘ Return)")
                 .accessibilityIdentifier("prompt.editor.save")
             }
-            .font(.system(size: 13, weight: .medium)).padding(.top, 20)
+            .font(ZBoxTextStyle.control.swiftUIFont).padding(.top, 20)
         }
         .padding(24).frame(width: isGroup ? 400 : 586)
-        .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color(Style.ink))
+        .buttonStyle(.plain).font(ZBoxTextStyle.body.swiftUIFont).foregroundStyle(Color(Style.ink))
         .tint(Color(Style.accent))
         .background(RoundedRectangle(cornerRadius: 15).fill(Color(Style.surface))
             .shadow(color: .black.opacity(0.15), radius: 18, y: 8))
@@ -123,7 +123,7 @@ struct GroupEditor: View {
         EditorPanel(title: title, english: english, isGroup: true, error: error, dirty: name != (group?.name ?? ""),
                     onSave: save, onCancel: onCancel, onDirtyChanged: onDirtyChanged) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(english ? "Group name" : "分组名称").fontWeight(.medium)
+                Text(english ? "Group name" : "分组名称").font(ZBoxTextStyle.control.swiftUIFont)
                 TextField(english ? "e.g. Product research" : "例如，产品调研", text: $name)
                     .focused($focused).editorField(focused: focused)
                     .onSubmit(save).onChange(of: name) { _, _ in error = nil }
@@ -219,9 +219,9 @@ struct PromptEditor: View {
     private func input(_ field: Field, label: String, placeholder: String, text: Binding<String>, optional: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
-                Text(label).fontWeight(.medium)
+                Text(label).font(ZBoxTextStyle.control.swiftUIFont)
                 if optional {
-                    Text(t("（选填）", "(optional)")).font(.system(size: 12)).foregroundStyle(Color(Style.muted))
+                    Text(t("（选填）", "(optional)")).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(Color(Style.muted))
                 }
             }
             TextField(placeholder, text: text)
@@ -234,7 +234,7 @@ struct PromptEditor: View {
         let ungrouped = t("未分组", "Ungrouped"), add = t("新建分组…", "New group…")
         let current = groups.first { $0.id == draft.groupID }?.name ?? ungrouped
         return VStack(alignment: .leading, spacing: 6) {
-            Text(t("分组", "Group")).fontWeight(.medium)
+            Text(t("分组", "Group")).font(ZBoxTextStyle.control.swiftUIFont)
             Menu {
                 ForEach(groups) { group in
                     Button(group.name) { addingGroup = false; draft.groupID = group.id }
@@ -258,13 +258,13 @@ struct PromptEditor: View {
     private var bodyField: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(t("提示词正文", "Prompt text")).fontWeight(.medium)
+                Text(t("提示词正文", "Prompt text")).font(ZBoxTextStyle.control.swiftUIFont)
                 Spacer()
                 Button(action: insertVariable) {
                     HStack(spacing: 5) {
                         Glyph("braces", 14)
                         Text(t("插入变量", "Insert variable"))
-                    }.font(.system(size: 12)).foregroundStyle(Color(Style.link))
+                    }.font(ZBoxTextStyle.control.swiftUIFont).foregroundStyle(Color(Style.link))
                 }.accessibilityIdentifier("prompt.editor.insert")
             }
             ZStack(alignment: .topLeading) {
@@ -282,7 +282,7 @@ struct PromptEditor: View {
             .frame(height: 180)
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(focus == .text ? Style.accent : Style.line)))
             Text(t("用 {{变量名}} 标记每次需要替换的内容，如 {{文章主题}}。", "Mark text to fill in each time with {{variable}}, such as {{topic}}."))
-                .font(.system(size: 12)).foregroundStyle(Color(Style.muted)).fixedSize(horizontal: false, vertical: true)
+                .font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(Color(Style.muted)).fixedSize(horizontal: false, vertical: true)
         }
     }
 

@@ -23,7 +23,7 @@ struct PromptDetail: View {
                             heading
                             Color(Style.line).frame(height: 1).padding(.vertical, 19)
                             Text(previewing ? model.t("成稿预览", "Preview") : model.t("提示词正文", "Prompt text"))
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(ZBoxTextStyle.sectionTitle.swiftUIFont)
                             Text(highlighted).font(.system(size: 15)).lineSpacing(7)
                                 .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 13)
@@ -55,7 +55,7 @@ struct PromptDetail: View {
     private var heading: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                Text(prompt.title).font(.system(size: 23, weight: .semibold))
+                Text(prompt.title).font(ZBoxTextStyle.windowTitle.swiftUIFont)
                     .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 10) {
                     Button { model.star(prompt) } label: {
@@ -76,14 +76,14 @@ struct PromptDetail: View {
                         Glyph("more", 18).frame(width: 30, height: 30)
                     }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
                         .fixedSize().accessibilityLabel(model.t("更多操作", "More actions"))
-                }.font(.system(size: 13)).foregroundStyle(secondary).fixedSize()
+                }.font(ZBoxTextStyle.control.swiftUIFont).foregroundStyle(secondary).fixedSize()
             }
             HStack(alignment: .top, spacing: 12) {
                 Button { model.show(.group(prompt.groupID)) } label: {
                     HStack(spacing: 6) {
                         Glyph("folder").foregroundStyle(model.groupColor(prompt.groupID))
                         Text(model.groupName(prompt.groupID)).lineLimit(1)
-                    }.font(.system(size: 13)).frame(height: 24).foregroundStyle(secondary)
+                    }.font(ZBoxTextStyle.body.swiftUIFont).frame(height: 24).foregroundStyle(secondary)
                 }.layoutPriority(1)
                 if !prompt.tags.isEmpty { Tags(model: model, labels: prompt.tags) }
             }
@@ -93,7 +93,7 @@ struct PromptDetail: View {
                         Text(model.t("来源", "Source"))
                         Text(host).lineLimit(1)
                         Glyph("external", 13)
-                    }.font(.system(size: 12)).foregroundStyle(tint)
+                    }.font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(tint)
                 }.help(prompt.source).accessibilityIdentifier("prompt.source")
             }
         }
@@ -124,14 +124,14 @@ struct PromptDetail: View {
         return VStack(alignment: .leading, spacing: 13) {
             HStack(spacing: 7) {
                 Glyph("braces", 17).foregroundStyle(tint)
-                Text(model.t("填入变量", "Fill variables")).font(.system(size: 14, weight: .semibold))
+                Text(model.t("填入变量", "Fill variables")).font(ZBoxTextStyle.headline.swiftUIFont)
                 Spacer()
                 Button {
                     model.values.removeValue(forKey: prompt.id)
                     model.missing = nil
                 } label: {
                     HStack(spacing: 4) { Glyph("undo", 14); Text(model.t("重置", "Reset")) }
-                        .font(.system(size: 12)).foregroundStyle(secondary)
+                        .font(ZBoxTextStyle.control.swiftUIFont).foregroundStyle(secondary)
                 }
             }
             LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
@@ -159,14 +159,14 @@ struct PromptDetail: View {
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(
                     model.missing == name ? Color.red : Color(focus == name ? Style.accent : Style.line)))
                 .accessibilityLabel(name)
-        }.font(.system(size: 13))
+        }.font(ZBoxTextStyle.body.swiftUIFont)
     }
 
     private func actions(width: CGFloat) -> some View {
         HStack(spacing: 10) {
             if width >= (model.english ? 565 : 440) {
                 Text(model.t("已复制 \(prompt.copyCount) 次", "Copied \(prompt.copyCount) times"))
-                    .font(.system(size: 12)).foregroundStyle(Color(Style.secondary)).lineLimit(1)
+                    .font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(Color(Style.secondary)).lineLimit(1)
             }
             Spacer(minLength: 0)
             if !variables.isEmpty {
@@ -178,7 +178,7 @@ struct PromptDetail: View {
                 HStack(spacing: 7) {
                     Glyph("copy")
                     Text(variables.isEmpty ? model.t("复制提示词", "Copy prompt") : model.t("复制成稿", "Copy result"))
-                    if width > 510 { Text("⌘ ↵").font(.system(size: 12)).opacity(0.9) }
+                    if width > 510 { Text("⌘ ↵").font(ZBoxTextStyle.caption.swiftUIFont).opacity(0.9) }
                 }
             }.buttonStyle(LibraryButton(primary: true)).help("⌘ Return").accessibilityIdentifier("prompt.copy")
         }

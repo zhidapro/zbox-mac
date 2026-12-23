@@ -17,27 +17,27 @@ from optimize_artwork import compress_icns, compress_pngs, verify_pixels
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "assets/visual-identity"
-HOST_VERSION = "2.0.5"
+HOST_VERSION = "2.0.7"
 MINIMUM_BUNDLED_HOST_VERSION = "1.1.1"
 PLUGIN_VERSIONS = {
-    "official.prompt-library": "1.0.4",
-    "official.timestamp": "1.0.5",
-    "official.hot-news": "1.2.3",
-    "official.sql": "1.0.13",
-    "official.wechat-editor": "2.0.14",
-    "official.image-workbench": "1.6.14",
-    "official.notes-export": "1.5.16",
-    "official.network-assistant": "1.1.3",
+    "official.prompt-library": "1.0.5",
+    "official.timestamp": "1.0.6",
+    "official.hot-news": "1.2.4",
+    "official.sql": "1.0.14",
+    "official.wechat-editor": "2.0.15",
+    "official.image-workbench": "1.6.15",
+    "official.notes-export": "1.5.17",
+    "official.network-assistant": "1.1.4",
     "official.input-source": "1.4.13",
-    "official.daily-reminder": "1.7.17",
-    "official.translator": "2.4.12",
-    "official.recorder": "1.8.15",
-    "official.calendar": "1.8.10",
-    "official.screenshot": "1.16.7", "official.recording": "1.6.19",
-    "official.colorpicker": "1.6.13", "official.pin": "1.8.14",
-    "official.capture-pin": "3.5.18", "official.switch": "3.4.20",
-    "official.layout": "3.4.22", "official.clipboard": "3.4.18",
-    "official.reply": "3.5.11", "official.diff": "1.7.15", "official.json": "1.7.19",
+    "official.daily-reminder": "1.7.18",
+    "official.translator": "2.4.13",
+    "official.recorder": "1.8.16",
+    "official.calendar": "1.8.11",
+    "official.screenshot": "1.16.8", "official.recording": "1.6.20",
+    "official.colorpicker": "1.6.14", "official.pin": "1.8.15",
+    "official.capture-pin": "3.5.19", "official.switch": "3.4.21",
+    "official.layout": "3.4.23", "official.clipboard": "3.4.19",
+    "official.reply": "3.5.12", "official.diff": "1.7.16", "official.json": "1.7.20",
 }
 
 

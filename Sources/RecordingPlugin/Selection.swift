@@ -51,7 +51,7 @@ final class RecordingSelection: NSView {
     var countdown: Int? { didSet { needsDisplay = true } }
     var locked = false { didSet { if locked { hoverRect = .zero; NSCursor.arrow.set() } } }
     let toolbar = Surface(Style.surface, border: Style.line, radius: 12)
-    let dimensions = label("", size: 12, secondary: true)
+    let dimensions = label("", .caption)
     // WindowServer returns these front to back. Read once before showing our panels.
     static func visibleWindowFrames(mainHeight: CGFloat) -> [CGRect] {
         let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
@@ -196,7 +196,7 @@ final class RecordingSelection: NSView {
         mask.windingRule = .evenOdd; NSColor.black.withAlphaComponent(0.36).setFill(); mask.fill()
         if rect.isEmpty, !locked {
             let text = (english ? "Click to select · Drag for a custom area · Esc to cancel" : "单击选取 · 拖动自定义范围 · Esc 取消") as NSString
-            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 18, weight: .medium), .foregroundColor: NSColor.white]
+            let attrs: [NSAttributedString.Key: Any] = [.font: ZBoxTextStyle.headline.font, .foregroundColor: NSColor.white]
             let size = text.size(withAttributes: attrs)
             let origin = CGPoint(x: bounds.midX - size.width / 2, y: bounds.minY + 32)
             NSColor.black.withAlphaComponent(0.65).setFill()

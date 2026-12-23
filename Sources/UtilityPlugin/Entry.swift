@@ -216,7 +216,7 @@ final class UtilityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSea
         let titles = ["official.switch": ("应用快切", "App switch"), "official.layout": ("桌面排列", "Window layout"), "official.reply": ("快捷回复", "Quick replies")]
         let title = titles[id] ?? (id, id)
         window.title = t(title.0, title.1)
-        body.addArrangedSubview(label(t(title.0, title.1), size: 24, weight: .semibold))
+        body.addArrangedSubview(label(t(title.0, title.1), .windowTitle))
         let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.drawsBackground = false
         let list = stack([], spacing: 10); let document = FlippedView(); list.translatesAutoresizingMaskIntoConstraints = false; document.addSubview(list)
         scroll.documentView = document
@@ -245,7 +245,7 @@ final class UtilityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSea
                 list.addArrangedSubview(ActionButton(URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent) { [weak self] in self?.requestDesktopAction(key) })
             }
         }
-        status = label(targetPID == 0 ? t("从管理入口打开：仅复制，不自动回填。", "Opened from Home: copy only.") : t("回填只尝试一次，发送由你完成。", "Paste is attempted once; send manually."), size: 12, secondary: true)
+        status = label(targetPID == 0 ? t("从管理入口打开：仅复制，不自动回填。", "Opened from Home: copy only.") : t("回填只尝试一次，发送由你完成。", "Paste is attempted once; send manually."), .caption)
         if id == "official.layout" || id == "official.switch" { status.stringValue = "" }
         body.addArrangedSubview(status)
         LightAppWindowChrome.install(in: window, content: root, english: english, settings: { [weak self] in self?.showSettings() })

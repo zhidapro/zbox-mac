@@ -314,7 +314,7 @@ final class CaptureOCR: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private(set) var panel: NSPanel?
     private var worker: Task<[OCRLine], Error>?
     private let text = OCRTextView()
-    private let status = label("正在识别文字…", size: 12, secondary: true)
+    private let status = label("正在识别文字…", .caption)
     private var buttons: [NSButton] = []
     private var ready = false
     var onClose: (() -> Void)?
@@ -333,7 +333,7 @@ final class CaptureOCR: NSObject, NSWindowDelegate, NSTextViewDelegate {
         preview.imageScaling = .scaleProportionallyUpOrDown
         preview.widthAnchor.constraint(equalToConstant: 260).isActive = true
         text.onEscape = { [weak self] in self?.close() }
-        text.delegate = self; text.isRichText = false; text.font = .systemFont(ofSize: 15); text.isEditable = false
+        text.delegate = self; text.isRichText = false; text.font = ZBoxTextStyle.reading.font; text.isEditable = false
         text.textContainerInset = CGSize(width: 12, height: 12); text.allowsUndo = true
         text.isVerticallyResizable = true; text.autoresizingMask = [.width]
         let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.borderType = .lineBorder; scroll.documentView = text

@@ -44,7 +44,7 @@ extension Binding {
 
 private struct KeyCaps {
     let keys: [(text: String, width: CGFloat)]
-    let font = NSFont.systemFont(ofSize: 12, weight: .medium)
+    let font = HostTextStyle.badge.font
     let height: CGFloat
     let gap: CGFloat = 4
     var width: CGFloat { keys.reduce(0) { $0 + $1.width } + gap * CGFloat(max(0, keys.count - 1)) }
@@ -79,7 +79,7 @@ final class ShortcutLabel: NSTextField {
         super.init(frame: .zero)
         isEditable = false; isSelectable = false; drawsBackground = false; isBordered = false
         stringValue = title; alignment = keyCaps ? .right : .left; lineBreakMode = .byTruncatingTail; maximumNumberOfLines = 1
-        let face = NSFont.systemFont(ofSize: keyCaps ? 12.5 : 13.5)
+        let face = keyCaps ? HostTextStyle.caption.font : HostTextStyle.detail.font
         font = face; textColor = keyCaps ? Style.muted : Style.secondary
         if unavailable {
             attributedStringValue = NSAttributedString(string: title, attributes: [
@@ -129,7 +129,7 @@ final class ShortcutField: NSTextField {
                 NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 7, yRadius: 7).stroke()
             }
             let text = capturing ? recordingPrompt : stringValue
-            let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: Style.secondary]
+            let attributes: [NSAttributedString.Key: Any] = [.font: HostTextStyle.body.font, .foregroundColor: Style.secondary]
             let size = (text as NSString).size(withAttributes: attributes)
             (text as NSString).draw(at: NSPoint(x: bounds.maxX - 29 - size.width, y: bounds.midY - size.height / 2), withAttributes: attributes)
         }

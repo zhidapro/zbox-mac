@@ -129,11 +129,15 @@ final class LauncherTile: Surface, NSDraggingSource {
         setFrameSize(NSSize(width: 238, height: Self.height))
         refreshImage(hovered: false)
         picture.imageScaling = .scaleProportionallyUpOrDown
-        let text = label(name, size: 15.5, weight: .semibold)
+        let text = hostLabel(name, .headline)
         text.lineBreakMode = .byTruncatingTail; text.maximumNumberOfLines = 1
-        let content = stack([text], spacing: 3)
+        let content = stack([text], spacing: 5)
         if showsShortcut {
             let keys = ShortcutLabel(shortcut.title, keyCaps: false, unavailable: shortcutUnavailable)
+            if !shortcut.configured {
+                keys.font = HostTextStyle.caption.font
+                keys.textColor = Style.muted
+            }
             keys.identifier = NSUserInterfaceItemIdentifier("launcher.shortcut." + id)
             content.addArrangedSubview(keys)
             setAccessibilityHelp(shortcut.help)
@@ -563,7 +567,7 @@ final class HostWindow: NSWindow {
         NSLayoutConstraint.activate(horizontal ? [line.leadingAnchor.constraint(equalTo: parent.leadingAnchor), line.trailingAnchor.constraint(equalTo: parent.trailingAnchor), line.bottomAnchor.constraint(equalTo: parent.bottomAnchor), line.heightAnchor.constraint(equalToConstant: 1)] : [line.topAnchor.constraint(equalTo: parent.topAnchor), line.bottomAnchor.constraint(equalTo: parent.bottomAnchor), line.trailingAnchor.constraint(equalTo: parent.trailingAnchor), line.widthAnchor.constraint(equalToConstant: 1)])
     }
     func add(_ view: NSView, to body: NSStackView) { body.addArrangedSubview(view); view.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true }
-    func heading(_ text: String, _ subtitle: String) -> NSView { stack([label(text, size: 27, weight: .semibold), label(subtitle, size: 13, secondary: true)], spacing: 7) }
+    func heading(_ text: String, _ subtitle: String) -> NSView { stack([hostLabel(text, .pageTitle), hostLabel(subtitle, .subtitle)], spacing: 7) }
     func title(_ body: NSStackView, _ title: String, _ subtitle: String) { add(heading(title, subtitle), to: body) }
     func grid(_ views: [NSView], columns: Int, gap: CGFloat = 12) -> NSView {
         let rows = stack([], spacing: gap)
@@ -578,15 +582,15 @@ final class HostWindow: NSWindow {
         let search = SearchField(); search.placeholderString = placeholder; search.stringValue = value
         search.target = self; search.action = action; search.sendsWholeSearchString = false; search.sendsSearchStringImmediately = true; search.controlSize = .large
         search.setAccessibilityLabel(placeholder)
-        search.font = .systemFont(ofSize: 13.5)
+        search.font = HostTextStyle.subtitle.font
         search.widthAnchor.constraint(equalToConstant: 232).isActive = true
         search.heightAnchor.constraint(equalToConstant: 36).isActive = true
         return search
     }
     func home(_ body: NSStackView, header: NSStackView) {
         let search = searchField(t("搜索轻应用", "Search light apps"), value: homeQuery, action: #selector(searchHome(_:))); self.search = search
-        let count = label("", size: 16); count.textColor = Style.muted; homeCount = count
-        let title = stack([label(t("轻应用", "Light apps"), size: 24, weight: .semibold), count], vertical: false, spacing: 8)
+        let count = hostLabel("", .subtitle); count.textColor = Style.muted; homeCount = count
+        let title = stack([hostLabel(t("轻应用", "Light apps"), .pageTitle), count], vertical: false, spacing: 8)
         title.alignment = .firstBaseline
         let bar = stack([title, NSView(), search, addLightAppTile()], vertical: false, spacing: 12)
         bar.heightAnchor.constraint(equalToConstant: 36).isActive = true; add(bar, to: header)
@@ -596,7 +600,7 @@ final class HostWindow: NSWindow {
         results.preview = { [weak self] in self?.previewHomeDrag($0, at: $1) ?? false }
         results.drop = { [weak self] in self?.finishHomeDrag(commit: true) ?? false }
         results.cancel = { [weak self] in _ = self?.finishHomeDrag(commit: false) }
-        let section = label("", size: 14, weight: .semibold, secondary: true)
+        let section = hostLabel("", .tableHeader)
         homeSearchHeader = section; add(section, to: body)
         homeResults = results; add(results, to: body)
         let suggestions = stack([], spacing: 12)
@@ -756,7 +760,7 @@ final class HostWindow: NSWindow {
             let goBack = ActionButton(t("返回我的", "Back to My"), symbol: "back") { [weak self] in self?.navigate("my") }
             goBack.iconOnly = true; goBack.tone = .ghost; goBack.glyphSize = 21; goBack.toolTip = goBack.title
             goBack.widthAnchor.constraint(equalToConstant: 22).isActive = true
-            let heading = label(title, size: 24, weight: .semibold); heading.toolTip = subtitle
+            let heading = hostLabel(title, .pageTitle); heading.toolTip = subtitle
             let bar = stack([goBack, heading, NSView(), search], vertical: false, spacing: 12)
             bar.heightAnchor.constraint(equalToConstant: 36).isActive = true; add(bar, to: body)
         } else {
@@ -771,7 +775,8 @@ final class HostWindow: NSWindow {
             add(stack([text, NSView(), search], vertical: false, spacing: 20), to: body)
         }
         let categoryBox = NSView()
-        let columnWidth: CGFloat = host.context["language"] == "en" ? 210 : 197
+        // Allow the longest English group name to fit at the selected weight.
+        let columnWidth: CGFloat = host.context["language"] == "en" ? 232 : 197
         categoryBox.widthAnchor.constraint(equalToConstant: columnWidth).isActive = true
         let links = stack([], spacing: 6); links.translatesAutoresizingMaskIntoConstraints = false; categoryBox.addSubview(links)
         NSLayoutConstraint.activate([links.leadingAnchor.constraint(equalTo: categoryBox.leadingAnchor), links.trailingAnchor.constraint(equalTo: categoryBox.trailingAnchor, constant: -19), links.topAnchor.constraint(equalTo: categoryBox.topAnchor)])
@@ -815,7 +820,7 @@ final class HostWindow: NSWindow {
         }
         for key in grouped.keys.sorted() {
             let destination = routed && key != t("基础设置", "Basic settings") ? pluginGroup(key) : body
-            if title != key { destination.addArrangedSubview(label(title, size: 13, weight: .semibold)) }
+            if title != key { destination.addArrangedSubview(hostLabel(title, .tableHeader)) }
             let indices = grouped[key]!
             add(rowGroup(indices.map { rows[$0] }, icons: indices.compactMap { $0 < icons.count ? icons[$0] : nil }), to: destination)
         }
@@ -825,14 +830,14 @@ final class HostWindow: NSWindow {
         guard !filtered.isEmpty, let target = settingsBody else { return }
         let group = stack([], spacing: page == "general" ? 0 : 12)
         if page == "general" {
-            let heading = label(title, size: 15, weight: .medium)
+            let heading = hostLabel(title, .sectionTitle)
             let bar = stack([heading, NSView()], vertical: false, spacing: 0)
             bar.edgeInsets = NSEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
             bar.toolTip = subtitle; bar.setAccessibilityHelp(subtitle)
             add(listHeader(bar, height: 37), to: group)
         } else {
-            group.addArrangedSubview(label(title, size: 18, weight: .semibold))
-            group.addArrangedSubview(label(subtitle, size: 12, secondary: true))
+            group.addArrangedSubview(hostLabel(title, .sectionTitle))
+            group.addArrangedSubview(hostLabel(subtitle, .detail))
         }
         add(rowGroup(filtered, applicationShortcuts: applicationShortcuts), to: group); add(group, to: target); categories[title] = group
     }
@@ -851,7 +856,8 @@ final class HostWindow: NSWindow {
         let general = page == "general"
         let inset: CGFloat = general ? 16 : 0
         let padding: CGFloat = general ? 9 : 13
-        let text = stack(description.isEmpty ? [label(title, size: 14, weight: .semibold)] : [label(title, size: 14, weight: general ? .medium : .semibold), label(description, size: general ? 12.5 : 12, secondary: true)], spacing: general ? 2 : 4)
+        let text = stack([hostLabel(title, .rowTitle)], spacing: 4)
+        if !description.isEmpty { text.addArrangedSubview(hostLabel(description, .detail)) }
         text.setContentHuggingPriority(.defaultLow, for: .horizontal)
         for view in text.arrangedSubviews { view.widthAnchor.constraint(equalTo: text.widthAnchor).isActive = true }
         control.setContentHuggingPriority(.required, for: .horizontal); control.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -866,8 +872,8 @@ final class HostWindow: NSWindow {
         NSLayoutConstraint.activate([
             text.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: inset + (leadingIcon != nil ? 40 : icon == nil ? 0 : 64)),
             text.trailingAnchor.constraint(equalTo: control.leadingAnchor, constant: -20),
-            leadingIcon == nil ? text.topAnchor.constraint(equalTo: container.topAnchor, constant: padding) : text.topAnchor.constraint(greaterThanOrEqualTo: container.topAnchor, constant: padding),
-            leadingIcon == nil ? text.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -padding) : text.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor, constant: -padding),
+            text.topAnchor.constraint(greaterThanOrEqualTo: container.topAnchor, constant: padding),
+            text.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor, constant: -padding),
             text.centerYAnchor.constraint(equalTo: container.centerYAnchor),
             control.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -inset), control.centerYAnchor.constraint(equalTo: container.centerYAnchor),
             control.topAnchor.constraint(greaterThanOrEqualTo: container.topAnchor, constant: 8), control.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor, constant: -8),
@@ -962,7 +968,7 @@ final class HostWindow: NSWindow {
     }
     func pluginGroup(_ title: String) -> NSStackView {
         if let group = pluginGroups[title] { return group }
-        let group = stack([label(title, size: 18, weight: .semibold)], spacing: 12)
+        let group = stack([hostLabel(title, .sectionTitle)], spacing: 12)
         pluginGroups[title] = group; return group
     }
     func pluginSettingsContent(_ id: String) {
@@ -975,7 +981,7 @@ final class HostWindow: NSWindow {
         let name = marketName(id, installed: storedName)
         let capture = id == "official.screenshot", pin = id == "official.pin"
 
-        let base = stack([label(t("基础设置", "Basic settings"), size: 18, weight: .semibold), label(id == "official.recorder" ? t("管理录音机的启用状态与使用偏好。", "Manage Voice Recorder and its preferences.") : t("管理\(name)的启用状态与使用偏好。", "Manage \(name) and its preferences."), size: 12, secondary: true)], spacing: 8)
+        let base = stack([hostLabel(t("基础设置", "Basic settings"), .sectionTitle), hostLabel(id == "official.recorder" ? t("管理录音机的启用状态与使用偏好。", "Manage Voice Recorder and its preferences.") : t("管理\(name)的启用状态与使用偏好。", "Manage \(name) and its preferences."), .detail)], spacing: 8)
         let statePanel = Surface(Style.canvas, border: Style.line, radius: 8)
         let enabledSwitch = toggle(state.enabled) { [weak self] enabled in
             self?.changeAvailability(id, enabled: enabled)
@@ -993,7 +999,7 @@ final class HostWindow: NSWindow {
             screenshotSettings(to: base)
         } else if pin {
             base.setCustomSpacing(24, after: statePanel)
-            if query.isEmpty { base.addArrangedSubview(label("把图片放在桌面上，在其他应用前保持参考。", size: 12, secondary: true)) }
+            if query.isEmpty { base.addArrangedSubview(hostLabel("把图片放在桌面上，在其他应用前保持参考。", .detail)) }
             pluginRows("创建贴图", [
                 ("从剪贴板图片创建", "仅在点击时读取图片，不采集剪贴板历史。", ActionButton("创建贴图", primary: true) { [weak self] in self?.host.pinClipboard() }),
                 ("从本地图片创建", "通过系统文件选择器选择图片。", ActionButton("选择图片", symbol: "folder") { [weak self] in self?.host.pinFile() })
@@ -1074,9 +1080,9 @@ final class HostWindow: NSWindow {
             if let existing = categories[shortcutTitle] as? NSStackView { group = existing }
             else { group = stack([], spacing: 12); add(group, to: settingsBody!); categories[shortcutTitle] = group }
             if let heading = group.arrangedSubviews.first(where: { ($0 as? NSTextField)?.stringValue == shortcutTitle }) { group.removeArrangedSubview(heading); heading.removeFromSuperview() }
-            let header = stack([label(shortcutTitle, size: 18, weight: .semibold), NSView(), ActionButton(t("添加应用", "Add app"), symbol: "plus", primary: true) { [weak self] in self?.addSwitchApp() }], vertical: false, spacing: 10)
+            let header = stack([hostLabel(shortcutTitle, .sectionTitle), NSView(), ActionButton(t("添加应用", "Add app"), symbol: "plus", primary: true) { [weak self] in self?.addSwitchApp() }], vertical: false, spacing: 10)
             group.insertArrangedSubview(header, at: 0); header.widthAnchor.constraint(equalTo: group.widthAnchor).isActive = true
-            if shortcuts.isEmpty { add(label(t("添加应用后，为每个应用设置独立快捷键。", "Add an app to assign its shortcut."), secondary: true), to: group) }
+            if shortcuts.isEmpty { add(hostLabel(t("添加应用后，为每个应用设置独立快捷键。", "Add an app to assign its shortcut."), .detail), to: group) }
         }
         categoryNavigation()
     }
@@ -1103,10 +1109,10 @@ final class HostWindow: NSWindow {
         for key in ordered {
             let button = ActionButton(key) { [weak self] in self?.selectCategory(key) }; button.tone = .category; button.alignment = .left
             button.glyph = settingsGroupIcon(key); button.glyphSize = 17
-            button.font = .systemFont(ofSize: 14, weight: .medium); button.heightAnchor.constraint(equalToConstant: 42).isActive = true
+            button.font = HostTextStyle.subtitle.font; button.heightAnchor.constraint(equalToConstant: 42).isActive = true
             add(button, to: links); categoryButtons[key] = button
         }
-        if categories.isEmpty { settingsBody?.addArrangedSubview(label("没有匹配的设置。清除搜索可显示全部内容。", secondary: true)) }
+        if categories.isEmpty { settingsBody?.addArrangedSubview(hostLabel("没有匹配的设置。清除搜索可显示全部内容。", .detail)) }
         scroll.contentView.postsBoundsChangedNotifications = true
         observer = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main) { [weak self] _ in self?.updateCategorySelection() }
         contentView?.layoutSubtreeIfNeeded(); updateCategorySelection()
@@ -1128,7 +1134,11 @@ final class HostWindow: NSWindow {
         let active = ordered.first { $0.key == preferred && $0.frame.intersects(visible) }?.key
             ?? (atBottom ? ordered.last?.key : ordered.last { $0.frame.minY <= visible.minY + 28 }?.key)
             ?? ordered.first?.key
-        for (key, button) in categoryButtons { button.state = .off; button.selected = key == active }
+        for (key, button) in categoryButtons where button.selected != (key == active) {
+            button.state = .off
+            button.selected = key == active
+            button.font = button.selected ? HostTextStyle.rowTitle.font : HostTextStyle.subtitle.font
+        }
         selectedSection = active
     }
     func containsMatch(_ view: NSView) -> Bool { (view as? NSTextField).map { matches($0.stringValue) } == true || view.subviews.contains(where: containsMatch) }
@@ -1138,12 +1148,12 @@ final class HostWindow: NSWindow {
     }
     func badge(_ text: String, neutral: Bool = false) -> NSView {
         let view = Surface(neutral ? Style.canvas : Style.soft, radius: 4)
-        let text = label(text, size: 11, weight: .medium); text.textColor = neutral ? Style.secondary : Style.link
+        let text = hostLabel(text, .badge); text.textColor = neutral ? Style.secondary : Style.link
         text.setContentCompressionResistancePriority(.required, for: .horizontal); fill(text, in: view, inset: 6); return view
     }
     func notice(_ text: String) -> NSView {
         let view = Surface(Style.soft, border: Style.adaptive(0xD7E5FF, 0x344B73), radius: 8)
-        fill(stack([IconView("info", size: 16, color: Style.link), label(text, size: 12, secondary: true)], vertical: false, spacing: 10), in: view, inset: 16); return view
+        fill(stack([IconView("info", size: 16, color: Style.link), hostLabel(text, .caption)], vertical: false, spacing: 10), in: view, inset: 16); return view
     }
     private func repositoryButton(_ name: String, url: URL, tint: NSColor) -> ActionButton {
         let title = t("在 \(name) 查看源码", "View source on \(name)")
@@ -1183,23 +1193,23 @@ final class HostWindow: NSWindow {
         let content = stack([], spacing: 8); content.alignment = .centerX
         let brand = Assets.brand(size: 56)
         content.addArrangedSubview(brand)
-        content.addArrangedSubview(label(Self.productName, size: 30, weight: .semibold))
-        let tagline = label(t("把常用工具，放进一个轻巧的盒子里。", "Your everyday tools in one lightweight box."), size: 13, secondary: true)
+        content.addArrangedSubview(hostLabel(Self.productName, .display))
+        let tagline = hostLabel(t("把常用工具，放进一个轻巧的盒子里。", "Your everyday tools in one lightweight box."), .detail)
         tagline.alignment = .center
         content.addArrangedSubview(tagline); content.setCustomSpacing(12, after: tagline)
         let check = ActionButton(t("检查更新", "Check for updates")) { [weak self] in self?.host.updater.check(manual: true) }
-        check.font = .systemFont(ofSize: 12, weight: .medium)
+        check.font = HostTextStyle.control.font
         check.heightAnchor.constraint(equalToConstant: 32).isActive = true
         let website = ActionButton(t("访问官网", "Visit website")) { [weak self] in self?.host.openWebsite() }
         website.font = check.font; website.heightAnchor.constraint(equalToConstant: 32).isActive = true
         updateCheckButton = check; refreshUpdate()
         let updates = stack([website, check], vertical: false, spacing: 10)
         content.addArrangedSubview(updates)
-        let wechat = label(t("微信: zhidapro", "WeChat: zhidapro"), size: 13, secondary: true)
+        let wechat = hostLabel(t("微信: zhidapro", "WeChat: zhidapro"), .detail)
         wechat.isSelectable = true
-        let email = label(t("邮箱: 380558146@qq.com", "Email: 380558146@qq.com"), size: 13, secondary: true)
+        let email = hostLabel(t("邮箱: 380558146@qq.com", "Email: 380558146@qq.com"), .detail)
         email.isSelectable = true
-        let officialAccount = label(t("公众号：AI造物说", "WeChat Official Account: AI造物说"), size: 13, secondary: true)
+        let officialAccount = hostLabel(t("公众号：AI造物说", "WeChat Official Account: AI造物说"), .detail)
         officialAccount.isSelectable = true
         let contacts = stack([wechat, email, officialAccount], vertical: false, spacing: 20)
         content.addArrangedSubview(contacts); content.setCustomSpacing(16, after: contacts)
@@ -1208,12 +1218,12 @@ final class HostWindow: NSWindow {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? t("开发版", "Development")
         let appInfo = stack([
             IconView("box", size: footerIconSize, color: Style.muted),
-            label("\(Self.productName) \(version)", size: 12, secondary: true)
+            hostLabel("\(Self.productName) \(version)", .caption)
         ], vertical: false, spacing: footerLabelSpacing)
         let followButton = NSButton(title: t("公众号二维码", "WeChat QR code"), target: self, action: #selector(showWechatQRCode(_:)))
         followButton.isBordered = false
         followButton.attributedTitle = NSAttributedString(string: followButton.title, attributes: [
-            .font: NSFont(name: "PingFangSC-Regular", size: 12) ?? .systemFont(ofSize: 12), .foregroundColor: Style.secondary
+            .font: HostTextStyle.caption.font, .foregroundColor: Style.secondary
         ])
         followButton.image = NSImage(size: NSSize(width: footerIconSize, height: footerIconSize), flipped: false) { rect in
             Assets.draw("wechat", in: rect, color: Style.muted)
@@ -1231,7 +1241,7 @@ final class HostWindow: NSWindow {
         ])
         let repositoryLabel = stack([
             branchIcon,
-            label(t("开源仓库：", "Open source:"), size: 12, secondary: true)
+            hostLabel(t("开源仓库：", "Open source:"), .caption)
         ], vertical: false, spacing: footerLabelSpacing)
         let repositories = stack([
             repositoryLabel,
@@ -1259,24 +1269,24 @@ final class HostWindow: NSWindow {
         ])
         fill(content, in: card, inset: 24); add(card, to: body)
     }
-    func fact(_ icon: String, _ text: String) -> NSView { stack([IconView(icon, size: 18, color: Style.blue), label(text, size: 12, secondary: true)], vertical: false, spacing: 8) }
+    func fact(_ icon: String, _ text: String) -> NSView { stack([IconView(icon, size: 18, color: Style.blue), hostLabel(text, .caption)], vertical: false, spacing: 8) }
     func feedback(_ body: NSStackView) {
         back(body); title(body, t("我要反馈", "Feedback"), t("你的每一条反馈，都帮助 ZBox 更顺手。", "Your feedback helps make ZBox better."))
         let card = Surface(Style.canvas, border: Style.line, radius: 16)
         let form = stack([], spacing: 14)
-        add(stack([label(t("一起让 ZBox 更好用", "Help shape ZBox"), size: 18, weight: .semibold), NSView(), badge(t("意见与建议", "Ideas & feedback"), neutral: true)], vertical: false), to: form)
-        add(label(t("描述遇到的问题，或分享你希望拥有的新功能。", "Describe an issue or share a feature you would love."), size: 13, secondary: true), to: form)
-        form.addArrangedSubview(label(t("反馈类型", "Feedback type"), size: 13))
+        add(stack([hostLabel(t("一起让 ZBox 更好用", "Help shape ZBox"), .sectionTitle), NSView(), badge(t("意见与建议", "Ideas & feedback"), neutral: true)], vertical: false), to: form)
+        add(hostLabel(t("描述遇到的问题，或分享你希望拥有的新功能。", "Describe an issue or share a feature you would love."), .detail), to: form)
+        form.addArrangedSubview(hostLabel(t("反馈类型", "Feedback type"), .rowTitle))
         let type = NSPopUpButton(); type.controlSize = .large; type.addItems(withTitles: [t("问题反馈", "Bug report"), t("功能建议", "Feature request"), t("使用体验", "Experience")]); form.addArrangedSubview(type)
-        form.addArrangedSubview(label(t("问题描述 · 必填", "Description · required"), size: 13))
-        let editor = NSTextView(); editor.font = NSFont(name: "PingFangSC-Regular", size: 13); editor.textColor = Style.ink
+        form.addArrangedSubview(hostLabel(t("问题描述 · 必填", "Description · required"), .rowTitle))
+        let editor = NSTextView(); editor.font = HostTextStyle.body.font; editor.textColor = Style.ink
         editor.isHorizontallyResizable = false; editor.isVerticallyResizable = true; editor.autoresizingMask = .width
         editor.backgroundColor = Style.surface; editor.textContainerInset = NSSize(width: 12, height: 12); editor.isRichText = false
         let editorScroll = NSScrollView(); editorScroll.documentView = editor; editorScroll.hasVerticalScroller = true; editorScroll.borderType = .noBorder
         let editorBox = Surface(Style.surface, border: Style.line, radius: 7); fill(editorScroll, in: editorBox, inset: 1)
         editorBox.heightAnchor.constraint(equalToConstant: 180).isActive = true; add(editorBox, to: form)
-        form.addArrangedSubview(label(t("联系方式 · 选填", "Contact · optional"), size: 13))
-        let contact = NSTextField(); contact.placeholderString = t("邮箱，方便我们与你联系", "Your email address"); contact.font = .systemFont(ofSize: 13)
+        form.addArrangedSubview(hostLabel(t("联系方式 · 选填", "Contact · optional"), .rowTitle))
+        let contact = NSTextField(); contact.placeholderString = t("邮箱，方便我们与你联系", "Your email address"); contact.font = HostTextStyle.body.font
         contact.heightAnchor.constraint(equalToConstant: 36).isActive = true; add(contact, to: form)
         let save = ActionButton(t("保存反馈草稿", "Save feedback draft"), primary: true) { [weak self] in
             guard let self else { return }
@@ -1293,7 +1303,7 @@ final class HostWindow: NSWindow {
                 catch { _ = presentReminder(title: t("无法保存反馈", "Unable to save feedback"), message: error.localizedDescription, primary: t("返回编辑", "Keep editing")) }
             }
         }
-        add(stack([label(t("反馈渠道尚未接入，草稿仅保存到本机。", "Feedback service is not connected. Drafts are saved locally."), size: 12, secondary: true), NSView(), save], vertical: false), to: form)
+        add(stack([hostLabel(t("反馈渠道尚未接入，草稿仅保存到本机。", "Feedback service is not connected. Drafts are saved locally."), .caption), NSView(), save], vertical: false), to: form)
         fill(form, in: card, inset: 26); add(card, to: body)
     }
 }
@@ -1351,14 +1361,14 @@ final class Popup: NSPopUpButton {
     init(_ choices: [(String, String)], selected: String, action: @escaping (String) -> Void) {
         self.choices = choices; callback = action; super.init(frame: .zero, pullsDown: false)
         addItems(withTitles: choices.map { $0.0 }); selectItem(at: choices.firstIndex { $0.1 == selected } ?? 0)
-        target = self; self.action = #selector(changed); isBordered = false; font = .systemFont(ofSize: 13)
+        target = self; self.action = #selector(changed); isBordered = false; font = HostTextStyle.body.font
         widthAnchor.constraint(equalToConstant: 145).isActive = true; heightAnchor.constraint(equalToConstant: 36).isActive = true
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func draw(_ dirtyRect: NSRect) {
         let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 7, yRadius: 7)
         Style.surface.setFill(); path.fill(); Style.line.setStroke(); path.stroke()
-        (titleOfSelectedItem ?? "").draw(at: CGPoint(x: 12, y: (bounds.height - 17) / 2), withAttributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: Style.ink])
+        (titleOfSelectedItem ?? "").draw(at: CGPoint(x: 12, y: (bounds.height - 17) / 2), withAttributes: [.font: HostTextStyle.body.font, .foregroundColor: Style.ink])
         Assets.draw("down", in: CGRect(x: bounds.width - 24, y: (bounds.height - 14) / 2, width: 14, height: 14))
     }
     @objc func changed() { callback(choices[indexOfSelectedItem].1) }

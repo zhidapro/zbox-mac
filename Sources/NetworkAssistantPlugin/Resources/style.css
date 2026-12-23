@@ -4,7 +4,7 @@
   --bg:#f7f9fc; --surface:#fff; --ink:#202938; --muted:#596679; --line:#e7ebf1;
   --blue:#3b7bf8; --soft:#edf3ff; --teal:#279d98; --violet:#8065c7;
   --green:#1cb57a; --good:#178459; --orange:#ec9a44; --gold:#b15a12;
-  font:14px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  font:13px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
 }
 :root[data-theme=dark] {
   color-scheme:dark;
@@ -24,8 +24,8 @@ body {
 main { display:flex; flex-direction:column; height:100vh; min-height:600px; padding:0 22px }
 .body { display:flex; flex:1; flex-direction:column; min-height:0; gap:14px }
 h2,h3,p { margin:0 }
-h2 { font-size:15px; font-weight:620 }
-h3 { font-size:14px }
+h2 { font-size:15px; font-weight:500 }
+h3 { font-size:14px; font-weight:500 }
 small,.muted,.group { font-size:12px; color:var(--muted) }
 .ok { color:var(--good) }
 .issue { color:var(--gold) }
@@ -59,7 +59,7 @@ button.mini { width:21px; height:22px }
 .tools,#actions { gap:10px }
 .tools { height:70px; flex:none }
 .tabs { gap:2px; padding:3px; background:var(--line); border-radius:9px }
-.tabs button { height:30px; border:0; background:none; color:var(--muted); padding:0 16px; font-weight:560; font-size:13.5px }
+.tabs button { height:30px; border:0; background:none; color:var(--muted); padding:0 16px; font-weight:500; font-size:13px }
 .tabs button[aria-pressed=true] { color:var(--link); background:var(--chip); box-shadow:0 1px 3px #20345324; border-radius:6px }
 .privacy { display:flex; position:relative }
 .privacy>button:first-child { border-radius:7px 0 0 7px; padding-right:9px }
@@ -86,12 +86,12 @@ button.mini { width:21px; height:22px }
 .orb { position:absolute; right:0; bottom:0; width:auto; height:100%; aspect-ratio:186/144; z-index:-1; color:var(--orb) }
 .addr h2 { font-size:14px; line-height:22px; gap:8px }
 .addr h2 svg { color:var(--orb) }
-.stat { gap:5px; font-weight:450; font-size:12px; margin-left:6px }
+.stat { gap:5px; font-weight:400; font-size:12px; margin-left:6px }
 .stat:before,.dot { content:""; display:inline-block; width:7px; height:7px; background:var(--green); border-radius:50%; flex:none }
 .stat.issue:before { background:var(--orange) }
 .address { width:100%; min-height:34px }
 .bigip {
-  font-size:clamp(20px,2.65vw,27px); font-weight:640; letter-spacing:-.5px; line-height:1.2;
+  font-size:clamp(20px,2.65vw,27px); font-weight:600; letter-spacing:-.5px; line-height:1.2;
   font-variant-numeric:tabular-nums; -webkit-user-select:text; user-select:text; overflow-wrap:anywhere;
 }
 .local .orb { opacity:.46 }
@@ -104,7 +104,7 @@ button.mini { width:21px; height:22px }
 .sect .text { margin-right:-5px }
 .src,.site { display:grid; align-items:center; font-size:13px; border-top:1px solid var(--rule); gap:7px }
 .src { padding:0 20px; height:37px; grid-template-columns:1.1fr .7fr 1.8fr 1.25fr 1fr 75px }
-.th { background:var(--sub); font-size:12px; color:var(--muted); font-weight:500; height:30px }
+.th { background:var(--sub); font-size:13px; color:var(--muted); font-weight:500; height:30px }
 .num { font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap }
 .cellip { font:13px/1.45 ui-monospace,"SF Mono",Menlo,monospace; min-width:0; white-space:normal; overflow-wrap:anywhere; text-wrap:balance }
 .src .cellip { line-height:1.15 }
@@ -125,7 +125,7 @@ progress::-webkit-progress-bar { background:var(--rule); border-radius:5px }
 progress::-webkit-progress-value { background:var(--bar); border-radius:5px; min-width:2px }
 progress.fast { --bar:var(--green) }
 progress.slow { --bar:var(--orange) }
-.linktitle { font-weight:550; font-size:12px; color:var(--muted); margin-bottom:5px; height:18px }
+.linktitle { font-weight:500; font-size:12px; color:var(--muted); margin-bottom:5px; height:18px }
 .linktitle span { font-weight:400 }
 
 /* Routing results. Preserve a single scrollable row even with many exits. */
@@ -136,13 +136,13 @@ progress.slow { --bar:var(--orange) }
   gap:9px; text-align:left; border-radius:10px; border-color:var(--line); font-weight:400;
 }
 .routecard[aria-pressed=true] { border-color:var(--key); background:color-mix(in srgb,var(--key) 6%,var(--surface)); box-shadow:0 0 0 1px var(--key) }
-.routecard strong { font-weight:620; font-size:15px }
+.routecard strong { font-weight:500; font-size:15px }
 .routecard .cellip { font:600 17px ui-monospace,Menlo,monospace; letter-spacing:-.4px; color:var(--ink) }
 .routecard.IPv6 .cellip { font-size:14px; letter-spacing:0 }
 .routecard.IPv4 .cellip { flex:none }
 .routecards:has(.IPv6) .routecard > .row:last-child { min-height:32px }
 .family {
-  font-size:11px; font-weight:550; flex:none; background:var(--sub); border:1px solid var(--line);
+  font-size:12px; font-weight:500; flex:none; background:var(--sub); border:1px solid var(--line);
   padding:1px 5px; color:var(--muted); border-radius:5px;
 }
 .routecard .dot { width:10px; height:10px; outline:4px solid color-mix(in srgb,var(--key) 12%,transparent); margin:0 5px 0 2px }
@@ -150,11 +150,11 @@ progress.slow { --bar:var(--orange) }
 .routecard .count { font-size:14px; color:var(--ink); font-weight:600 }
 .intro { min-height:101px; padding:10px 21px; gap:15px }
 .intro p { margin-top:5px; color:var(--muted); font-size:13px }
-.intro h2 { font-size:16px }
+.intro h2 { font-size:17px; font-weight:600 }
 .filters { min-height:59px; display:flex; gap:3px; margin:-14px 0 }
 .filters button { font-weight:500; border:0; color:var(--muted); background:transparent; height:29px; padding:0 8px; gap:4px }
 .filters button[aria-pressed=true] { color:var(--link); background:var(--soft) }
-.filters button span { font-size:11px; opacity:.86; font-variant-numeric:tabular-nums }
+.filters button span { font-size:12px; opacity:.86; font-variant-numeric:tabular-nums }
 .filters .bad { color:var(--gold) }
 .filters select { height:31px; padding:0 7px }
 .search { width:166px; margin-left:6px; height:31px; border-radius:7px; background:var(--surface); border:1px solid var(--border); display:flex; align-items:center; gap:6px; padding:0 9px; color:var(--muted); font-size:13px }
@@ -165,7 +165,7 @@ progress.slow { --bar:var(--orange) }
 .site .cellip { font-size:12px; padding:4px 0 }
 .site.th { position:sticky; top:0; z-index:1; min-height:33px; border-top:none }
 .sitename { display:flex; align-items:baseline; gap:9px; overflow:hidden; white-space:nowrap }
-.sitename b { font-weight:530 }
+.sitename b { font-weight:500 }
 .sitename small { color:var(--muted) }
 .site .action { text-align:center }
 .site .action button { margin:auto; padding:0 }
@@ -173,7 +173,7 @@ progress.slow { --bar:var(--orange) }
 
 /* Empty, progress and status states */
 .empty { display:flex; align-items:center; justify-content:center; text-align:center; flex:1; flex-direction:column; gap:13px }
-.empty h2 { font-size:20px }
+.empty h2 { font-size:20px; font-weight:600 }
 .empty p { max-width:500px; color:var(--muted); line-height:1.75; font-size:14px }
 .appicon { display:grid; place-items:center; border-radius:13px; background:var(--soft); width:52px; height:52px; color:var(--blue); flex:none }
 .appicon.issue { color:var(--gold); background:color-mix(in srgb,var(--orange) 14%,transparent) }
@@ -181,7 +181,7 @@ progress.slow { --bar:var(--orange) }
 .destinations { max-width:554px; width:100%; padding:11px 16px; text-align:left; margin:6px 0 2px }
 .targets { font-size:12px; color:var(--muted); display:grid; grid-template-columns:84px 1fr; gap:12px; line-height:1.7; padding:6px 0 }
 .targets+.targets { border-top:1px solid var(--rule) }
-.targets strong { color:var(--ink); font-weight:550 }
+.targets strong { color:var(--ink); font-weight:500 }
 .tiny { min-height:190px }
 #meter { width:270px; margin:8px auto }
 #toast { position:fixed; z-index:80; bottom:54px; left:50%; transform:translateX(-50%); padding:10px 18px; color:#fff; background:#1c2a40ee; border:1px solid #ffffff22; box-shadow:0 6px 24px #03173229; border-radius:9px; font-size:13px; white-space:nowrap }
@@ -203,7 +203,6 @@ footer .ghost { margin-right:-5px }
   .linkrow { grid-template-columns:88px 1fr 64px; gap:8px }
   .cellip { font-size:12px }
   .sitename { gap:4px }
-  .sitename small { font-size:11px }
   footer .extra { display:none }
   footer .ghost { margin-left:auto }
 }

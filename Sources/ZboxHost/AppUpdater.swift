@@ -112,11 +112,11 @@ final class AppUpdater: NSObject, URLSessionDownloadDelegate {
         let panel = NSPanel(contentRect: CGRect(x: 0, y: 0, width: 400, height: 190), styleMask: [.titled], backing: .buffered, defer: false)
         panel.title = t("升级 ZBox", "Update ZBox"); panel.isReleasedWhenClosed = false
         let root = Surface(Style.surface); panel.contentView = root
-        let detail = label(t("正在下载 \(version)…", "Downloading \(version)…"), size: 13, secondary: true); self.detail = detail
+        let detail = hostLabel(t("正在下载 \(version)…", "Downloading \(version)…"), .detail); self.detail = detail
         let progress = NSProgressIndicator(); progress.style = .bar; progress.isIndeterminate = false; progress.maxValue = 1; self.progress = progress
         let cancel = ActionButton(t("取消", "Cancel"), primary: true) { [weak self] in self?.cancelDownload() }; self.cancel = cancel
         cancel.keyEquivalent = "\u{1b}"; cancel.widthAnchor.constraint(equalToConstant: 112).isActive = true; cancel.heightAnchor.constraint(equalToConstant: 32).isActive = true
-        let content = stack([label(t("升级到 ZBox \(version)", "Update to ZBox \(version)"), size: 17, weight: .semibold), detail, progress, stack([NSView(), cancel], vertical: false)], spacing: 8)
+        let content = stack([hostLabel(t("升级到 ZBox \(version)", "Update to ZBox \(version)"), .sectionTitle), detail, progress, stack([NSView(), cancel], vertical: false)], spacing: 8)
         content.setCustomSpacing(20, after: progress); fill(content, in: root, inset: 24)
         progress.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
         content.arrangedSubviews.last?.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true

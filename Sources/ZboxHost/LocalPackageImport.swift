@@ -123,7 +123,7 @@ extension HostWindow {
     }
 
     func localHelp(_ text: String) -> NSTextField {
-        let help = label(text, size: 12, secondary: true)
+        let help = hostLabel(text, .caption)
         help.preferredMaxLayoutWidth = 352
         return help
     }

@@ -19,7 +19,7 @@ private final class StatisticsPicker: NSPopUpButton {
         (window?.firstResponder === self ? Style.blue : Style.controlBorder).setStroke(); path.stroke()
         let text = titleOfSelectedItem ?? ""
         let paragraph = NSMutableParagraphStyle(); paragraph.lineBreakMode = .byTruncatingTail
-        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: Style.ink, .paragraphStyle: paragraph]
+        let attributes: [NSAttributedString.Key: Any] = [.font: HostTextStyle.body.font, .foregroundColor: Style.ink, .paragraphStyle: paragraph]
         let height = (text as NSString).size(withAttributes: attributes).height
         Assets.draw("grid", in: NSRect(x: 12, y: bounds.midY - 8, width: 16, height: 16), color: Style.muted)
         (text as NSString).draw(in: NSRect(x: 37, y: (bounds.height - height) / 2, width: bounds.width - 70, height: height), withAttributes: attributes)
@@ -40,7 +40,7 @@ final class StatisticsPanel: NSStackView {
 }
 
 private final class StatisticsSummary: Surface {
-    private let count = label(""), duration = label(""), lastUsed = label("")
+    private let count = hostLabel(""), duration = hostLabel(""), lastUsed = hostLabel("")
     private let english: Bool
 
     init(english: Bool) {
@@ -51,7 +51,7 @@ private final class StatisticsSummary: Surface {
         lastUsed.toolTip = english ? "Across all time" : "全部历史记录"
         var previous: NSView?
         for (i, value) in [count, duration, lastUsed].enumerated() {
-            let caption = label(titles[i], size: 13, secondary: true)
+            let caption = hostLabel(titles[i], .detail)
             caption.textColor = Style.adaptive(0x5A6881, 0xACBBD3)
             value.lineBreakMode = .byTruncatingTail
             value.maximumNumberOfLines = 1
@@ -85,10 +85,10 @@ private final class StatisticsSummary: Surface {
 
     private func amount(_ text: String, color: NSColor) -> NSAttributedString {
         let result = NSMutableAttributedString(string: text, attributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 28, weight: .semibold), .foregroundColor: color
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 28, weight: .medium), .foregroundColor: color
         ])
         for index in text.indices where !text[index].isNumber {
-            result.addAttributes([.font: NSFont.systemFont(ofSize: 14, weight: .medium), .foregroundColor: Style.secondary],
+            result.addAttributes([.font: HostTextStyle.rowTitle.font, .foregroundColor: Style.secondary],
                                  range: NSRange(index...index, in: text))
         }
         return result
@@ -104,9 +104,9 @@ private final class StatisticsSummary: Surface {
         date.dateFormat = english ? "h:mm a" : "HH:mm"
         let clock = last.map(date.string(from:)) ?? "—"
         let result = NSMutableAttributedString(string: day + clock, attributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 25, weight: .semibold), .foregroundColor: Style.ink
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 24, weight: .medium), .foregroundColor: Style.ink
         ])
-        result.addAttribute(.font, value: NSFont.systemFont(ofSize: 19, weight: .medium), range: NSRange(location: 0, length: day.utf16.count))
+        result.addAttribute(.font, value: HostTextStyle.sectionTitle.font, range: NSRange(location: 0, length: day.utf16.count))
         lastUsed.attributedStringValue = result
     }
 }
@@ -135,11 +135,10 @@ extension HostWindow {
         picker.setAccessibilityLabel(t("筛选轻应用", "Filter light app"))
         picker.widthAnchor.constraint(equalToConstant: 161).isActive = true
         picker.heightAnchor.constraint(equalToConstant: 35).isActive = true
-        let title = label(t("使用统计", "Statistics"), size: 24, weight: .semibold)
+        let title = hostLabel(t("使用统计", "Statistics"), .pageTitle)
         title.maximumNumberOfLines = 1
         title.setContentCompressionResistancePriority(.required, for: .horizontal)
         let ranges = segmented(rangeButtons)
-        for button in rangeButtons { button.font = .systemFont(ofSize: 12.5, weight: .medium) }
         let filters = stack([title, NSView(), ranges, picker], vertical: false, spacing: 12)
         filters.setCustomSpacing(0, after: title)
         filters.heightAnchor.constraint(equalToConstant: 36).isActive = true
@@ -152,9 +151,10 @@ extension HostWindow {
         let plots = charts.enumerated().map { index, chart -> NSView in
             chart.sizingOptions = []
             chart.heightAnchor.constraint(equalToConstant: 154).isActive = true
-            let title = label(index == 1 ? t("使用时长", "Time open") : t("使用次数", "Opens"), size: 14.5, weight: .semibold)
-            let unit = label(index == 1 ? t("（分钟）", " (minutes)") : t("（次）", " (count)"), size: 12.5, secondary: true)
-            let caption = stack([title, unit], vertical: false, spacing: 0)
+            let title = hostLabel(index == 1 ? t("使用时长", "Time open") : t("使用次数", "Opens"), .headline)
+            let unit = hostLabel(index == 1 ? t("（分钟）", " (minutes)") : t("（次）", " (count)"), .detail)
+            let caption = stack([title, unit], vertical: false, spacing: 3)
+            caption.alignment = .firstBaseline
             caption.edgeInsets.left = 4
             caption.heightAnchor.constraint(equalToConstant: 20).isActive = true
             let content = stack([caption, chart], spacing: 9)
@@ -163,22 +163,22 @@ extension HostWindow {
             return content
         }
         add(grid(plots, columns: 2, gap: 35), to: body)
-        let empty = label(t("此时间段暂无使用记录。打开轻应用后，曲线会自动更新。", "No activity in this period. Open a light app to start recording."), size: 12, secondary: true)
-        let error = label("", size: 12, secondary: true)
+        let empty = hostLabel(t("此时间段暂无使用记录。打开轻应用后，曲线会自动更新。", "No activity in this period. Open a light app to start recording."), .caption)
+        let error = hostLabel("", .caption)
         body.addArrangedSubview(empty); body.addArrangedSubview(error)
-        let interval = label("", size: 12.5, secondary: true)
-        let detailTitle = label(t("轻应用使用明细", "Light app usage"), size: 16.5, weight: .semibold)
+        let interval = hostLabel("", .detail)
+        let detailTitle = hostLabel(t("轻应用使用明细", "Light app usage"), .sectionTitle)
         let details = stack([detailTitle, NSView(), IconView("calendar", size: 15), interval], vertical: false, spacing: 6)
         details.heightAnchor.constraint(equalToConstant: 49).isActive = true
         add(details, to: body)
         let table = stack([], spacing: 0)
         let headings = [t("轻应用", "Light app"), t("使用次数", "Opens"), t("使用时长", "Time open"), t("最后使用时间", "Last used")]
-        let headingCells = headings.map { label($0, size: 13.5, weight: .medium, secondary: true) }
+        let headingCells = headings.map { hostLabel($0, .tableHeader) }
         add(listHeader(statisticsRow(headingCells), height: 40), to: table)
         let detailRows = installed.map { id -> (String, (NSView, [NSTextField])) in
             let cells = headings.indices.map { index -> NSTextField in
-                if index == 0 { return label("", size: 14.5, weight: .semibold) }
-                let value = label("", secondary: true)
+                if index == 0 { return hostLabel("", .rowTitle) }
+                let value = hostLabel("", .detail)
                 value.font = .monospacedDigitSystemFont(ofSize: 14, weight: .regular)
                 return value
             }
@@ -399,7 +399,7 @@ private struct UsageChart: View {
             AxisMarks(values: dateTicks) { mark in
                 if let date = mark.as(Date.self) {
                     AxisValueLabel(anchor: .top, collisionResolution: .disabled, verticalSpacing: 10) {
-                        Text(axis.string(from: date)).font(.system(size: 11.5)).monospacedDigit().foregroundStyle(tickColor)
+                        Text(axis.string(from: date)).font(.system(size: HostTextStyle.caption.font.pointSize)).monospacedDigit().foregroundStyle(tickColor)
                     }
                 }
             }
@@ -410,7 +410,7 @@ private struct UsageChart: View {
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: baseline ? [] : [3, 4]))
                     .foregroundStyle(Color(nsColor: Style.adaptive(baseline ? 0xD9E1ED : 0xE1E8F0, 0x364357)))
                 AxisValueLabel(horizontalSpacing: 12)
-                    .font(.system(size: 11.5)).foregroundStyle(tickColor)
+                    .font(.system(size: HostTextStyle.caption.font.pointSize)).foregroundStyle(tickColor)
             }
         }
         .chartXSelection(value: $selectedDate)

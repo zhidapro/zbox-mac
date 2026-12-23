@@ -11,7 +11,7 @@ private final class ClipboardSearchCell: NSSearchFieldCell {
         // AppKit's unfocused placeholder does not use the field editor's text rect.
         searchButtonCell?.draw(withFrame: searchButtonRect(forBounds: rect), in: view)
         let text = NSAttributedString(string: placeholderString ?? "", attributes: [
-            .font: font ?? .systemFont(ofSize: 13), .foregroundColor: NSColor.placeholderTextColor
+            .font: font ?? ZBoxTextStyle.body.font, .foregroundColor: NSColor.placeholderTextColor
         ])
         var frame = searchTextRect(forBounds: rect).insetBy(dx: 2, dy: 0)
         frame.size.height = text.size().height; frame.origin.y = rect.midY - frame.height / 2
@@ -19,7 +19,7 @@ private final class ClipboardSearchCell: NSSearchFieldCell {
     }
     override func searchTextRect(forBounds rect: NSRect) -> NSRect {
         var text = super.searchTextRect(forBounds: rect)
-        let font = font ?? .systemFont(ofSize: 13)
+        let font = font ?? ZBoxTextStyle.body.font
         text.size.height = ceil(font.ascender - font.descender + font.leading)
         text.origin.y = rect.midY - text.height / 2
         return text
@@ -120,7 +120,7 @@ final class ClipboardPanel: NSObject {
     private weak var toolbar: NSView?
     private var searchBox: Surface?
     private lazy var scrollHeight = scroll.heightAnchor.constraint(equalToConstant: 236)
-    private let count = label("", size: 11, secondary: true)
+    private let count = label("", .caption)
     private var tabs: [ActionButton] = []
     private var cards: [Int: ClipboardCard] = [:]
     private var cardSlots: [NSView] = []
@@ -160,7 +160,9 @@ final class ClipboardPanel: NSObject {
         search.cell = ClipboardSearchCell(textCell: "")
         search.isEditable = true; search.isSelectable = true; search.cell?.usesSingleLineMode = true; search.cell?.isScrollable = true
         search.isBordered = false; search.isBezeled = false; search.drawsBackground = false
-        search.focusRingType = .none; search.font = .systemFont(ofSize: 13)
+        search.focusRingType = .none; search.font = ZBoxTextStyle.body.font
+        // Let a wrapped status line use space from the cards, keeping the chosen panel height.
+        scrollHeight.priority = .defaultHigh
         scrollHeight.isActive = true
         scroll.contentView.postsBoundsChangedNotifications = true
         boundsObserver = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main) { [weak self] _ in
@@ -187,7 +189,7 @@ final class ClipboardPanel: NSObject {
         let body = stack([], spacing: 12); body.distribution = .fill; body.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(body)
         NSLayoutConstraint.activate([body.topAnchor.constraint(equalTo: root.topAnchor, constant: 16), body.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16), body.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16), body.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -8)])
         app.content = body
-        let heading = label(app.t("多剪切板", "Clipboard"), size: 17, weight: .semibold)
+        let heading = label(app.t("多剪切板", "Clipboard"), .sectionTitle)
         search.stringValue = app.query; search.placeholderString = app.t("搜索剪贴板历史", "Search clipboard history")
         search.delegate = app; search.sendsSearchStringImmediately = true
         search.setAccessibilityIdentifier("clipboard.search")
@@ -203,7 +205,7 @@ final class ClipboardPanel: NSObject {
         let fieldBox = Surface(Style.surface, border: Style.line, radius: 10); searchBox = fieldBox
         fieldBox.setAccessibilityIdentifier("clipboard.search-box")
         search.removeFromSuperview(); search.translatesAutoresizingMaskIntoConstraints = false; fieldBox.addSubview(search)
-        let shortcut = label("⌘F", size: 11, secondary: true); shortcut.font = .monospacedSystemFont(ofSize: 11, weight: .medium)
+        let shortcut = label("⌘F", .badge); shortcut.textColor = Style.secondary
         let keycap = Surface(Style.canvas, border: Style.line, radius: 4); fill(shortcut, in: keycap, inset: 3)
         keycap.translatesAutoresizingMaskIntoConstraints = false; fieldBox.addSubview(keycap)
         NSLayoutConstraint.activate([
@@ -235,8 +237,9 @@ final class ClipboardPanel: NSObject {
             list.topAnchor.constraint(equalTo: document.topAnchor, constant: 2), list.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -8)
         ])
         body.addArrangedSubview(scroll); scroll.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
-        app.status = label("", size: 11, secondary: true)
+        app.status = label("", .caption)
         app.status.maximumNumberOfLines = 2; app.status.setContentCompressionResistancePriority(.required, for: .vertical)
+        app.status.heightAnchor.constraint(greaterThanOrEqualToConstant: 16).isActive = true
         body.addArrangedSubview(app.status); app.status.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
         window.contentView = root
         if let panel = window as? ClipboardWindow { panel.header = controls; panel.searchBox = fieldBox }
@@ -299,7 +302,7 @@ final class ClipboardPanel: NSObject {
         for (index, tab) in tabs.enumerated() { tab.state = .off; tab.selected = categories[index] == category }
         if items.isEmpty {
             let empty = stack([
-                label(app.query.isEmpty ? app.t("还没有这类内容", "No items yet") : app.t("没有找到匹配内容", "No matching items"), size: 18, weight: .medium),
+                label(app.query.isEmpty ? app.t("还没有这类内容", "No items yet") : app.t("没有找到匹配内容", "No matching items"), .sectionTitle),
                 label(app.query.isEmpty ? app.t("复制文本、图片或文件后，会自动出现在这里。", "Copy text, images or files to see them here.") : app.t("试试其他关键词，或清除搜索。", "Try another keyword or clear your search."), secondary: true)
             ], spacing: 10)
             let container = NSView(); empty.translatesAutoresizingMaskIntoConstraints = false; container.addSubview(empty)
@@ -348,8 +351,8 @@ final class ClipboardPanel: NSObject {
         card.setAccessibilityIdentifier("clipboard.card.\(index)")
         card.choose = { [weak self] in self?.select(index) }
         card.paste = { [weak self] in self?.history.performCopy(record, paste: true) }
-        let type = label(title(record.kind), size: 12, weight: .semibold); type.textColor = Style.link
-        let badge = label(index < 9 ? "\(index + 1)" : "", size: 12, weight: .semibold, secondary: true)
+        let type = label(title(record.kind), .badge); type.textColor = Style.link
+        let badge = label(index < 9 ? "\(index + 1)" : "", .caption)
         badge.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         let appIcon = NSImageView()
         if sourceApps[record.source] == nil {
@@ -377,16 +380,16 @@ final class ClipboardPanel: NSObject {
                 let icon = NSImageView(); icon.image = NSWorkspace.shared.icon(forFile: path); icon.imageScaling = .scaleProportionallyDown
                 icon.heightAnchor.constraint(equalToConstant: 62).isActive = true; body.addArrangedSubview(icon)
             }
-            let preview = label(String(text.prefix(1800)), size: 14); preview.maximumNumberOfLines = record.kind == "files" ? 3 : max(3, Int((scrollHeight.constant - 116) / 20)); preview.lineBreakMode = .byWordWrapping; preview.preferredMaxLayoutWidth = 224
+            let preview = label(String(text.prefix(1800)), .reading); preview.maximumNumberOfLines = record.kind == "files" ? 3 : max(3, Int((scrollHeight.constant - 116) / 20)); preview.lineBreakMode = .byWordWrapping; preview.preferredMaxLayoutWidth = 224
             preview.heightAnchor.constraint(lessThanOrEqualToConstant: max(60, scrollHeight.constant - 116)).isActive = true
             preview.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
             body.addArrangedSubview(preview); body.addArrangedSubview(NSView())
         }
         let source = sourceApps[record.source]?.name ?? record.source
-        let metadata = label(record.kind == "text" ? app.t("\(record.text.count) 个字符", "\(record.text.count) characters") : record.kind == "files" ? app.t("\(record.files.count) 个文件", "\(record.files.count) files") : record.text, size: 11, secondary: true)
+        let metadata = label(record.kind == "text" ? app.t("\(record.text.count) 个字符", "\(record.text.count) characters") : record.kind == "files" ? app.t("\(record.files.count) 个文件", "\(record.files.count) files") : record.text, .caption)
         let actions = stack([metadata, NSView()], vertical: false, spacing: 4); actions.heightAnchor.constraint(equalToConstant: 32).isActive = true; body.addArrangedSubview(actions)
-        let footer = label(source + " · " + relativeTime.localizedString(for: record.date, relativeTo: Date()), size: 10, secondary: true)
-        footer.heightAnchor.constraint(equalToConstant: 14).isActive = true; footer.maximumNumberOfLines = 1; footer.lineBreakMode = .byTruncatingMiddle; body.addArrangedSubview(footer)
+        let footer = label(source + " · " + relativeTime.localizedString(for: record.date, relativeTo: Date()), .caption)
+        footer.maximumNumberOfLines = 1; footer.lineBreakMode = .byTruncatingMiddle; body.addArrangedSubview(footer)
         for view in body.arrangedSubviews { view.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true }
         let menu = NSMenu()
         for (name, action) in [(app.t("粘贴", "Paste"), #selector(pasteSelected)), (app.t("复制", "Copy"), #selector(copySelected)), (app.t("预览", "Preview"), #selector(togglePreview)), (app.t("删除", "Delete"), #selector(deleteSelected))] {
@@ -442,7 +445,7 @@ final class ClipboardPanel: NSObject {
             fill(image, in: controller.view, inset: inset)
         } else {
             let text = NSTextView(); text.isEditable = false; text.isRichText = false; text.drawsBackground = false
-            text.font = .systemFont(ofSize: 14); text.textColor = Style.ink
+            text.font = ZBoxTextStyle.reading.font; text.textColor = Style.ink
             text.string = record.kind == "files" ? record.files.joined(separator: "\n") : record.text
             let scroller = NSScrollView(); scroller.hasVerticalScroller = true; scroller.drawsBackground = false; scroller.documentView = text
             fill(scroller, in: controller.view, inset: 16); controller.view.layoutSubtreeIfNeeded()

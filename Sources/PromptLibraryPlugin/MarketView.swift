@@ -88,10 +88,10 @@ struct MarketView: View {
 
     private var heading: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(t("提示词市场", "Prompt markets")).font(.system(size: 23, weight: .semibold))
+            Text(t("提示词市场", "Prompt markets")).font(ZBoxTextStyle.windowTitle.swiftUIFont)
             Text(t("在浏览器中查看示例，回到这里收录喜欢的提示词并保留来源。",
                    "Explore examples in your browser, then save prompts here with their sources."))
-                .font(.system(size: 13)).foregroundStyle(Color(Style.secondary)).fixedSize(horizontal: false, vertical: true)
+                .font(ZBoxTextStyle.body.swiftUIFont).foregroundStyle(Color(Style.secondary)).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -99,7 +99,7 @@ struct MarketView: View {
         HStack(spacing: 2) {
             ForEach(MarketCategory.allCases, id: \.self) { kind in
                 Button { category = kind } label: {
-                    Text(kind.title(english: english)).font(.system(size: 12.5, weight: category == kind ? .semibold : .regular))
+                    Text(kind.title(english: english)).font(category == kind ? ZBoxTextStyle.control.swiftUIFont : ZBoxTextStyle.body.swiftUIFont)
                         .foregroundStyle(Color(category == kind ? Style.link : Style.secondary))
                         .padding(.horizontal, 10).frame(height: 27)
                         .background(category == kind ? Color(Style.soft) : .clear, in: RoundedRectangle(cornerRadius: 6))
@@ -117,11 +117,11 @@ struct MarketView: View {
             HStack(spacing: 12) {
                 mark(site)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(site.name).font(.system(size: 16, weight: .semibold))
-                    Text(site.label).font(.system(size: 12)).foregroundStyle(Color(Style.muted))
+                    Text(site.name).font(ZBoxTextStyle.headline.swiftUIFont)
+                    Text(site.label).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(Color(Style.muted))
                 }
             }
-            Text(site.summary).font(.system(size: 13)).lineSpacing(3)
+            Text(site.summary).font(ZBoxTextStyle.body.swiftUIFont).lineSpacing(3)
                 .foregroundStyle(Color(Style.secondary)).fixedSize(horizontal: false, vertical: true)
                 .frame(minHeight: 43, alignment: .topLeading)
             HStack {
@@ -145,7 +145,7 @@ struct MarketView: View {
                 }
                 .help(site.url.absoluteString).accessibilityLabel(t("访问 \(site.name) 网站", "Visit \(site.name)"))
                 .accessibilityIdentifier("prompt.market.visit." + site.id)
-            }.font(.system(size: 12.5, weight: .medium))
+            }.font(ZBoxTextStyle.control.swiftUIFont)
         }
         .padding(.horizontal, 20).padding(.vertical, 18)
         .background(Color(Style.surface), in: RoundedRectangle(cornerRadius: 12))

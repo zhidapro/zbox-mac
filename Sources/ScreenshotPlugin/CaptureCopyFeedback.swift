@@ -18,8 +18,8 @@ final class CaptureCopyFeedback {
         panel.isOpaque = false; panel.backgroundColor = .clear
         let surface = Surface(Style.surface, border: Style.line, radius: 8)
         panel.contentView = surface
-        let title = label(english ? "Color copied" : "颜色已复制", size: 13, weight: .medium)
-        let body = label(value, size: 13, secondary: true)
+        let title = label(english ? "Color copied" : "颜色已复制", .control)
+        let body = label(value, .detail)
         for text in [title, body] { text.maximumNumberOfLines = 1; text.cell?.wraps = false }
         let content = stack([title, body], vertical: false, spacing: 8)
         content.edgeInsets = NSEdgeInsets(top: 10, left: 14, bottom: 10, right: 14)

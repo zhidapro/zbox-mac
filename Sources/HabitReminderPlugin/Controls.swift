@@ -15,7 +15,7 @@ struct HabitFieldBorder: ViewModifier {
 struct HabitInputStyle: TextFieldStyle {
     @FocusState private var focused: Bool
     func _body(configuration: TextField<Self._Label>) -> some View {
-        configuration.textFieldStyle(.plain).font(.system(size: 14))
+        configuration.textFieldStyle(.plain).font(ZBoxTextStyle.reading.swiftUIFont)
             .focused($focused).padding(.horizontal, 12).padding(.vertical, 10)
             .frame(minHeight: 42).modifier(HabitFieldBorder(focused: focused))
     }
@@ -34,7 +34,7 @@ struct HabitSelect<Value: Hashable>: View {
             HStack(spacing:10) {
                 Text(current).foregroundStyle(ink(choices.isEmpty ? Style.muted : Style.ink, appearance:appearance)).lineLimit(1).frame(maxWidth:.infinity,alignment:.leading)
                 LineIcon(name:"down").foregroundStyle(ink(Style.secondary,appearance:appearance))
-            }.font(.system(size:14)).padding(.horizontal,12).frame(height:height)
+            }.font(ZBoxTextStyle.reading.swiftUIFont).padding(.horizontal,12).frame(height:height)
                 .contentShape(Rectangle()).modifier(HabitFieldBorder(focused:showing))
         }.buttonStyle(.plain).disabled(choices.isEmpty).accessibilityLabel(title).accessibilityValue(current)
             .popover(isPresented:$showing,arrowEdge:.bottom) {
@@ -45,7 +45,7 @@ struct HabitSelect<Value: Hashable>: View {
                                 HStack(spacing:12) {
                                     Text(choices[index].0).frame(maxWidth:.infinity,alignment:.leading)
                                     if selection == choices[index].1 { LineIcon(name:"check") }
-                                }.font(.system(size:13)).foregroundStyle(ink(selection == choices[index].1 ? Style.accent:Style.ink,appearance:appearance))
+                                }.font(ZBoxTextStyle.body.swiftUIFont).foregroundStyle(ink(selection == choices[index].1 ? Style.accent:Style.ink,appearance:appearance))
                                     .padding(.horizontal,12).frame(minHeight:36).contentShape(Rectangle())
                                     .background(selection == choices[index].1 ? ink(Style.soft,appearance:appearance):.clear).clipShape(RoundedRectangle(cornerRadius:6))
                             }.buttonStyle(.plain)
@@ -66,7 +66,7 @@ struct HabitDateField: View {
         Button { showing.toggle() } label: {
             HStack(spacing: 10) {
                 Text(selection.formatted(.dateTime.year().month(.twoDigits).day(.twoDigits).locale(Locale(identifier: english ? "en_US" : "zh_CN"))))
-                    .font(.system(size: 14)).monospacedDigit().frame(maxWidth: .infinity, alignment: .leading)
+                    .font(ZBoxTextStyle.reading.swiftUIFont).monospacedDigit().frame(maxWidth: .infinity, alignment: .leading)
                 LineIcon(name: "calendar").foregroundStyle(ink(Style.secondary, appearance: appearance))
             }.foregroundStyle(ink(Style.ink, appearance: appearance)).padding(.horizontal, 12).frame(height: 42)
                 .contentShape(Rectangle()).modifier(HabitFieldBorder(focused: showing))
@@ -96,25 +96,25 @@ private struct HabitDateCalendar: View {
     var body: some View {
         VStack(spacing:14) {
             HStack {
-                Text(month.formatted(.dateTime.year().month(.wide).locale(Locale(identifier:english ? "en_US":"zh_CN")))).font(.system(size:15,weight:.semibold))
+                Text(month.formatted(.dateTime.year().month(.wide).locale(Locale(identifier:english ? "en_US":"zh_CN")))).font(ZBoxTextStyle.headline.swiftUIFont)
                 Spacer()
                 Button { month = calendar.date(byAdding:.month,value:-1,to:month)! } label: { LineIcon(name:"left").frame(width:28,height:28) }.buttonStyle(.plain).accessibilityLabel(english ? "Previous month":"上个月")
                 Button { month = calendar.date(byAdding:.month,value:1,to:month)! } label: { LineIcon(name:"right").frame(width:28,height:28) }.buttonStyle(.plain).accessibilityLabel(english ? "Next month":"下个月")
             }
             LazyVGrid(columns:Array(repeating:GridItem(.fixed(32),spacing:4),count:7),spacing:5) {
-                ForEach(-7..<0,id:\.self) { index in Text((english ? ["M","T","W","T","F","S","S"]:["一","二","三","四","五","六","日"])[index+7]).font(.system(size:11)).foregroundStyle(ink(Style.muted,appearance:appearance)).frame(height:22) }
+                ForEach(-7..<0,id:\.self) { index in Text((english ? ["M","T","W","T","F","S","S"]:["一","二","三","四","五","六","日"])[index+7]).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(ink(Style.muted,appearance:appearance)).frame(height:22) }
                 ForEach(0..<count,id:\.self) { index in
                     let date = calendar.date(byAdding:.day,value:index-offset,to:start)!, selected = calendar.isDate(date,inSameDayAs:selection)
                     let disabled = maximum.map { calendar.startOfDay(for:date) > calendar.startOfDay(for:$0) } ?? false
                     Button { choose(date) } label: {
-                        Text(String(calendar.component(.day,from:date))).font(.system(size:13,weight:selected ? .semibold:.regular)).frame(width:32,height:32)
+                        Text(String(calendar.component(.day,from:date))).font(selected ? ZBoxTextStyle.control.swiftUIFont : ZBoxTextStyle.body.swiftUIFont).frame(width:32,height:32)
                             .foregroundStyle(selected ? ink(Style.primaryInk,appearance:appearance):ink(calendar.isDate(date,equalTo:month,toGranularity:.month) ? Style.ink:Style.muted,appearance:appearance))
                             .background(selected ? ink(Style.accent,appearance:appearance):.clear).clipShape(RoundedRectangle(cornerRadius:7))
                     }.buttonStyle(.plain).disabled(disabled).opacity(disabled ? 0.3:1).accessibilityLabel(date.formatted(.dateTime.year().month().day().locale(Locale(identifier:english ? "en_US":"zh_CN"))))
                 }
             }
             Divider()
-            Button(english ? "Today":"回到今天") { choose(min(Date(),maximum ?? Date())) }.buttonStyle(.plain).font(.system(size:12,weight:.medium)).foregroundStyle(ink(Style.accent,appearance:appearance)).frame(maxWidth:.infinity,alignment:.leading)
+            Button(english ? "Today":"回到今天") { choose(min(Date(),maximum ?? Date())) }.buttonStyle(.plain).font(ZBoxTextStyle.control.swiftUIFont).foregroundStyle(ink(Style.accent,appearance:appearance)).frame(maxWidth:.infinity,alignment:.leading)
         }.padding(16).frame(width:280).foregroundStyle(ink(Style.ink,appearance:appearance)).background(ink(Style.surface,appearance:appearance)).onExitCommand { close() }
     }
 }

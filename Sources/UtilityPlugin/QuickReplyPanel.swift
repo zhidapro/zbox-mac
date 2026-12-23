@@ -9,7 +9,7 @@ final class QuickReplyPanel: Surface, NSTableViewDataSource, NSTableViewDelegate
     private let filter = ReplyGroupPicker()
     private let table = NSTableView()
     private let preview = NSTextView()
-    private let previewHeading = label("", size: 12, secondary: true)
+    private let previewHeading = label("", .tableHeader)
     private let empty = label("", secondary: true)
     private var results: [Phrase] = []
     private var group = ""
@@ -33,7 +33,7 @@ final class QuickReplyPanel: Surface, NSTableViewDataSource, NSTableViewDelegate
 
         table.headerView = nil
         table.backgroundColor = .clear
-        table.rowHeight = 48
+        table.rowHeight = 52
         table.intercellSpacing = .zero
         table.focusRingType = .none
         table.target = self
@@ -60,7 +60,7 @@ final class QuickReplyPanel: Surface, NSTableViewDataSource, NSTableViewDelegate
 
         preview.isEditable = false
         preview.isRichText = false
-        preview.font = .systemFont(ofSize: 13)
+        preview.font = ZBoxTextStyle.body.font
         preview.textColor = Style.ink
         preview.drawsBackground = false
         preview.textContainerInset = NSSize(width: 4, height: 4)
@@ -84,7 +84,7 @@ final class QuickReplyPanel: Surface, NSTableViewDataSource, NSTableViewDelegate
         previewBox.heightAnchor.constraint(equalTo: panes.heightAnchor).isActive = true
         list.widthAnchor.constraint(equalTo: previewBox.widthAnchor, multiplier: 0.85).isActive = true
 
-        let status = label("", size: 11, secondary: true)
+        let status = label("", .caption)
         app.status = status
         status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         copyButton = ActionButton(app.t("复制", "Copy")) { [weak self] in self?.useSelection(paste: false) }
@@ -242,15 +242,15 @@ final class QuickReplyPanel: Surface, NSTableViewDataSource, NSTableViewDelegate
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let phrase = results[row]
-        let number = label(row < 9 ? String(row + 1) : "", size: 11, weight: .semibold)
+        let number = label(row < 9 ? String(row + 1) : "", .badge)
         number.alignment = .center
         number.textColor = Style.link
         let badge = Surface(row < 9 ? Style.soft : .clear, radius: 5)
         fill(number, in: badge, inset: 2)
         badge.widthAnchor.constraint(equalToConstant: 22).isActive = true
-        let title = summary(phrase.title, size: 13, weight: .semibold)
+        let title = summary(phrase.title, .rowTitle)
         let groupName = library.groups.first(where: { $0.id == phrase.group })?.name ?? ""
-        let group = summary(groupName, size: 11, secondary: true)
+        let group = summary(groupName, .caption)
         let details = stack([title, group], spacing: 3)
         for item in details.arrangedSubviews { item.widthAnchor.constraint(equalTo: details.widthAnchor).isActive = true }
         let cell = NSTableCellView()
@@ -258,8 +258,8 @@ final class QuickReplyPanel: Surface, NSTableViewDataSource, NSTableViewDelegate
         return cell
     }
 
-    private func summary(_ text: String, size: CGFloat, weight: NSFont.Weight = .regular, secondary: Bool = false) -> NSTextField {
-        let field = label(text, size: size, weight: weight, secondary: secondary)
+    private func summary(_ text: String, _ style: ZBoxTextStyle) -> NSTextField {
+        let field = label(text, style)
         field.maximumNumberOfLines = 1
         field.lineBreakMode = .byTruncatingTail
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

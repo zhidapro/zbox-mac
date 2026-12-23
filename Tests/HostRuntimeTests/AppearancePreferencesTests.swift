@@ -8,6 +8,47 @@ import ToolboxUI
 final class AppearancePreferencesTests: XCTestCase {
     private func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
 
+    func testHomeAndDiscoverNamesFitAtMinimumWidth() throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data("{}".utf8).write(to: root.appendingPathComponent("registry.json"))
+        let host = HostApp()
+        host.runtime = try PluginRuntime(dataRootOverride: root, bundledRoot: root)
+        host.preferences.order = HostTools.defaultOrder
+        for id in host.preferences.order { host.runtime.states[id] = PluginState(installed: true, enabled: true) }
+        let window = HostWindow(host: host)
+        defer { window.close() }
+        window.setContentSize(window.minSize)
+        for language in ["zh-CN", "en"] {
+            host.preferences.language = language
+            window.navigate("home")
+            window.contentView?.layoutSubtreeIfNeeded()
+            let cards = try XCTUnwrap(window.homeResults).subviews.compactMap { $0 as? LauncherTile }
+            XCTAssertEqual(cards.count, HostTools.catalog.count)
+            for card in cards {
+                let fields = descendants(card).compactMap { $0 as? NSTextField }
+                let name = try XCTUnwrap(fields.first { $0.stringValue == card.accessibilityLabel() })
+                let hint = try XCTUnwrap(fields.first { $0 is ShortcutLabel })
+                XCTAssertGreaterThan(try XCTUnwrap(name.font).pointSize, try XCTUnwrap(hint.font).pointSize)
+                for field in [name, hint] {
+                    XCTAssertGreaterThanOrEqual(field.bounds.width, field.intrinsicContentSize.width, field.stringValue)
+                    XCTAssertTrue(card.bounds.contains(field.convert(field.bounds, to: card)), field.stringValue)
+                }
+            }
+            window.navigate("discover")
+            let view = try XCTUnwrap(window.contentView)
+            view.layoutSubtreeIfNeeded()
+            let labels = descendants(view).compactMap { $0 as? NSTextField }
+            for app in HostTools.catalog {
+                let title = language == "en" ? app.english : app.name
+                let name = try XCTUnwrap(labels.first { $0.stringValue == title }, title)
+                XCTAssertGreaterThanOrEqual(name.bounds.width, name.intrinsicContentSize.width, title)
+            }
+        }
+    }
+
     func testDiscoverAndDetailsStatusFollowAppearance() throws {
         _ = NSApplication.shared
         let originalAppearance = NSApp.appearance
@@ -93,6 +134,8 @@ final class AppearancePreferencesTests: XCTestCase {
                     let links = try XCTUnwrap(window.categoryList)
                     for button in links.arrangedSubviews.compactMap({ $0 as? ActionButton }) {
                         button.performClick(nil)
+                        let selectedWidth = (button.title as NSString).size(withAttributes: [.font: try XCTUnwrap(button.font)]).width
+                        XCTAssertLessThanOrEqual(ceil(selectedWidth), button.bounds.width - 49, button.title)
                         XCTAssertEqual(window.selectedSection, button.title)
                         XCTAssertTrue(button.selected)
                         XCTAssertEqual(window.categoryButtons.values.filter(\.selected).count, 1)

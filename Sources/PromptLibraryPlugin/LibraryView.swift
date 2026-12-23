@@ -51,7 +51,7 @@ struct LibraryButton: ButtonStyle {
     var height: CGFloat = 36
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 13, weight: .medium)).lineLimit(1)
+            .font(ZBoxTextStyle.control.swiftUIFont).lineLimit(1)
             .padding(.horizontal, 13).frame(height: height)
             .foregroundStyle(Color(primary ? Style.primaryInk : Style.ink))
             .background(Color(primary ? Style.accent : Style.surface), in: RoundedRectangle(cornerRadius: 8))
@@ -90,10 +90,10 @@ struct LibraryView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(Style.surface)).foregroundStyle(Color(Style.ink))
-        .font(.system(size: 14)).buttonStyle(.plain).tint(Color(Style.accent))
+        .font(ZBoxTextStyle.body.swiftUIFont).buttonStyle(.plain).tint(Color(Style.accent))
         .overlay(alignment: .bottom) {
             if let text = model.notice, model.editor == nil {
-                Text(text).font(.system(size: 13)).foregroundStyle(Color(Style.surface))
+                Text(text).font(ZBoxTextStyle.body.swiftUIFont).foregroundStyle(Color(Style.surface))
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(Color(Style.ink), in: RoundedRectangle(cornerRadius: 10))
                     .padding(.horizontal, 40).padding(.bottom, 82).allowsHitTesting(false)
@@ -139,8 +139,8 @@ struct LibraryView: View {
         return VStack(spacing: 11) {
             Glyph(caption.0, 30).foregroundStyle(Color(Style.link)).frame(width: 56, height: 56)
                 .background(Color(Style.soft), in: RoundedRectangle(cornerRadius: 16)).padding(.bottom, 5)
-            Text(caption.1).font(.system(size: 18, weight: .semibold))
-            Text(caption.2).foregroundStyle(Color(Style.secondary)).font(.system(size: 13)).multilineTextAlignment(.center)
+            Text(caption.1).font(ZBoxTextStyle.sectionTitle.swiftUIFont)
+            Text(caption.2).foregroundStyle(Color(Style.secondary)).font(ZBoxTextStyle.body.swiftUIFont).multilineTextAlignment(.center)
             HStack(spacing: 8) {
                 if filtered {
                     Button(model.t("清除筛选", "Clear filters"), action: model.clearFilters)
@@ -190,7 +190,7 @@ struct Tags: View {
             ForEach(labels, id: \.self) { tag in
                 let chosen = model.tags.contains(tag)
                 Button { model.toggle(tag) } label: {
-                    Text("# " + tag).font(.system(size: 12)).lineLimit(1)
+                    Text("# " + tag).font(ZBoxTextStyle.caption.swiftUIFont).lineLimit(1)
                         .padding(.horizontal, 8).frame(height: 24)
                         .foregroundStyle(Color(chosen ? Style.link : Style.secondary))
                         .background(Color(chosen ? Style.soft : Style.surface), in: RoundedRectangle(cornerRadius: 6))

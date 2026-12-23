@@ -230,25 +230,24 @@ final class HabitApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Observa
         let panel = reminder ?? HabitReminderPanel(contentRect: CGRect(x: 0, y: 0, width: 400, height: 290), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false; panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = true; panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; panel.title = t("习惯提醒", "Habit Reminders")
-        let heading = label(o.habit.name, size: 17, weight: .semibold), body = label(o.habit.note.isEmpty ? t("给自己一点时间，完成这个小习惯。", "Take a moment for this little habit.") : o.habit.note, secondary: true)
+        let heading = label(o.habit.name, .sectionTitle), body = label(o.habit.note.isEmpty ? t("给自己一点时间，完成这个小习惯。", "Take a moment for this little habit.") : o.habit.note, .detail)
         let waiting = (try? HabitSchedule(store: store, preferences: preferences, now: now, calendar: calendar).due.filter { $0.id != id }.count) ?? 0
         let queue = waiting > 0 ? t(" · 还有\(waiting)条待处理", " · \(waiting) more waiting") : ""
-        let hint = label(t("习惯提醒", "Habit Reminders") + " · \(o.time) · \(o.habit.increment.formatted()) \(o.habit.unit)" + queue, size: 11, secondary: true)
+        let hint = label(t("习惯提醒", "Habit Reminders") + " · \(o.time) · \(o.habit.increment.formatted()) \(o.habit.unit)" + queue, .caption)
         let choices = [5, 10, 30, 60].map { minutes -> ActionButton in
             let title = minutes == 60 ? t("1小时", "1 hr") : t("\(minutes)分钟", "\(minutes) min")
             let button = ActionButton(title) { [weak self] in self?.reminderAction(o, "snooze", minutes: minutes) }
-            button.font = .systemFont(ofSize: 12, weight: .regular); button.backgroundTint = Style.canvas
+            button.font = ZBoxTextStyle.badge.font; button.backgroundTint = Style.canvas
             button.toolTip = minutes == 60 ? t("1小时后提醒", "Remind in 1 hour") : t("\(minutes)分钟后提醒", "Remind in \(minutes) minutes")
             button.identifier = NSUserInterfaceItemIdentifier("habit.reminder.snooze.\(minutes)")
             button.widthAnchor.constraint(equalToConstant: 66).isActive = true; button.heightAnchor.constraint(equalToConstant: 26).isActive = true
             return button
         }
-        let later = label(t("稍后提醒", "Later"), size: 12, secondary: true)
+        let later = label(t("稍后提醒", "Later"), .caption)
         later.widthAnchor.constraint(equalToConstant: 56).isActive = true
         let delays = stack([later] + choices, vertical: false, spacing: 8)
         let ignore = ActionButton(t("忽略本次", "Skip this time")) { [weak self] in self?.reminderAction(o, "ignore") }, done = ActionButton(t("立刻完成", "Complete now"), primary: true) { [weak self] in self?.reminderAction(o, "complete") }
         ignore.identifier = NSUserInterfaceItemIdentifier("habit.reminder.ignore"); done.identifier = NSUserInterfaceItemIdentifier("habit.reminder.complete")
-        for button in [ignore, done] { button.font = .systemFont(ofSize: 12, weight: .medium) }
         let actionWidth = max(88, [ignore, done].map { ceil(($0.title as NSString).size(withAttributes: [.font: $0.font!]).width + 24) }.max()!)
         for button in [ignore, done] { button.widthAnchor.constraint(equalToConstant: actionWidth).isActive = true; button.heightAnchor.constraint(equalToConstant: 28).isActive = true }
         let actions = stack([NSView(), ignore, done], vertical: false, spacing: 10)
@@ -273,7 +272,7 @@ final class HabitApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Observa
         let actions = stack([NSView(), later, open], vertical: false, spacing: 10)
         let buttonWidth = ceil(max(112, [later, open].map { $0.intrinsicContentSize.width }.max() ?? 112))
         for b in [later, open] { b.widthAnchor.constraint(equalToConstant: buttonWidth).isActive = true; b.heightAnchor.constraint(equalToConstant: 32).isActive = true }
-        let heading = label(t("有 \(count) 条错过的提醒", "\(count) reminders were missed"), size: 17, weight: .semibold), body = label(t("休眠或安静时段的记录仍然保留，可在日历中补记。", "History is kept across sleep and quiet hours. You can log progress in the calendar."), secondary: true)
+        let heading = label(t("有 \(count) 条错过的提醒", "\(count) reminders were missed"), .sectionTitle), body = label(t("休眠或安静时段的记录仍然保留，可在日历中补记。", "History is kept across sleep and quiet hours. You can log progress in the calendar."), .detail)
         body.preferredMaxLayoutWidth = 352
         let content = stack([heading, body, actions], spacing: 8); content.setCustomSpacing(20, after: body); actions.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true; let surface = HabitReminderPanel.surface(); fill(content, in: surface, inset: 24)
         panel.contentView = surface; panel.setContentSize(CGSize(width: 400, height: content.fittingSize.height + 48)); panel.dismiss = { [weak self] in self?.dismissReminder() }; reminder = panel; placeReminder(panel)

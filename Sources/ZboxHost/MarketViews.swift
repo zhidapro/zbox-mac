@@ -46,7 +46,7 @@ final class MarketViewState {
     }
 
     func progress(_ id: String, fraction: Double) -> NSTextField {
-        let value = label(percentage(fraction), size: 12, weight: .medium)
+        let value = hostLabel(percentage(fraction), .badge)
         value.textColor = Style.link
         value.alignment = .right
         value.widthAnchor.constraint(equalToConstant: 40).isActive = true
@@ -162,12 +162,12 @@ extension HostWindow {
     }
 
     func marketButton(_ name: String, key: String, symbol: String? = nil,
-                      tone: ActionButton.Tone = .text, height: CGFloat = 30, size: CGFloat = 13,
+                      tone: ActionButton.Tone = .text, height: CGFloat = 30,
                       action: @escaping () -> Void) -> ActionButton {
         let button = ActionButton(name, symbol: symbol, action: action)
         button.identifier = NSUserInterfaceItemIdentifier("market." + key)
         button.tone = tone
-        button.font = .systemFont(ofSize: size, weight: .medium)
+        button.font = height == 36 ? HostTextStyle.rowTitle.font : HostTextStyle.control.font
         button.heightAnchor.constraint(equalToConstant: height).isActive = true
         button.glyphSize = height == 36 ? 17 : 16
         button.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -217,8 +217,7 @@ extension HostWindow {
                 installed ? t("更新", "Update") : t("安装", "Install")
             let install = !installed && available
             button = marketButton(title, key: (installed ? "update." : "install.") + id,
-                                  tone: install ? .primary : .text, height: compact ? 26 : 28,
-                                  size: compact ? 12.5 : 13) { [weak self] in
+                                  tone: install ? .primary : .text, height: compact ? 26 : 28) { [weak self] in
                 self?.marketView.updateReport = nil
                 self?.host.market.install(id)
             }
@@ -251,7 +250,7 @@ extension HostWindow {
             self?.navigate(destination)
         }
         open.identifier = NSUserInterfaceItemIdentifier("market.empty." + destination)
-        let group = stack([pictures, label(title, size: 18, weight: .semibold), label(message, secondary: true), open], spacing: 12)
+        let group = stack([pictures, hostLabel(title, .sectionTitle), hostLabel(message, .detail), open], spacing: 12)
         group.alignment = .centerX
         group.setCustomSpacing(22, after: pictures)
         let frame = NSView()
@@ -268,7 +267,7 @@ extension HostWindow {
 
     func addLightAppTile() -> NSView {
         marketButton(t("添加轻应用", "Add light apps"), key: "add", symbol: "plus", tone: .primary,
-                     height: 36, size: 13.5) { [weak self] in
+                     height: 36) { [weak self] in
             self?.navigate("discover")
         }
     }
@@ -277,14 +276,13 @@ extension HostWindow {
         let hint = discover
             ? t("点击轻应用名称查看详情", "Click a light app’s name for details")
             : t("停用后保留轻应用的设置和数据", "Disabling a light app keeps its settings and data")
-        let text = label(hint, size: 12.5, secondary: true)
+        let text = hostLabel(hint, .detail)
         text.textColor = Style.muted
         let info = stack([IconView("info", size: 16, color: Style.muted), text], vertical: false, spacing: 7)
         let bar = stack([info, NSView()], vertical: false, spacing: 24)
         bar.edgeInsets = NSEdgeInsets(top: 0, left: 5, bottom: 0, right: 5)
         func link(_ title: String, symbol: String, page: String) {
-            let button = marketButton(title, key: page, symbol: symbol, tone: .mutedLink,
-                                      size: discover ? 12.5 : 13) { [weak self] in self?.navigate(page) }
+            let button = marketButton(title, key: page, symbol: symbol, tone: .mutedLink) { [weak self] in self?.navigate(page) }
             bar.addArrangedSubview(button)
         }
         if discover {
@@ -307,12 +305,12 @@ extension HostWindow {
         guard !ids.isEmpty else { return nil }
         let list = stack([], spacing: 10)
         for id in ids {
-            let name = label(marketName(id), size: 13, weight: .medium)
+            let name = hostLabel(marketName(id), .control)
             let row = stack([marketIcon(id, size: 30), name], vertical: false, spacing: 12)
             if let fraction = market.progress[id] {
                 row.addArrangedSubview(marketView.progressBar(id, fraction: fraction))
             } else if let error = market.failures[id] {
-                let reason = label(error, size: 12, secondary: true)
+                let reason = hostLabel(error, .caption)
                 reason.maximumNumberOfLines = 2
                 reason.toolTip = error
                 reason.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -356,12 +354,12 @@ extension HostWindow {
         let available = matches.filter { host.runtime.states[$0]?.installed != true }
         marketView.firstSearchMatch = disabled.first ?? available.first
         for (title, items) in [(t("已停用", "Disabled"), disabled), (t("可安装", "Available"), available)] where !items.isEmpty {
-            body.addArrangedSubview(label(title + " · \(items.count)", size: 14, weight: .semibold, secondary: true))
+            body.addArrangedSubview(hostLabel(title + " · \(items.count)", .tableHeader))
             add(marketCards(items), to: body)
         }
         if marketView.firstSearchMatch == nil {
             if hasTiles { body.isHidden = true }
-            else { add(label(t("没有找到相关轻应用，请尝试其他关键词。", "No matching tools. Try another keyword."), secondary: true), to: body) }
+            else { add(hostLabel(t("没有找到相关轻应用，请尝试其他关键词。", "No matching tools. Try another keyword."), .detail), to: body) }
         }
     }
 }

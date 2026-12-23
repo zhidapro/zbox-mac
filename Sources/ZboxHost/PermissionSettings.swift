@@ -55,7 +55,7 @@ extension HostWindow {
             }
             settings.identifier = NSUserInterfaceItemIdentifier("permission.settings." + permission.rawValue)
             settings.tone = .text
-            settings.font = .systemFont(ofSize: 12, weight: .medium)
+            settings.font = HostTextStyle.badge.font
             settings.glyphSize = 14
             permissionButtons[permission] = settings
             let control = stack([settings], spacing: 0)

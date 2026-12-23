@@ -198,7 +198,7 @@ final class RecordingApp: NSObject, NSApplicationDelegate, NSWindowDelegate, SCR
         panel.isReleasedWhenClosed = false; panel.level = .floating; panel.backgroundColor = .clear; panel.isOpaque = false; panel.isMovableByWindowBackground = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         let surface = Surface(Style.surface, border: Style.line, radius: 12)
-        let time = label(t("正在启动…", "Starting…"), size: 13, weight: .medium); timeLabel = time
+        let time = label(t("正在启动…", "Starting…"), .control); timeLabel = time
         let stop = ActionButton(t("停止并保存", "Stop & save"), primary: true) { [weak self] in self?.stopRecording() }
         stop.setAccessibilityIdentifier("recording.stop")
         fill(stack([time, NSView(), stop], vertical: false, spacing: 12), in: surface, inset: 10)
@@ -284,9 +284,9 @@ final class RecordingApp: NSObject, NSApplicationDelegate, NSWindowDelegate, SCR
         panel.delegate = self
         panel.title = t("录屏已保存", "Recording saved"); panel.isReleasedWhenClosed = false; panel.backgroundColor = Style.surface
         panel.escape = { NSApp.terminate(nil) }
-        let name = label(url.lastPathComponent, secondary: true); name.preferredMaxLayoutWidth = 352
+        let name = label(url.lastPathComponent, .detail); name.preferredMaxLayoutWidth = 352
         name.allowsEditingTextAttributes = true; name.isSelectable = true
-        name.attributedStringValue = NSAttributedString(string: url.lastPathComponent, attributes: [.link: url, .font: NSFont.systemFont(ofSize: 13)])
+        name.attributedStringValue = NSAttributedString(string: url.lastPathComponent, attributes: [.link: url, .font: ZBoxTextStyle.detail.font])
         name.toolTip = t("点击文件名播放", "Click the filename to play")
         let reveal = ActionButton(t("在访达中显示", "Show in Finder")) { [weak panel] in
             panel?.orderOut(nil)
@@ -300,7 +300,7 @@ final class RecordingApp: NSObject, NSApplicationDelegate, NSWindowDelegate, SCR
             button.heightAnchor.constraint(equalToConstant: 32).isActive = true
         }
         let actions = stack([NSView(), reveal, done], vertical: false, spacing: 10)
-        let heading = label(t("录屏已保存", "Recording saved"), size: 17, weight: .semibold)
+        let heading = label(t("录屏已保存", "Recording saved"), .sectionTitle)
         let content = stack([heading, name, actions], spacing: 8); content.setCustomSpacing(20, after: name)
         fill(content, in: panel.contentView!, inset: 24)
         for text in [heading, name] {

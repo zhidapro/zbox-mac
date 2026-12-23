@@ -9,7 +9,7 @@ extension HostWindow {
         start.isEnabled = host.runtime.states["official.capture-pin"]?.enabled == true
         pluginRows(t("截屏贴图", "Capture and pin"), [
             (t("截取屏幕区域", "Capture a region"), t("拖动框选，松手后立即生成置顶贴图。", "Drag to select a region. Release to pin it above other windows."), start),
-            (t("移动与缩放", "Move and zoom"), t("拖动图片移动，滚轮缩放；右键可复制图片。", "Drag to move, scroll to zoom; right-click to copy the image."), label(t("原比例显示", "Keep aspect ratio"), size: 12, secondary: true)),
+            (t("移动与缩放", "Move and zoom"), t("拖动图片移动，滚轮缩放；右键可复制图片。", "Drag to move, scroll to zoom; right-click to copy the image."), hostLabel(t("原比例显示", "Keep aspect ratio"), .caption)),
             (t("退出贴图", "Close a pin"), t("贴图获得焦点时按 Esc 关闭，多张贴图可分别关闭。", "Press Esc with the pin focused. Each pin closes separately."), badge("Esc", neutral: true))
         ], to: base)
     }

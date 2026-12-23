@@ -36,7 +36,8 @@ final class CaptureTooltips {
     }
     private func show(_ text: String, below view: NSView) {
         guard let window = view.window, let screen = window.screen else { return }
-        let caption = label(text, size: 11)
+        let caption = label(text, .caption)
+        caption.textColor = Style.ink
         let size = (text as NSString).boundingRect(with: CGSize(width: 300, height: 1000), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: caption.font!]).size
         let width = ceil(size.width) + 20, height = ceil(size.height) + 16
         let source = window.convertToScreen(view.convert(view.bounds, to: nil))

@@ -109,7 +109,7 @@ final class UserModelEditorView: NSView {
     private let store: UserModelStore
     private let allowed: () -> Bool
     private let rerender: () -> Void
-    private let errorLabel = label("", size: 12)
+    private let errorLabel = hostLabel("")
     private var testButton: ActionButton!
     private var fields: [String: NSControl] = [:]
     private var fieldErrors: [String: NSTextField] = [:]
@@ -122,21 +122,21 @@ final class UserModelEditorView: NSView {
         NSLayoutConstraint.activate([content.leadingAnchor.constraint(equalTo: leadingAnchor), content.trailingAnchor.constraint(equalTo: trailingAnchor), content.topAnchor.constraint(equalTo: topAnchor), content.bottomAnchor.constraint(equalTo: bottomAnchor)])
         func add(_ view: NSView, to stack: NSStackView = content) { stack.addArrangedSubview(view); view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
         add(stack([ActionButton(t("返回翻译渠道", "Back to services")) { cancel() }, NSView()], vertical: false, spacing: 10))
-        add(label(editor.original == nil ? t("添加自定义模型", "Add custom model") : t("编辑模型", "Edit model"), size: 19, weight: .semibold))
-        add(label(t("填入连接信息，保存后再选择是否参与翻译。", "Add connection details, then choose whether to use this model."), size: 12, secondary: true))
-        if !allowed() { add(label(modelErrorText("unavailable", english: english), size: 12, secondary: true)) }
+        add(hostLabel(editor.original == nil ? t("添加自定义模型", "Add custom model") : t("编辑模型", "Edit model"), .windowTitle))
+        add(hostLabel(t("填入连接信息，保存后再选择是否参与翻译。", "Add connection details, then choose whether to use this model."), .caption))
+        if !allowed() { add(hostLabel(modelErrorText("unavailable", english: english), .caption)) }
         let surface = Surface(Style.surface, border: Style.line, radius: 9), form = stack([], spacing: 17)
         fill(form, in: surface, inset: 20); add(surface)
         func field(_ key: String, _ title: String, _ control: NSView, hint: String = "", to group: NSStackView = form) {
-            let error = label("", size: 11); error.textColor = .systemRed; error.isHidden = true; fieldErrors[key] = error
-            let parts = stack([label(title, size: 12, weight: .medium), control] + (hint.isEmpty ? [] : [label(hint, size: 11, secondary: true)]) + [error], spacing: 7)
+            let error = hostLabel("", .caption); error.textColor = .systemRed; error.isHidden = true; fieldErrors[key] = error
+            let parts = stack([hostLabel(title, .control), control] + (hint.isEmpty ? [] : [hostLabel(hint, .caption)]) + [error], spacing: 7)
             for item in parts.arrangedSubviews { item.widthAnchor.constraint(equalTo: parts.widthAnchor).isActive = true }
             add(parts, to: group)
             if let control = control as? NSControl { control.setAccessibilityLabel(title); control.identifier = NSUserInterfaceItemIdentifier("model." + key); fields[key] = control }
         }
         func inputBox(_ input: NSTextField, key: String, title: String) -> NSView {
             input.isBezeled = false; input.isBordered = false; input.drawsBackground = false; input.focusRingType = .none
-            input.textColor = Style.ink; input.font = .systemFont(ofSize: 13)
+            input.textColor = Style.ink; input.font = HostTextStyle.body.font
             input.identifier = NSUserInterfaceItemIdentifier("model." + key); input.setAccessibilityLabel(title); fields[key] = input
             let box = Surface(Style.canvas, border: Style.line, radius: 7)
             input.translatesAutoresizingMaskIntoConstraints = false; box.addSubview(input)
@@ -164,7 +164,7 @@ final class UserModelEditorView: NSView {
             editor.changed(); self.rerender()
         }
         text("name", t("显示名称", "Display name"), editor.model.name) { editor.model.name = $0 }
-        field("format", t("接口格式", "API format"), label("OpenAI compatible · Chat Completions", size: 12, secondary: true))
+        field("format", t("接口格式", "API format"), hostLabel("OpenAI compatible · Chat Completions", .caption))
         text("url", t("接口地址", "Endpoint URL"), editor.model.url,
              hint: editor.preset == "bailian" ? t("默认北京地址；其他地域或业务空间请使用控制台地址及对应地域密钥。", "Defaults to Beijing. For other regions or workspaces, use the console endpoint and a key from that region.") : t("完整请求地址，包括 /chat/completions 等路径。", "Use the full request URL, including the /chat/completions path.")) { [weak self] value in
             if editor.model.url != value {

@@ -105,20 +105,20 @@ final class ToolProperties: NSStackView {
         inputs["color"]?.toolTip = tool == "pencil" && style.effect != "plain" ? "特效使用原图颜色，普通画笔可设置颜色" : "标注颜色"
     }
     private func addSlider(_ title: String, key: String, value: Double, range: ClosedRange<Double>) {
-        let valueLabel = label(String(Int(value)), size: 11); values[key] = valueLabel
+        let valueLabel = label(String(Int(value)), .caption); values[key] = valueLabel
         valueLabel.widthAnchor.constraint(equalToConstant: 27).isActive = true
         let slider = NSSlider(value: value, minValue: range.lowerBound, maxValue: range.upperBound, target: self, action: #selector(change(_:)))
         inputs[key] = slider
         slider.identifier = .init(key); slider.isContinuous = true
         slider.setAccessibilityLabel(title); slider.toolTip = title
         slider.widthAnchor.constraint(equalToConstant: 72).isActive = true
-        addArrangedSubview(stack([label(title, size: 11), slider, valueLabel], vertical: false, spacing: 4))
+        addArrangedSubview(stack([label(title, .badge), slider, valueLabel], vertical: false, spacing: 4))
     }
     private func checkbox(_ title: String, key: String, value: Bool) {
         let button = NSButton(checkboxWithTitle: title, target: self, action: #selector(change(_:)))
         inputs[key] = button
         button.toolTip = title
-        button.identifier = .init(key); button.state = value ? .on : .off; button.font = .systemFont(ofSize: 11)
+        button.identifier = .init(key); button.state = value ? .on : .off; button.font = ZBoxTextStyle.badge.font
         addArrangedSubview(button)
     }
     private func popup(_ title: String, key: String, titles: [String], ids: [String]? = nil, selected: String) {
@@ -126,7 +126,7 @@ final class ToolProperties: NSStackView {
         for (index, item) in popup.itemArray.enumerated() { item.representedObject = (ids ?? titles)[index] }
         popup.selectItem(at: (ids ?? titles).firstIndex(of: selected) ?? 0)
         inputs[key] = popup
-        popup.identifier = .init(key); popup.target = self; popup.action = #selector(change(_:)); popup.font = .systemFont(ofSize: 11)
+        popup.identifier = .init(key); popup.target = self; popup.action = #selector(change(_:)); popup.font = ZBoxTextStyle.badge.font
         popup.setAccessibilityLabel(title); popup.toolTip = title
         addArrangedSubview(popup)
     }

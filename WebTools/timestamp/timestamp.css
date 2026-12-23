@@ -3,7 +3,7 @@
   --bg:#f7f9fc; --surface:#fff; --ink:#202938; --muted:#64748b; --line:#e2e8f0; --blue:#3b7bf8; --soft:#edf3ff;
   --good:#12855e; --dot:#21b984; --bad:#bf3a40; --badbg:#fff3f3;
   --mono:ui-monospace,SFMono-Regular,Menlo,Monaco,monospace;
-  font:14px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  font:13px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
   -webkit-font-smoothing:antialiased;
 }
 :root[data-theme=dark] {
@@ -44,7 +44,7 @@ button.plain{border:none;background:none;color:var(--muted);height:28px;padding:
 button.link{color:var(--link)}
 button.square{width:29px;height:29px;padding:0}
 h1,h2,p,pre{margin:0}
-h2{font-size:14px;font-weight:620}
+h2{font-size:14px;font-weight:500}
 small,.status,.batchFooter{font-size:12px;color:var(--muted)}
 .row,.live,.segment,.fieldHead,.current,.entry,.nowLabel,.picker,.sync,.format,.editorHead,.week{display:flex;align-items:center}
 .row{gap:9px}
@@ -60,8 +60,8 @@ small,.status,.batchFooter{font-size:12px;color:var(--muted)}
 #hour,#minute{stroke:var(--ink);stroke-width:4.5}
 #minute{stroke-width:3.3}
 #second{stroke:var(--button);stroke-width:1.55;fill:var(--button)}
-.nowLabel{font-size:13px;gap:11px;font-weight:550;color:var(--muted)}
-#indicator{font-size:12px;color:var(--good);display:inline-flex;align-items:center;gap:5px;font-weight:450}
+.nowLabel{font-size:13px;gap:11px;font-weight:500;color:var(--muted)}
+#indicator{font-size:12px;color:var(--good);display:inline-flex;align-items:center;gap:5px;font-weight:400}
 #indicator:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--dot)}
 #indicator.paused{color:var(--muted)}
 #indicator.paused:before{background:var(--muted)}
@@ -71,7 +71,7 @@ small,.status,.batchFooter{font-size:12px;color:var(--muted)}
 #nowDate{font-size:13px;letter-spacing:.2px;font-variant-numeric:tabular-nums;color:var(--muted);display:flex;align-items:center;gap:10px;white-space:pre;user-select:text;-webkit-user-select:text}
 .liveActions{margin-left:auto}
 .segment{background:var(--track);padding:3px;gap:2px;border-radius:9px;height:36px}
-.segment button{background:none;height:30px;border-radius:6px;padding:0 16px;border:0;color:var(--muted);font-size:13px;font-weight:550}
+.segment button{background:none;height:30px;border-radius:6px;padding:0 16px;border:0;color:var(--muted);font-size:13px;font-weight:500}
 .segment button:hover{background:none}
 .segment button[aria-pressed=true]{color:var(--link);background:var(--selected);box-shadow:0 1px 4px #34486725,0 0 0 .5px #16223808}
 .smallSeg{height:34px;background:var(--track);margin-right:4px}
@@ -86,7 +86,7 @@ small,.status,.batchFooter{font-size:12px;color:var(--muted)}
 .pair{padding:16px 22px 0;display:grid;grid-template-columns:1fr 52px 1fr;align-items:end}
 .half{min-width:0}
 .fieldHead{height:29px;margin-bottom:9px;gap:9px;justify-content:space-between}
-.fieldHead>label:first-child{font-weight:620;font-size:14px}
+.fieldHead>label:first-child{font-weight:500;font-size:14px}
 .picker{position:relative;width:max-content;flex-shrink:0}
 .picker svg{position:absolute;pointer-events:none;right:6px}
 .picker select{appearance:none;-webkit-appearance:none;padding:0 23px 0 9px;height:28px;background:var(--light);border:1px solid var(--line);font-size:12px;font-weight:500;border-radius:6px}
@@ -109,14 +109,14 @@ small,.status,.batchFooter{font-size:12px;color:var(--muted)}
 .format button{margin-right:0}
 #empty{height:148px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5px;font-size:12px;color:var(--muted)}
 .emptyGlyph{background:var(--light);padding:10px;border-radius:50%;margin-bottom:4px}
-#empty strong{font-size:14px;color:var(--ink);font-weight:550}
+#empty strong{font-size:14px;color:var(--ink);font-weight:500}
 .batchBar{padding:0 19px;height:55px;gap:12px;border-bottom:1px solid var(--line)}
 #switch{height:28px;width:32px;padding:0;color:var(--link);background:var(--soft);border:0}
 #switch:hover{box-shadow:0 0 0 1px var(--blue)}
 #sample{font-size:13px}
 .editorGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:1;min-height:0;grid-template-rows:39px minmax(0,1fr)}
-.editorHead{gap:10px;background:var(--light);border-bottom:1px solid var(--line);padding:0 18px;font-size:13px;font-weight:600}
-.editorHead h2{font-size:13px}.editorHead small{font-weight:400}
+.editorHead{gap:10px;background:var(--light);border-bottom:1px solid var(--line);padding:0 18px;font-size:13px;font-weight:500}
+.editorHead small{font-weight:400}
 .editorHead:first-child,.leftEditor{border-right:1px solid var(--line)}
 .leftEditor{display:flex;min-width:0;overflow:hidden}
 .leftEditor:focus-within{box-shadow:0 0 0 1px inset var(--blue)}
@@ -140,7 +140,7 @@ textarea{resize:none;flex:1;height:100%;min-width:0;outline:0!important;padding-
 .zoneSearch input{outline:none;color:var(--ink);padding:0;height:28px;flex:1;min-width:0;font-size:13px}
 #zoneOptions{overflow:auto;max-height:232px;overscroll-behavior:contain}
 #zoneOptions>small{display:block;padding:14px 8px}
-#zoneOptions button{width:100%;height:33px;background:none;border:0;justify-content:flex-start;font-weight:450;gap:8px;padding:0 8px}
+#zoneOptions button{width:100%;height:33px;background:none;border:0;justify-content:flex-start;font-weight:400;gap:8px;padding:0 8px}
 #zoneOptions button>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 #zoneOptions button:hover,#zoneOptions button:focus,#zoneOptions button[aria-pressed=true]{background:var(--soft);color:var(--link)}
 #zoneOptions button:focus{outline-offset:-2px}
@@ -148,7 +148,7 @@ textarea{resize:none;flex:1;height:100%;min-width:0;outline:0!important;padding-
 .monthNav{justify-content:space-between;padding-bottom:4px}
 .prev svg{transform:rotate(180deg)}
 .week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center;justify-items:center}
-.week span{font-size:11px;color:var(--muted);line-height:24px}
+.week span{font-size:12px;color:var(--muted);line-height:24px}
 .week button{font-variant-numeric:tabular-nums;font-size:13px;height:29px;width:30px;padding:0;border:none;border-radius:7px;font-weight:400}
 .week button[aria-pressed=true]{background:var(--button);color:white}
 .week button.other{color:var(--muted);opacity:.65}

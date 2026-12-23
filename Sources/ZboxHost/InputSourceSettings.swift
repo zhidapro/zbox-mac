@@ -32,8 +32,8 @@ extension HostWindow {
         if matches(fallbackTitle + " " + fallbackHint) {
             let panel = Surface(Style.surface, border: Style.line, radius: 9)
             let content = stack([], spacing: 8)
-            add(label(fallbackTitle, size: 14, weight: .semibold), to: content)
-            add(label(fallbackHint, size: 12, secondary: true), to: content)
+            add(hostLabel(fallbackTitle, .rowTitle), to: content)
+            add(hostLabel(fallbackHint, .detail), to: content)
             add(fallback, to: content)
             fallback.setAccessibilityLabel(fallbackTitle)
             fill(content, in: panel, inset: 16); add(panel, to: base)
@@ -42,7 +42,7 @@ extension HostWindow {
             add(notice(t("默认输入法不可用，暂时保持当前输入法。请重新选择。", "The default input source is unavailable. The current source is kept until you choose another.")), to: base)
         }
         if let run = host.runtime.runs[id], run.ready, run.process.isRunning {
-            let status = label("", size: 12, secondary: true); status.isHidden = true; add(status, to: base)
+            let status = hostLabel("", .caption); status.isHidden = true; add(status, to: base)
             run.send(Message("input-source.status")) { [weak self, weak status] reply in
                 guard let self, let status, page == id else { return }
                 let error = reply.values["lastError"] ?? ""
@@ -64,12 +64,12 @@ extension HostWindow {
         let title = t("应用规则", "App rules")
         let addButton = ActionButton(t("添加应用", "Add app"), symbol: "plus", primary: true) { [weak self] in self?.addInputRule() }
         addButton.identifier = NSUserInterfaceItemIdentifier("input-source.rules.add")
-        let section = stack([stack([label(title, size: 14, weight: .semibold), NSView(), addButton], vertical: false, spacing: 10)], spacing: 10)
-        add(label(t("为应用指定输入法。保存后下次切入生效；不会立即改变当前输入法。", "Choose an input source per app. Saved rules apply on the next visit; the current source stays unchanged."), size: 12, secondary: true), to: section)
+        let section = stack([stack([hostLabel(title, .rowTitle), NSView(), addButton], vertical: false, spacing: 10)], spacing: 10)
+        add(hostLabel(t("为应用指定输入法。保存后下次切入生效；不会立即改变当前输入法。", "Choose an input source per app. Saved rules apply on the next visit; the current source stays unchanged."), .caption), to: section)
         let search = searchField(t("搜索应用或输入法", "Search apps or input sources"), value: inputRuleQuery, action: #selector(searchInputRules(_:)))
         // The page-header helper uses a fixed width; this list search must fill its section.
         search.constraints.filter { $0.firstAttribute == .width && $0.secondItem == nil }.forEach { $0.isActive = false }
-        search.font = .systemFont(ofSize: 13); search.controlSize = .regular
+        search.font = HostTextStyle.body.font; search.controlSize = .regular
         search.identifier = NSUserInterfaceItemIdentifier("input-source.rules.search"); search.setAccessibilityLabel(t("搜索应用规则", "Search app rules"))
         let searchContainer = NSView(); fill(search, in: searchContainer, inset: 2); add(searchContainer, to: section)
         let results = stack([], spacing: 6); add(results, to: section)
@@ -116,9 +116,9 @@ extension HostWindow {
     }
 
     private func inputRuleRow(_ rule: InputSourceRule, source: InputSourceInfo?) -> NSView {
-        let name = label(rule.appName, size: 13, weight: .medium)
+        let name = hostLabel(rule.appName, .control)
         let sourceName = source?.name ?? rule.inputSourceName
-        let sourceLabel = label(sourceName + (source == nil ? t("（不可用）", " (unavailable)") : ""), size: 12, secondary: true)
+        let sourceLabel = hostLabel(sourceName + (source == nil ? t("（不可用）", " (unavailable)") : ""), .caption)
         for text in [name, sourceLabel] {
             text.maximumNumberOfLines = 1; text.lineBreakMode = .byTruncatingTail
             text.usesSingleLineMode = true; text.cell?.isScrollable = false
@@ -132,7 +132,7 @@ extension HostWindow {
         let delete = ActionButton(t("删除", "Delete"), symbol: "trash") { [weak self] in self?.deleteInputRule(rule) }
         delete.identifier = NSUserInterfaceItemIdentifier("input-source.rules.delete." + rule.bundleID)
         for button in [edit, delete] {
-            button.font = .systemFont(ofSize: 12, weight: .medium); button.glyphSize = 14
+            button.font = HostTextStyle.badge.font; button.glyphSize = 14
             button.widthAnchor.constraint(equalToConstant: ceil(button.intrinsicContentSize.width)).isActive = true
             button.heightAnchor.constraint(equalToConstant: 28).isActive = true
             button.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -208,7 +208,7 @@ extension HostWindow {
         panel.titleVisibility = .visible; panel.titlebarAppearsTransparent = true
         panel.title = t(isNew ? "添加应用规则" : "修改应用规则", isNew ? "Add app rule" : "Edit app rule"); panel.isReleasedWhenClosed = false
         let root = Surface(Style.surface); panel.contentView = root
-        let validationLabel = label("", size: 11, secondary: true); validationLabel.isHidden = true
+        let validationLabel = hostLabel("", .caption); validationLabel.isHidden = true
         let cancelAction = { [weak self] in
             guard let self else { NSApp.stopModal(withCode: .cancel); return }
             if selected != initial && !presentReminder(title: t("放弃修改？", "Discard changes?"), message: t("当前输入法选择尚未保存。", "Your input source choice has not been saved."), primary: t("继续编辑", "Keep editing"), secondary: t("放弃修改", "Discard changes")) { return }
@@ -238,17 +238,17 @@ extension HostWindow {
         let width = max(112, cancel.intrinsicContentSize.width, save.intrinsicContentSize.width)
         for button in [cancel, save] { button.widthAnchor.constraint(equalToConstant: width).isActive = true; button.heightAnchor.constraint(equalToConstant: 32).isActive = true }
         let actions = stack([NSView(), cancel, save], vertical: false, spacing: 10)
-        let appName = label(rule.appName, size: 15, weight: .semibold)
+        let appName = hostLabel(rule.appName, .headline)
         appName.preferredMaxLayoutWidth = 300
         appName.setContentCompressionResistancePriority(.required, for: .vertical)
         let identity = stack([inputRuleIcon(rule, size: 40), appName], vertical: false, spacing: 12)
         appName.widthAnchor.constraint(equalTo: identity.widthAnchor, constant: -52).isActive = true
-        let sourceTitle = label(t("输入法", "Input source"), size: 13, weight: .medium)
+        let sourceTitle = hostLabel(t("输入法", "Input source"), .control)
         sourceTitle.setContentHuggingPriority(.required, for: .horizontal)
         sourceTitle.setContentCompressionResistancePriority(.required, for: .horizontal)
         let sourceRow = stack([sourceTitle, popup], vertical: false, spacing: 12)
         popup.widthAnchor.constraint(equalTo: sourceRow.widthAnchor, constant: -ceil(sourceTitle.intrinsicContentSize.width) - 12).isActive = true
-        let hint = label(t("下次切入应用时生效。", "Applies the next time you enter this app."), size: 11, secondary: true)
+        let hint = hostLabel(t("下次切入应用时生效。", "Applies the next time you enter this app."), .caption)
         let content = stack([identity, sourceRow, hint, validationLabel, actions], spacing: 8)
         content.setCustomSpacing(20, after: identity)
         content.setCustomSpacing(20, after: hint)
@@ -273,7 +273,7 @@ private final class InputRulePopup: NSPopUpButton {
     init(_ choices: [(String, String)], selected: String, action: @escaping (String) -> Void) {
         self.choices = choices; callback = action; super.init(frame: .zero, pullsDown: false)
         addItems(withTitles: choices.map { $0.0 }); selectItem(at: choices.firstIndex { $0.1 == selected } ?? 0)
-        target = self; self.action = #selector(changed); isBordered = false; font = .systemFont(ofSize: 13)
+        target = self; self.action = #selector(changed); isBordered = false; font = HostTextStyle.body.font
         heightAnchor.constraint(equalToConstant: 36).isActive = true; toolTip = titleOfSelectedItem
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -281,7 +281,7 @@ private final class InputRulePopup: NSPopUpButton {
         let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 7, yRadius: 7)
         Style.surface.setFill(); path.fill(); Style.line.setStroke(); path.stroke()
         let paragraph = NSMutableParagraphStyle(); paragraph.lineBreakMode = .byTruncatingTail
-        (titleOfSelectedItem ?? "").draw(in: CGRect(x: 12, y: (bounds.height - 18) / 2, width: max(0, bounds.width - 42), height: 18), withAttributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: Style.ink, .paragraphStyle: paragraph])
+        (titleOfSelectedItem ?? "").draw(in: CGRect(x: 12, y: (bounds.height - 18) / 2, width: max(0, bounds.width - 42), height: 18), withAttributes: [.font: HostTextStyle.body.font, .foregroundColor: Style.ink, .paragraphStyle: paragraph])
         Assets.draw("down", in: CGRect(x: bounds.width - 24, y: (bounds.height - 14) / 2, width: 14, height: 14))
     }
     @objc private func changed() { guard choices.indices.contains(indexOfSelectedItem) else { return }; toolTip = titleOfSelectedItem; callback(choices[indexOfSelectedItem].1); needsDisplay = true }

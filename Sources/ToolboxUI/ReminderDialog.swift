@@ -22,7 +22,7 @@ public func presentReminder(title: String, message: String, primary: String, sec
     let panel = ReminderPanel(contentRect: CGRect(x: 0, y: 0, width: 400, height: 180), styleMask: [.titled], backing: .buffered, defer: false)
     panel.title = title; panel.isReleasedWhenClosed = false; panel.backgroundColor = Style.surface
     panel.level = .screenSaver
-    let heading = label(title, size: 17, weight: .semibold), body = label(message, secondary: true)
+    let heading = label(title, .sectionTitle), body = label(message, .detail)
     let keep = ActionButton(primary, primary: true) { NSApp.stopModal(withCode: .cancel) }
     var buttons = [keep]
     if let secondary { buttons.insert(ActionButton(secondary) { NSApp.stopModal(withCode: .OK) }, at: 0) }

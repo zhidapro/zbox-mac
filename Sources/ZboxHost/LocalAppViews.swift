@@ -65,7 +65,7 @@ extension HostWindow {
         button.setAccessibilityLabel(button.title)
         button.widthAnchor.constraint(equalToConstant: 24).isActive = true
         button.isEnabled = localInspection?.committing != true
-        let bar = stack([button, label(title, size: 24, weight: .semibold), NSView()], vertical: false, spacing: 12)
+        let bar = stack([button, hostLabel(title, .pageTitle), NSView()], vertical: false, spacing: 12)
         if let extra { bar.addArrangedSubview(extra) }
         bar.heightAnchor.constraint(equalToConstant: 36).isActive = true
         return bar
@@ -73,7 +73,7 @@ extension HostWindow {
 
     private func localFooter(_ text: String, icon: String = "info", buttons: [ActionButton]) -> NSView {
         let foot = NSView(), line = Surface(Style.line)
-        let note = label(text, size: 12, secondary: true)
+        let note = hostLabel(text, .caption)
         note.maximumNumberOfLines = 2
         note.cell?.truncatesLastVisibleLine = true
         note.toolTip = text
@@ -101,7 +101,7 @@ extension HostWindow {
                 image = picture
             } else { image = toolIcon("box", size: 60) }
         } else { image = marketIcon(app.id, size: 60) }
-        let name = label(app.localizedName(localLanguage), size: 21, weight: .semibold)
+        let name = hostLabel(app.localizedName(localLanguage), .windowTitle)
         name.maximumNumberOfLines = 1
         name.lineBreakMode = .byTruncatingTail
         name.toolTip = name.stringValue
@@ -113,7 +113,7 @@ extension HostWindow {
         headline.addArrangedSubview(NSView())
         let words = stack([], spacing: 6)
         add(headline, to: words)
-        let summary = label(app.localizedSummary(localLanguage) ?? app.id, size: 13, secondary: true)
+        let summary = hostLabel(app.localizedSummary(localLanguage) ?? app.id, .detail)
         summary.maximumNumberOfLines = 2
         summary.cell?.truncatesLastVisibleLine = true
         summary.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -123,29 +123,29 @@ extension HostWindow {
 
     private func versionPair(_ current: String, _ next: String, restoring: Bool = false) -> NSView {
         func block(_ title: String, _ value: String, _ color: NSColor) -> NSView {
-            let version = label(value, size: 18, weight: .medium)
+            let version = hostLabel(value, .sectionTitle)
             version.textColor = color
             version.maximumNumberOfLines = 1
             version.lineBreakMode = .byTruncatingTail
             version.toolTip = value
             version.widthAnchor.constraint(lessThanOrEqualToConstant: 150).isActive = true
-            return stack([label(title, size: 12, secondary: true), version], spacing: 5)
+            return stack([hostLabel(title, .caption), version], spacing: 5)
         }
-        return stack([block(t("当前版本", "Current"), current, Style.secondary), label("→", size: 21, secondary: true),
+        return stack([block(t("当前版本", "Current"), current, Style.secondary), hostLabel("→", .subtitle),
                       block(restoring ? t("恢复到", "Restore") : t("更新到", "Update"), next, Style.link)], vertical: false, spacing: 18)
     }
 
     private func identityPanel(_ app: Manifest, size: Int64? = nil) -> NSView {
         func field(_ title: String, _ text: String, warning: Bool = false) -> NSView {
-            let key = label(title, size: 12.5, secondary: true)
+            let key = hostLabel(title, .detail)
             key.widthAnchor.constraint(equalToConstant: localLanguage == "en" ? 97 : 78).isActive = true
-            let value = label(text, size: 13, weight: .medium)
+            let value = hostLabel(text, .control)
             value.isSelectable = true
             value.lineBreakMode = .byCharWrapping
             value.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             let row = stack([key, value], vertical: false, spacing: 8)
             if warning {
-                let status = label(t("身份未验证", "Unverified"), size: 12, weight: .medium)
+                let status = hostLabel(t("身份未验证", "Unverified"), .badge)
                 let color = Style.adaptive(0x95510B, 0xFFCD83)
                 status.textColor = color
                 status.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -179,14 +179,14 @@ extension HostWindow {
     func localBanner(_ text: String, warning: Bool = true) -> NSView {
         let color = warning ? Style.adaptive(0x95510B, 0xFFCD83) : Style.success
         let panel = Surface(warning ? Style.adaptive(0xFFF7E8, 0x423524) : Style.successSoft, radius: 8)
-        let field = label(text, size: 13)
+        let field = hostLabel(text)
         field.textColor = color
         fill(stack([IconView(warning ? "info" : "check", size: 16, color: color), field], vertical: false, spacing: 10), in: panel, inset: 12)
         return panel
     }
 
     private func localHeading(_ text: String, control: NSView? = nil) -> NSView {
-        let row = stack([label(text, size: 16, weight: .semibold), NSView()], vertical: false)
+        let row = stack([hostLabel(text, .sectionTitle), NSView()], vertical: false)
         if let control { row.addArrangedSubview(control) }
         row.edgeInsets.top = 5
         return row
@@ -205,8 +205,8 @@ extension HostWindow {
             let leading = Surface(Style.soft, radius: 8)
             fill(IconView(item.3, size: 17, color: Style.link), in: leading, inset: 9)
             let text = stack([], spacing: 4)
-            add(label(item.0, size: 14, weight: .semibold), to: text)
-            if !item.1.isEmpty { add(label(item.1, size: 12, secondary: true), to: text) }
+            add(hostLabel(item.0, .rowTitle), to: text)
+            if !item.1.isEmpty { add(hostLabel(item.1, .detail), to: text) }
             for line in text.arrangedSubviews {
                 line.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
                 line.setContentCompressionResistancePriority(.required, for: .vertical)
@@ -264,7 +264,7 @@ extension HostWindow {
             body.edgeInsets.top = 80
             body.alignment = .centerX
             body.addArrangedSubview(indicator)
-            body.addArrangedSubview(label(status, size: 16, weight: .medium))
+            body.addArrangedSubview(hostLabel(status, .headline))
             return (localTitle(check, back: "my"), localFooter(file, icon: "box", buttons: review.committing ? [] : [cancel]))
         }
         let app = preview.manifest, id = app.id
@@ -296,7 +296,7 @@ extension HostWindow {
             let info = status + (revoked.isEmpty ? "" : t("更新后关闭", " Access revoked") + " · " + revoked)
             let restore = preview.rollbackVersion.map { t("可恢复至 " + $0, "Can restore " + $0) } ?? t("暂无备份", "No backup")
             add(localHeading(t("更新后保留的内容", "What you keep")), to: body)
-            add(localRows([(t("草稿、设置与快捷键", "Drafts, settings and shortcuts"), info, label(restore, size: 12, secondary: true), "refresh")]), to: body)
+            add(localRows([(t("草稿、设置与快捷键", "Drafts, settings and shortcuts"), info, hostLabel(restore, .caption), "refresh")]), to: body)
         } else if preview.inheritsData {
             add(localBanner(t("检测到上次卸载时保留的数据。请先确认来源，再决定是否沿用。", "Local data from a previous installation was found. Check the source before reusing it.")), to: body)
         }
@@ -310,13 +310,13 @@ extension HostWindow {
                 if !item.toggleable { state = item.scope }
                 else if item.keys.isSubset(of: preview.permissions) { state = t("允许", "Allowed") + " · " + item.scope }
                 else { state = updating ? t("更新后关闭", "Off after update") : t("默认关闭", "Off by default") }
-                return (item.title, item.reason, label(state, size: 12, secondary: true), item.icon)
+                return (item.title, item.reason, hostLabel(state, .caption), item.icon)
             }), to: body)
         } else {
-            add(label(t("未声明额外权限。", "No extra permissions declared."), secondary: true), to: body)
+            add(hostLabel(t("未声明额外权限。", "No extra permissions declared."), .detail), to: body)
         }
         if app.runtime == "web" {
-            add(stack([IconView("shield", size: 15), label(t("无法联网、读取剪贴板或在后台运行。导入后可在设置中管理权限。", "Network, clipboard reading and background execution are unavailable. Manage access in Settings."), size: 12, secondary: true)], vertical: false, spacing: 8), to: body)
+            add(stack([IconView("shield", size: 15), hostLabel(t("无法联网、读取剪贴板或在后台运行。导入后可在设置中管理权限。", "Network, clipboard reading and background execution are unavailable. Manage access in Settings."), .caption)], vertical: false, spacing: 8), to: body)
         }
         let next = repair ? t("继续修复", "Continue repair") : updating ? t("继续更新", "Continue update") : t("继续导入", "Continue import")
         let proceed = marketButton(next, key: "local.continue", symbol: updating ? "refresh" : "download", tone: .primary, height: 36) { [weak self, weak review] in
@@ -337,8 +337,8 @@ extension HostWindow {
     }
 
     private func inspectionResult(_ title: String, text: String, success: Bool = false) -> NSView {
-        let heading = label(title, size: 21, weight: .semibold)
-        let detail = label(text, size: 13, secondary: true)
+        let heading = hostLabel(title, .windowTitle)
+        let detail = hostLabel(text, .detail)
         detail.alignment = .center
         detail.preferredMaxLayoutWidth = 580
         detail.widthAnchor.constraint(lessThanOrEqualToConstant: 580).isActive = true
@@ -363,7 +363,7 @@ extension HostWindow {
                                 (t("保留", "Kept"), after.intersection(before)),
                                 (t("移除", "Removed"), before.subtracting(after))] {
             let text = values.sorted().map { names[$0] ?? $0 }.joined(separator: " · ")
-            let description = label(text.isEmpty ? t("无", "None") : text, size: 13, weight: .medium)
+            let description = hostLabel(text.isEmpty ? t("无", "None") : text, .control)
             description.lineBreakMode = .byCharWrapping
             let line = stack([badge(title, neutral: title != t("新增", "Added")), description, NSView()], vertical: false, spacing: 12)
             line.edgeInsets = NSEdgeInsets(top: 10, left: 18, bottom: 10, right: 18)
@@ -425,7 +425,7 @@ extension HostWindow {
             restore.isEnabled = !busy && backup != nil
             let hint = backup.map { t("恢复到 \($0)，保留当前草稿和使用偏好。", "Restore \($0) and retain current drafts and preferences.") }
                 ?? t("暂无可恢复版本。成功打开后，下次更新会保留此版本。", "Open this version successfully to keep it as a backup when updating.")
-            let control: NSView = backup == nil ? label(t("暂无备份", "No backup"), size: 12, secondary: true) : restore
+            let control: NSView = backup == nil ? hostLabel(t("暂无备份", "No backup"), .caption) : restore
             versions.append((t("恢复上一版本", "Previous version"), hint, control, "refresh"))
         }
         add(localRows(versions), to: body)
@@ -435,12 +435,12 @@ extension HostWindow {
             let granted = host.runtime.localPermissions(id)
             let count = localCapabilities(app, grants: granted).filter { $0.toggleable && $0.keys.isSubset(of: granted) }.count
             add(localRows([(t("仅在本机运行", "Offline only"), t("不支持联网、读取剪贴板或后台运行。", "No network access, clipboard reading or background execution."),
-                            label(t("\(count) 项已允许", "\(count) allowed"), size: 12, secondary: true), "shield")]), to: body)
+                            hostLabel(t("\(count) 项已允许", "\(count) allowed"), .caption), "shield")]), to: body)
         } else { add(localBanner(localNativeWarning), to: body) }
         add(localHeading(t("支持的操作", "Available actions")), to: body)
         for action in app.declaredActions {
             let title = app.actions == nil ? t("打开", "Open") : app.localizedActionTitle(action, language: localLanguage)
-            add(label(title + " · " + (action.requiresUI ? t("需要操作界面", "Requires a window") : t("无需操作界面", "No window required")), size: 13, secondary: true), to: body)
+            add(hostLabel(title + " · " + (action.requiresUI ? t("需要操作界面", "Requires a window") : t("无需操作界面", "No window required")), .detail), to: body)
         }
         let remove = marketButton(t("卸载轻应用", "Uninstall"), key: "local.uninstall") { [weak self] in self?.confirmUninstall(id) }
         let toggle = marketButton(enabled ? t("停用", "Disable") : t("启用", "Enable"), key: "toggle." + id, tone: .standard, height: 36) { [weak self] in
@@ -494,7 +494,7 @@ extension HostWindow {
         }
         if let failure = host.runtime.failures[id] { add(localBanner(failure), to: body) }
         add(localHeading(t("恢复后的变化", "What changes")), to: body)
-        func note(_ text: String) -> NSView { label(text, size: 12, secondary: true) }
+        func note(_ text: String) -> NSView { hostLabel(text, .caption) }
         let enabled = host.runtime.states[id]?.enabled == true
         add(localRows([
             (t("轻应用版本", "App version"), t("将替换当前版本。恢复后请手动打开。", "Replaces the current version. Open it manually after restoring."), note(current + " → " + previous), "refresh"),
@@ -502,7 +502,7 @@ extension HostWindow {
             (t("系统权限", "System permissions"), t("移除旧版不支持的权限，已关闭的权限不会自动开启。", "Unsupported permissions are removed. Disabled permissions stay off."), note(t("不新增授权", "No new grants")), "shield"),
             (t("启停与快捷键", "App status and shortcuts"), t("保留当前启停状态及打开快捷键。", "Keep the app status and assigned shortcut."), note(enabled ? t("已启用", "Enabled") : t("已停用", "Disabled")), "keyboard")
         ]), to: body)
-        add(label(t("已导出的文件不受影响。", "Exported files are unaffected."), size: 12, secondary: true), to: body)
+        add(hostLabel(t("已导出的文件不受影响。", "Exported files are unaffected."), .caption), to: body)
         let restore = marketButton(t("继续恢复", "Continue restore"), key: "local.confirmRestore", symbol: "refresh", tone: .primary, height: 36) { [weak self] in
             self?.confirmLocalRestore(id, version: previous)
         }

@@ -38,10 +38,10 @@ final class CaptureTranslation: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private(set) var panel: NSPanel?
     // Keep first-result wrapping and document sizing synchronous, before the window's next display pass.
     let original = OCRTextView(usingTextLayoutManager: false), translated = OCRTextView(usingTextLayoutManager: false)
-    private let status = label("", size: 12, secondary: true), service = label("", size: 12)
-    private let sourceTitle = label("", weight: .semibold), targetTitle = label("", weight: .semibold)
-    private let detectedLanguage = label("", size: 11, secondary: true)
-    private let count = label("", size: 11, secondary: true)
+    private let status = label("", .caption), service = label("", .badge)
+    private let sourceTitle = label("", .rowTitle), targetTitle = label("", .rowTitle)
+    private let detectedLanguage = label("", .caption)
+    private let count = label("", .caption)
     private let target = NSPopUpButton()
     private var targetWidth: NSLayoutConstraint?
     private var copyWidths: [NSLayoutConstraint] = []
@@ -67,12 +67,12 @@ final class CaptureTranslation: NSObject, NSWindowDelegate, NSTextViewDelegate {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; panel.delegate = self
         panel.contentView = Surface(Style.canvas)
         panel.minSize = CGSize(width: 680, height: 430)
-        target.target = self; target.action = #selector(targetChanged); target.isBordered = false; target.font = .systemFont(ofSize: 12)
+        target.target = self; target.action = #selector(targetChanged); target.isBordered = false; target.font = ZBoxTextStyle.badge.font
         targetWidth = target.widthAnchor.constraint(equalToConstant: 100); targetWidth?.isActive = true
         copyOriginal = ActionButton("") { [weak self] in self?.copy(from: self?.original) }
         copyTranslation = ActionButton("") { [weak self] in self?.copy(from: self?.translated) }
         copyWidths = [copyOriginal!, copyTranslation!].map { button in
-            button.font = .systemFont(ofSize: 12, weight: .medium); button.tone = .text
+            button.font = ZBoxTextStyle.badge.font; button.tone = .text
             button.heightAnchor.constraint(equalToConstant: 26).isActive = true
             let width = button.widthAnchor.constraint(equalToConstant: 68); width.isActive = true; return width
         }
@@ -99,7 +99,7 @@ final class CaptureTranslation: NSObject, NSWindowDelegate, NSTextViewDelegate {
         NSApp.activate(ignoringOtherApps: true); startRecognition()
     }
     private func pane(_ text: OCRTextView, title: NSTextField, accessory: NSView, footer: NSStackView) -> NSView {
-        text.onEscape = { [weak self] in self?.close() }; text.isRichText = false; text.font = .systemFont(ofSize: 15)
+        text.onEscape = { [weak self] in self?.close() }; text.isRichText = false; text.font = ZBoxTextStyle.reading.font
         text.textColor = Style.ink; text.backgroundColor = Style.surface; text.textContainerInset = CGSize(width: 14, height: 14)
         let paragraph = NSMutableParagraphStyle(); paragraph.lineBreakMode = .byWordWrapping
         text.defaultParagraphStyle = paragraph; text.typingAttributes[.paragraphStyle] = paragraph

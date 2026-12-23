@@ -7,13 +7,12 @@ extension HostWindow {
         line(in: header)
         header.heightAnchor.constraint(equalToConstant: page == "welcome" ? 44 : 66).isActive = true
         if page == "welcome" {
-            let caption = label("ZBox", size: 12, secondary: true)
+            let caption = hostLabel("ZBox", .caption)
             caption.translatesAutoresizingMaskIntoConstraints = false; header.addSubview(caption)
             NSLayoutConstraint.activate([caption.centerXAnchor.constraint(equalTo: header.centerXAnchor), caption.centerYAnchor.constraint(equalTo: header.centerYAnchor)])
             return header
         }
-        let name = label("ZBox")
-        name.font = .systemFont(ofSize: 21, weight: .bold)
+        let name = hostLabel("ZBox", .windowTitle)
         let brand = stack([Assets.brand(size: 32), name], vertical: false, spacing: 6)
         let nav = stack([], vertical: false, spacing: 38)
         let active = page.hasPrefix("details:") ? marketView.detailsOrigin :
@@ -22,7 +21,7 @@ extension HostWindow {
             let button = ActionButton(t(zh, en), symbol: icon) { [weak self] in self?.navigate(id) }
             button.identifier = NSUserInterfaceItemIdentifier("host." + id)
             button.tone = .navigation; button.selected = id == active; button.alignment = .center
-            button.font = .systemFont(ofSize: 14.5, weight: id == active ? .semibold : .medium)
+            button.font = .systemFont(ofSize: 15, weight: button.selected ? .medium : .regular)
             button.setAccessibilityValue(button.selected)
             nav.addArrangedSubview(button)
         }
@@ -59,7 +58,7 @@ extension HostWindow {
         let panel = Surface(Style.canvas, radius: 8)
         for button in buttons {
             button.tone = .segment; button.alignment = .center
-            button.font = .systemFont(ofSize: 13, weight: .medium)
+            button.font = HostTextStyle.control.font
         }
         fill(stack(buttons, vertical: false, spacing: 2), in: panel, inset: 3)
         panel.heightAnchor.constraint(equalToConstant: 35).isActive = true
@@ -74,14 +73,14 @@ extension HostWindow {
     }
 
     func homeFooter() -> NSView {
-        let hint = label(t("拖动可调整顺序", "Drag to reorder"), size: 12)
+        let hint = hostLabel(t("拖动可调整顺序", "Drag to reorder"), .detail)
         hint.textColor = Style.muted
         let reorder = stack([IconView("move", size: 15, color: Style.muted), hint], vertical: false, spacing: 8)
         homeReorderHint = reorder
         let row = stack([reorder, NSView()], vertical: false, spacing: 8)
         row.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 5)
         if let binding = host.preferences.shortcuts["host"] {
-            let wake = label(t("唤醒 ZBox", "Open ZBox"), size: 12)
+            let wake = hostLabel(t("唤醒 ZBox", "Open ZBox"), .detail)
             wake.textColor = Style.muted
             row.addArrangedSubview(IconView("keyboard", size: 16, color: Style.muted))
             row.addArrangedSubview(wake)

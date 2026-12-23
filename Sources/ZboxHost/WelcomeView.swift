@@ -79,9 +79,9 @@ extension HostWindow {
         let expanded = welcome.category != nil
         let ids = welcomeIDs
         let chosen = selectedWelcomeIDs
-        let heading = label(t("欢迎使用 ZBox", "Welcome to ZBox"), size: expanded ? 22 : 27, weight: .semibold)
-        let help = label(t("选择你常用的轻应用，之后也可以随时在「发现」中添加。",
-                           "Choose your favorite light apps. You can always add more in Discover."), size: 14, secondary: true)
+        let heading = hostLabel(t("欢迎使用 ZBox", "Welcome to ZBox"), expanded ? .pageTitle : .display)
+        let help = hostLabel(t("选择你常用的轻应用，之后也可以随时在「发现」中添加。",
+                           "Choose your favorite light apps. You can always add more in Discover."), .subtitle)
         let intro = stack([heading, help], spacing: 6)
         intro.alignment = expanded ? .leading : .centerX
         let welcomeTitle = stack([Assets.brand(size: expanded ? 46 : 58), intro], vertical: !expanded, spacing: 9)
@@ -100,7 +100,7 @@ extension HostWindow {
             self?.render()
         }
         changeView.identifier = NSUserInterfaceItemIdentifier("welcome.all")
-        let titlebar = stack([label(title, size: 16, weight: .semibold), NSView(), changeView], vertical: false)
+        let titlebar = stack([hostLabel(title, .sectionTitle), NSView(), changeView], vertical: false)
         let listHeader = stack([], spacing: 10)
         add(titlebar, to: listHeader)
         if let category = welcome.category {
@@ -113,7 +113,7 @@ extension HostWindow {
 
         let content = stack([], spacing: 12)
         if let error = market.catalogError {
-            add(stack([label(error, size: 12, secondary: true), NSView(), refreshMarketButton()], vertical: false), to: content)
+            add(stack([hostLabel(error, .caption), NSView(), refreshMarketButton()], vertical: false), to: content)
         }
         if !welcome.failed.isEmpty {
             let failed = market.ids.filter { welcome.failed.contains($0) }
@@ -183,24 +183,27 @@ extension HostWindow {
         let info = host.market.info(id)
         card.setAccessibilityLabel(name)
         card.identifier = NSUserInterfaceItemIdentifier("welcome.pick." + id)
-        card.toolTip = info?.issue ?? info.map { "\(name) · " + downloadSize($0.bytes) }
         card.isEnabled = !busy && canChoose(id)
         let subtitle: String
         if installed { subtitle = t("已安装", "Installed") }
         else if !canChoose(id) { subtitle = info?.issue ?? t("暂无可用版本", "No release available") }
         else { subtitle = welcomeCaption(item) }
-        let caption = label(subtitle, size: 12, secondary: true)
-        caption.maximumNumberOfLines = 1
-        caption.lineBreakMode = .byTruncatingTail
-        let nameLabel = label(name, size: 14, weight: .semibold)
+        card.toolTip = info?.issue ?? info.map { "\(name) · " + downloadSize($0.bytes) + "\n" + discoverySummary(item) }
+        let caption = hostLabel(subtitle, welcome.category == nil ? .detail : .caption)
+        caption.maximumNumberOfLines = 2
+        caption.lineBreakMode = .byWordWrapping
+        caption.cell?.truncatesLastVisibleLine = true
+        caption.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let nameLabel = hostLabel(name, .headline)
         nameLabel.maximumNumberOfLines = 1
         nameLabel.lineBreakMode = .byTruncatingTail
-        let text = stack([nameLabel, caption], spacing: 3)
-        let content = stack([marketIcon(id, size: 42), text, NSView()], vertical: false, spacing: 10)
+        let text = stack([nameLabel], spacing: 5)
+        add(caption, to: text)
+        let content = stack([marketIcon(id, size: 42), text], vertical: false, spacing: 8)
         content.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(content)
         NSLayoutConstraint.activate([
-            content.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 15),
+            content.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 12),
             content.centerYAnchor.constraint(equalTo: card.centerYAnchor),
             content.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -40),
             card.heightAnchor.constraint(equalToConstant: 80)
@@ -219,14 +222,14 @@ extension HostWindow {
         case "official.json": return t("格式化与校验 JSON", "Format and validate")
         case "official.image-workbench": return t("压缩、裁剪与拼图", "Crop and combine")
         case "official.daily-reminder": return t("定时提醒与打卡", "Track daily habits")
-        default: return discoverySummary(item)
+        default: return marketCaption(item)
         }
     }
 
     private func welcomeActions(_ selected: [String]) -> NSStackView {
         let bytes = selected.reduce(0) { $0 + (host.market.info($1)?.bytes ?? 0) }
-        let total = label(t("已选 \(selected.count) 款", "\(selected.count) selected"), weight: .medium)
-        let size = label(t("预计下载 ", "Download ") + downloadSize(bytes), size: 12, secondary: true)
+        let total = hostLabel(t("已选 \(selected.count) 款", "\(selected.count) selected"), .control)
+        let size = hostLabel(t("预计下载 ", "Download ") + downloadSize(bytes), .caption)
         let text = selected.isEmpty ? t("恢复推荐", "Restore defaults") : t("清空选择", "Clear selection")
         let clear = ActionButton(text) { [weak self] in
             self?.welcome.choices = selected.isEmpty ? nil : []
@@ -252,7 +255,7 @@ extension HostWindow {
         progress.isIndeterminate = false
         progress.minValue = 0
         progress.maxValue = 1
-        let status = label("", weight: .medium)
+        let status = hostLabel("", .control)
         status.setContentCompressionResistancePriority(.required, for: .horizontal)
         status.setContentHuggingPriority(.required, for: .horizontal)
         welcome.status = status

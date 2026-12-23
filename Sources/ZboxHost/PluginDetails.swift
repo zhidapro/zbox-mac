@@ -37,7 +37,7 @@ extension HostWindow {
                 actions.addArrangedSubview(marketAction(id))
             }
         } else {
-            actions.addArrangedSubview(label(t("未安装", "Not installed"), secondary: true))
+            actions.addArrangedSubview(hostLabel(t("未安装", "Not installed"), .detail))
             actions.addArrangedSubview(NSView())
             actions.addArrangedSubview(marketAction(id))
         }
@@ -45,7 +45,7 @@ extension HostWindow {
         if let error = host.market.failures[id] ?? host.runtime.failures[id] { add(notice(error), to: body) }
         if let issue = info?.issue ?? (installed ? nil : host.market.catalogError) { add(notice(issue), to: body) }
         guard let manifest = info?.manifest ?? current else {
-            add(label(pluginIntroduction(id, summary: summary), size: 13), to: body)
+            add(hostLabel(pluginIntroduction(id, summary: summary)), to: body)
             body.addArrangedSubview(refreshMarketButton())
             return
         }
@@ -67,35 +67,40 @@ extension HostWindow {
                 rows.insert((t("已安装版本", "Installed version"), version), at: 0)
             }
         }
-        body.addArrangedSubview(label(t("基本信息", "Basic information"), size: 18, weight: .semibold))
+        func sectionTitle(_ title: String) {
+            let heading = hostLabel(title, .sectionTitle)
+            body.addArrangedSubview(heading)
+            body.setCustomSpacing(12, after: heading)
+        }
+        sectionTitle(t("基本信息", "Basic information"))
         let information = stack([], spacing: 12)
         for (title, value) in rows {
-            let key = label(title, size: 12, secondary: true); key.widthAnchor.constraint(equalToConstant: 150).isActive = true
-            let detail = label(value, size: 13); detail.isSelectable = true
+            let key = hostLabel(title, .detail); key.widthAnchor.constraint(equalToConstant: 150).isActive = true
+            let detail = hostLabel(value); detail.isSelectable = true
             let row = stack([key, detail], vertical: false, spacing: 16); row.alignment = .top
             add(row, to: information)
         }
         let card = Surface(Style.canvas, border: Style.line, radius: 10); fill(information, in: card, inset: 18); add(card, to: body)
         if let info {
             if !info.permissions.isEmpty {
-                body.addArrangedSubview(label(t("权限用途", "Permissions and data use"), size: 18, weight: .semibold))
-                add(label(info.permissions.map(localizedPermission).joined(separator: "\n"), size: 13), to: body)
+                sectionTitle(t("权限用途", "Permissions and data use"))
+                add(hostLabel(info.permissions.map(localizedPermission).joined(separator: "\n")), to: body)
             }
             if !info.notes.isEmpty {
-                body.addArrangedSubview(label(t("更新说明", "Release notes"), size: 18, weight: .semibold))
+                sectionTitle(t("更新说明", "Release notes"))
                 let notes = info.notes == "精简轻应用图标和资源，支持按需安装与独立更新。" ?
                     t(info.notes, "Smaller icons and resources, on-demand installation and independent updates.") : info.notes
-                add(label(notes, size: 13), to: body)
+                add(hostLabel(notes), to: body)
             }
             for url in info.screenshots { addScreenshot(url, title: name, to: body) }
         }
-        body.addArrangedSubview(label(t("详细介绍", "About this app"), size: 18, weight: .semibold))
-        add(label(pluginIntroduction(id, summary: summary), size: 13), to: body)
-        body.addArrangedSubview(label(t("支持的操作", "Available actions"), size: 18, weight: .semibold))
+        sectionTitle(t("详细介绍", "About this app"))
+        add(hostLabel(pluginIntroduction(id, summary: summary)), to: body)
+        sectionTitle(t("支持的操作", "Available actions"))
         for action in manifest.declaredActions {
             let actionTitle = id == "official.input-source" ? (["input-source.start": t("启动自动切换", "Start automatic switching"), "input-source.status": t("查看运行状态", "View status"), "open": t("打开设置", "Open settings")][action.id] ?? action.title) : action.title
             let displayTitle = ["official.sql", "official.timestamp", "official.network-assistant", "official.hot-news", "official.prompt-library"].contains(id) && action.id == "open" ? t(actionTitle, "Open " + name) : actionTitle
-            add(label(displayTitle + " · " + (action.requiresUI ? t("需要操作界面", "Requires an interface") : t("无需操作界面", "Runs without an interface")), size: 13), to: body)
+            add(hostLabel(displayTitle + " · " + (action.requiresUI ? t("需要操作界面", "Requires an interface") : t("无需操作界面", "Runs without an interface"))), to: body)
         }
         add(notice(t("安装后不会自动运行。更新会保留启停状态、设置和个人数据。", "Installation will not launch the app. Updates preserve its enabled state, settings and personal data.")), to: body)
     }

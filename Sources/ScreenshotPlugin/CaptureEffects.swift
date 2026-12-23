@@ -85,10 +85,10 @@ enum CaptureEffectsError: Error { case missingBackground }
 
 final class CaptureEffectsBar: NSStackView {
     private let state: CaptureEffectsState
-    private let radiusLabel = label("圆角", size: 11)
-    private let radius = label("0 px", size: 11, secondary: true)
+    private let radiusLabel = label("圆角", .badge)
+    private let radius = label("0 px", .caption)
     private let slider = NSSlider(value: 0, minValue: 0, maxValue: 200, target: nil, action: nil)
-    private let backgroundLabel = label("背景", size: 11)
+    private let backgroundLabel = label("背景", .badge)
     private let background = NSSwitch()
     private var restore: ActionButton!
     var english = false { didSet { refresh() } }
@@ -104,7 +104,7 @@ final class CaptureEffectsBar: NSStackView {
         slider.widthAnchor.constraint(equalToConstant: 132).isActive = true
         slider.identifier = .init("capture.radius-slider")
         radius.identifier = .init("capture.radius-value"); radius.alignment = .left
-        radius.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        radius.font = .monospacedDigitSystemFont(ofSize: ZBoxTextStyle.caption.font.pointSize, weight: .regular)
         radius.setContentHuggingPriority(.required, for: .horizontal)
         restore = ActionButton("使用默认", symbol: "refresh") { [weak self] in self?.setRadius(nil) }
         restore.iconOnly = true; restore.tone = .ghost; restore.identifier = .init("capture.radius-default")

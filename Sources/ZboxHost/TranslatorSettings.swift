@@ -56,7 +56,7 @@ extension HostWindow {
             let addButton = ActionButton(t("添加模型", "Add model"), symbol: "plus") { [weak self] in self?.editUserModel(id) }
             addButton.identifier = NSUserInterfaceItemIdentifier("model.add"); addButton.isEnabled = models.count < 8
             pluginRows(t("自定义模型", "Custom models"), [(t("大模型翻译", "Model translation"), t("添加自己的接口与模型。已保存 \(models.count) / 8 个。", "Add your own endpoint and model. \(models.count) / 8 saved."), addButton)], to: base)
-            if models.isEmpty { add(label(t("还没有自定义模型。准备好接口地址、模型 ID 和 API Key 后添加。", "No custom models yet. Add an endpoint URL, model ID and API key to get started."), size: 12, secondary: true), to: base) }
+            if models.isEmpty { add(hostLabel(t("还没有自定义模型。准备好接口地址、模型 ID 和 API Key 后添加。", "No custom models yet. Add an endpoint URL, model ID and API key to get started."), .caption), to: base) }
             let selected = Set((settings["channels"] ?? "").split(separator: ",").map(String.init))
             for model in models {
                 let ready = model.authentication == "none" || model.credential.map { PluginCredentials.contains(id, $0) } == true
@@ -75,7 +75,7 @@ extension HostWindow {
                 let host = URL(string: model.url)?.host ?? "", destination = UserModelEndpoint.isLocalHost(host) ? t("本机服务 · ", "Local service · ") + host : host
                 add(rowGroup([(model.name, model.model + "\n" + destination + " · " + status, stack([toggle, edit, remove], vertical: false, spacing: 8))]), to: base)
             }
-            add(label(t("新增模型默认不参与翻译。测试和保存不会发送当前原文。", "New models are not selected automatically. Testing and saving do not send your current text."), size: 11, secondary: true), to: base)
+            add(hostLabel(t("新增模型默认不参与翻译。测试和保存不会发送当前原文。", "New models are not selected automatically. Testing and saving do not send your current text."), .detail), to: base)
             if !(settings["retiredModelCredentials"] ?? "").isEmpty {
                 add(ActionButton(t("重试清理旧密钥", "Retry old key cleanup")) { [weak self] in
                     do { try store.cleanupCredentials(); self?.render() } catch { self?.modelNotice(error) }

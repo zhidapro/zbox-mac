@@ -35,9 +35,9 @@ extension HostWindow {
         let exportTitle = t("导出 JSON 备份", "Export JSON backup")
         let path = (host.runtime.businessRoot(id).path as NSString).abbreviatingWithTildeInPath
         guard matches([group, exportTitle, path, t("已保存的提示词", "Saved prompts")].joined(separator: " ")) else { return }
-        let count = label("", size: 14, weight: .semibold)
+        let count = hostLabel("", .rowTitle)
         count.identifier = NSUserInterfaceItemIdentifier("prompt-library.count")
-        let location = label(path, size: 12, secondary: true)
+        let location = hostLabel(path, .caption)
         location.lineBreakMode = .byCharWrapping
         location.isSelectable = true
         let text = stack([count, location], spacing: 4)

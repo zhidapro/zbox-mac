@@ -16,7 +16,7 @@
   background: var(--surface, #fff);
   color: var(--ink, #202938);
   box-shadow: 0 3px 14px rgb(23 35 52 / 15%);
-  font: 550 14px/20px -apple-system, BlinkMacSystemFont, sans-serif;
+  font: 500 13px/20px -apple-system, BlinkMacSystemFont, sans-serif;
   overflow-wrap: anywhere;
   pointer-events: none;
 }

@@ -85,7 +85,7 @@ final class CaptureEditor: NSView, NSTextViewDelegate {
     private let toolbar = NSStackView()
     private var toolButtons: [String: ActionButton] = [:]
     private let hint = Surface(Style.color(0x243956).withAlphaComponent(0.9), radius: 7)
-    private let hintText = label("", size: 11)
+    private let hintText = label("", .caption)
     override var acceptsFirstResponder: Bool { true }
 
     init(display: CapturedDisplay, effects: CaptureEffectsState = CaptureEffectsState(), stylesURL: URL? = ProcessInfo.processInfo.environment["TOOLBOX_WINDOW_STATE_DIRECTORY"].map { URL(fileURLWithPath: $0).deletingLastPathComponent().appendingPathComponent("annotation-styles.json") }) {
@@ -140,7 +140,7 @@ final class CaptureEditor: NSView, NSTextViewDelegate {
             let button = ActionButton(title, symbol: action == "save" ? "download" : action, primary: action == "copy") { [weak self] in self?.finish(action) }
             button.iconOnly = true; button.toolTip = action == "copy" ? "复制后关闭" : title
             if action != "copy" { button.tone = .chip }
-            button.font = .systemFont(ofSize: 11, weight: .medium); toolbar.addArrangedSubview(button)
+            toolbar.addArrangedSubview(button)
         }
         let delete = ActionButton("删除标记", symbol: "trash") { [weak self] in self?.deleteSelectedAnnotation() }
         delete.iconOnly = true; delete.tone = .standard; delete.toolTip = "删除选中的标记（Delete）"
@@ -158,9 +158,8 @@ final class CaptureEditor: NSView, NSTextViewDelegate {
         properties.onChange = { [weak self] style in self?.applyStyle(style) }
         properties.isHidden = true; refreshHistory()
         hint.identifier = NSUserInterfaceItemIdentifier("capture-hint")
-        hintText.textColor = .white; hintText.usesSingleLineMode = true
-        hintText.maximumNumberOfLines = 1; hintText.cell?.wraps = false
-        hintText.lineBreakMode = .byTruncatingTail
+        hintText.textColor = .white
+        hintText.lineBreakMode = .byWordWrapping
         hintClose.identifier = .init("capture.hide-hint")
         hintClose.closeHint = { [weak self] in self?.onHideHint?() }
         hint.addSubview(hintClose)
@@ -197,9 +196,12 @@ final class CaptureEditor: NSView, NSTextViewDelegate {
         hintClose.setAccessibilityLabel(english ? "Hide hints" : "关闭提示条")
         hint.isHidden = longCapture != nil || !magnifier.isHidden || (!pinOnSelection && !effects.settings.showToolbarHint)
         let closeWidth: CGFloat = pinOnSelection ? 0 : 28
-        let naturalWidth = ceil((hintText.stringValue as NSString).size(withAttributes: [.font: hintText.font!]).width) + 4
-        let textWidth = min(naturalWidth, bounds.width - 40 - closeWidth)
-        let textHeight = ceil(hintText.font!.ascender - hintText.font!.descender) + 2
+        let availableWidth = max(1, bounds.width - 44 - closeWidth)
+        let measured = (hintText.stringValue as NSString).boundingRect(
+            with: CGSize(width: availableWidth, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: hintText.font!])
+        let textWidth = min(ceil(measured.width), availableWidth) + 4
+        let textHeight = ceil(measured.height) + 2
         let hintSize = CGSize(width: textWidth + 24 + closeWidth, height: max(26, textHeight + 12))
         let activeProperties: NSView? = !effectsBar.isHidden ? effectsBar : (!properties.isHidden ? properties : nil)
         let propertyWidth = min(activeProperties?.fittingSize.width ?? 0, bounds.width - 16)

@@ -59,7 +59,7 @@ extension HostApp {
         let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.drawsBackground = false
         document.translatesAutoresizingMaskIntoConstraints = false; fill(list, in: document, inset: 16); scroll.documentView = document
         document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor).isActive = true; fill(scroll, in: root)
-        if rows.isEmpty { list.addArrangedSubview(label(context["language"] == "en" ? "No items yet" : "暂无记录", secondary: true)) }
+        if rows.isEmpty { list.addArrangedSubview(hostLabel(context["language"] == "en" ? "No items yet" : "暂无记录", .detail)) }
         for (title, action) in rows {
             let button = ActionButton(title) { [weak panel] in panel?.orderOut(nil); action() }
             button.alignment = .left; button.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true; list.addArrangedSubview(button)

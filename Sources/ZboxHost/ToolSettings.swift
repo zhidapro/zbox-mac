@@ -68,7 +68,7 @@ extension HostWindow {
             (timeoutTitle, t("超过设定时间后，可单独重试失败的项目。", "You can retry individual checks that time out."), timeout)
         ], to: base)
         let privacy = t("检测时会访问第三方服务，查询归属地时会将公网 IP 发给 IP.SB。关闭窗口后清除本次检测结果。", "Checks contact third-party services. Location lookups send the public IP to IP.SB. Closing the window clears the results.")
-        if matches(privacy) { add(label(privacy, size: 12, secondary: true), to: base) }
+        if matches(privacy) { add(hostLabel(privacy, .detail), to: base) }
     }
 
     func notesExportSettings(to base: NSStackView) {
@@ -99,7 +99,7 @@ extension HostWindow {
             open.isEnabled = false
             open.tone = .standard
         }
-        let usage: NSView = id == "official.switch" ? label(t("应用独立快捷键", "Per-app shortcuts"), size: 12, secondary: true) : open
+        let usage: NSView = id == "official.switch" ? hostLabel(t("应用独立快捷键", "Per-app shortcuts"), .caption) : open
         pluginRows(t("使用方式", "Usage"), [(t("使用方式", "Usage"), description, usage)], to: base)
         if id == "official.layout" {
             pluginRows(t("绿色按钮菜单", "Green button menu"), [

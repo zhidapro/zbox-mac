@@ -36,13 +36,13 @@ final class TransportButton: NSButton {
     }
 }
 final class RecorderView: NSView {
-    let time = label("00:00.00", size: 62), subtitle = label("", size: 12, secondary: true)
-    let wave = LevelView(), sourceLabel = label("", size: 11, secondary: true)
+    let time = label("00:00.00", size: 62), subtitle = label("", .caption)
+    let wave = LevelView(), sourceLabel = label("", .tableHeader)
     let source = NSSegmentedControl(labels: [], trackingMode: .selectOne, target: nil, action: nil)
-    let device = label("", size: 11, secondary: true)
+    let device = label("", .caption)
     let start = TransportButton("●", primary: true), pause = TransportButton("Ⅱ"), stop = TransportButton("■")
-    let startLabel = label("", size: 11, secondary: true), pauseLabel = label("", size: 11, secondary: true), stopLabel = label("", size: 11, secondary: true)
-    let meter = label("−60 dB", size: 9, secondary: true), meterEnd = label("0 dB", size: 9, secondary: true)
+    let startLabel = label("", .caption), pauseLabel = label("", .caption), stopLabel = label("", .caption)
+    let meter = label("−60 dB", .caption), meterEnd = label("0 dB", .caption)
     var sourceChanged: ((String) -> Void)?
     var retrySave: (() -> Void)?
     lazy var retry = ActionButton("") { [weak self] in self?.retrySave?() }
@@ -52,6 +52,8 @@ final class RecorderView: NSView {
         time.font = .monospacedDigitSystemFont(ofSize: 62, weight: .regular)
         [time, subtitle].forEach { $0.isEditable = false; $0.isSelectable = false; $0.focusRingType = .none }
         [time, subtitle, device, startLabel, pauseLabel, stopLabel].forEach { $0.alignment = .center }
+        meterEnd.alignment = .right
+        source.font = ZBoxTextStyle.control.font
         source.segmentCount = 3; source.target = self; source.action = #selector(selectSource)
         source.setAccessibilityIdentifier("recorder.source")
         start.setAccessibilityIdentifier("recorder.start"); pause.setAccessibilityIdentifier("recorder.pause-toggle"); stop.setAccessibilityIdentifier("recorder.stop")
@@ -67,12 +69,12 @@ final class RecorderView: NSView {
         time.frame = CGRect(x: 20, y: 48, width: width - 40, height: 80)
         subtitle.frame = CGRect(x: 28, y: 130, width: inner, height: 38)
         wave.frame = CGRect(x: 28, y: 166, width: inner, height: 56)
-        meter.frame = CGRect(x: 28, y: 228, width: 50, height: 16)
-        meterEnd.frame = CGRect(x: width - 58, y: 228, width: 30, height: 16)
+        meter.frame = CGRect(x: 28, y: 228, width: 60, height: 18)
+        meterEnd.frame = CGRect(x: width - 78, y: 228, width: 50, height: 18)
         sourceLabel.frame = CGRect(x: 28, y: 254, width: inner, height: 20)
         source.frame = CGRect(x: 28, y: 278, width: inner, height: 32)
         for i in 0..<3 { source.setWidth((inner - 8) / 3, forSegment: i) }
-        device.frame = CGRect(x: 28, y: 314, width: inner, height: 30)
+        device.frame = CGRect(x: 28, y: 314, width: inner, height: 34)
         for (i, control) in [start, pause, stop].enumerated() {
             let x = width / 2 + CGFloat(i - 1) * 110 - 30
             control.frame = CGRect(x: x, y: 350, width: 60, height: 60)

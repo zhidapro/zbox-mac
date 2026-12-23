@@ -169,13 +169,13 @@ public final class ActionButton: NSButton {
         invoke = action; glyph = symbol; tone = primary ? .primary : .standard
         super.init(frame: .zero)
         self.title = title; target = self; self.action = #selector(performAction)
-        isBordered = false; font = .systemFont(ofSize: 13, weight: .medium); focusRingType = .none
+        isBordered = false; font = ZBoxTextStyle.control.font; focusRingType = .none
         setAccessibilityLabel(title); setButtonType(.momentaryPushIn)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     @objc private func performAction() { invoke() }
     public override var intrinsicContentSize: NSSize {
-        let text = (title as NSString).size(withAttributes: [.font: font ?? NSFont.systemFont(ofSize: 13)]).width
+        let text = (title as NSString).size(withAttributes: [.font: font ?? ZBoxTextStyle.control.font]).width
         if tone == .navigation { return NSSize(width: ceil(text) + 25, height: 66) }
         if tone == .segment { return NSSize(width: ceil(text) + 24, height: 29) }
         return NSSize(width: iconOnly ? 34 : text + (glyph == nil ? 0 : 25) + ((tone == .text || tone == .mutedLink) ? 0 : 28), height: (tone == .text || tone == .mutedLink) ? 28 : 36)
@@ -212,7 +212,7 @@ public final class ActionButton: NSButton {
         else if (nav || tone == .ghost) && active { Style.soft.setFill(); path.fill() }
         else if tone == .standard || hovering || isHighlighted { (hovering || isHighlighted ? Style.canvas : Style.surface).setFill(); path.fill() }
         if tone == .standard || window?.firstResponder === self { Style.controlBorder.setStroke(); path.stroke() }
-        let font = self.font ?? .systemFont(ofSize: 13, weight: .medium)
+        let font = self.font ?? ZBoxTextStyle.control.font
         let textSize = (title as NSString).size(withAttributes: [.font: font])
         let total = iconOnly ? glyphSize : textSize.width + (glyph == nil ? 0 : 25)
         let left = !iconOnly && (tone == .category || alignment == .left) ? 12 : (bounds.width - total) / 2
@@ -229,11 +229,7 @@ public final class ActionButton: NSButton {
 }
 
 public func label(_ text: String, size: CGFloat = 13, weight: NSFont.Weight = .regular, secondary: Bool = false) -> NSTextField {
-    let view = NSTextField(wrappingLabelWithString: text)
-    let face = weight == .regular ? "Regular" : weight == .medium ? "Medium" : "Semibold"
-    view.font = NSFont(name: "PingFangSC-" + face, size: size) ?? .systemFont(ofSize: size, weight: weight)
-    view.textColor = secondary ? Style.secondary : Style.ink
-    return view
+    label(text, ZBoxTextStyle(size, weight, color: secondary ? Style.secondary : Style.ink))
 }
 public func stack(_ views: [NSView], vertical: Bool = true, spacing: CGFloat = 16) -> NSStackView {
     let view = NSStackView(views: views)
@@ -327,7 +323,7 @@ private final class UniformSearchCell: NSSearchFieldCell {
     override func searchButtonRect(forBounds rect: NSRect) -> NSRect { super.searchButtonRect(forBounds: rect.insetBy(dx: 7, dy: 0)) }
     override func searchTextRect(forBounds rect: NSRect) -> NSRect {
         var text = super.searchTextRect(forBounds: rect.insetBy(dx: 7, dy: 0))
-        let font = font ?? .systemFont(ofSize: 13)
+        let font = font ?? ZBoxTextStyle.body.font
         text.size.height = ceil(font.ascender - font.descender + font.leading)
         text.origin.y = rect.midY - text.height / 2
         return text
@@ -335,7 +331,7 @@ private final class UniformSearchCell: NSSearchFieldCell {
     override func drawInterior(withFrame rect: NSRect, in view: NSView) {
         guard stringValue.isEmpty, (view as? NSTextField)?.currentEditor() == nil else { super.drawInterior(withFrame: rect, in: view); return }
         Assets.draw("search", in: CGRect(x: 12, y: rect.midY - 9, width: 18, height: 18), color: Style.muted)
-        let text = NSAttributedString(string: placeholderString ?? "", attributes: [.font: font ?? .systemFont(ofSize: 13), .foregroundColor: Style.adaptive(0x8792A3, 0x9AA8BB)])
+        let text = NSAttributedString(string: placeholderString ?? "", attributes: [.font: font ?? ZBoxTextStyle.body.font, .foregroundColor: Style.adaptive(0x8792A3, 0x9AA8BB)])
         var frame = searchTextRect(forBounds: rect); frame.size.height = text.size().height; frame.origin.y = rect.midY - frame.height / 2
         frame.origin.x = 38; frame.size.width = max(0, rect.width - 50)
         text.draw(in: frame)

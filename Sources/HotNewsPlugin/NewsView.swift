@@ -78,7 +78,7 @@ struct NewsView: View {
             }
         }
         .padding(.horizontal, 22).padding(.top, 12).padding(.bottom, 22)
-        .foregroundStyle(Color(Style.ink)).font(.system(size: 14)).buttonStyle(.plain)
+        .foregroundStyle(Color(Style.ink)).font(ZBoxTextStyle.reading.swiftUIFont).buttonStyle(.plain)
         .tint(Color(Style.accent))
         .background(Color(Style.adaptive(0xF7F9FC, 0x18212E)))
         .onChange(of: searching) { _, new in model.focusSearch = new }
@@ -99,7 +99,7 @@ struct NewsView: View {
             Spacer()
             actions()
         }
-        .font(.system(size: 12)).padding(.horizontal, 12).padding(.vertical, 8)
+        .font(ZBoxTextStyle.caption.swiftUIFont).padding(.horizontal, 12).padding(.vertical, 8)
         .foregroundStyle(Color(Style.adaptive(0xA05420, 0xFFC08B)))
         .background(Color(Style.adaptive(0xFFF3E6, 0x47342B)), in: RoundedRectangle(cornerRadius: 8))
     }
@@ -134,17 +134,17 @@ struct NewsView: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(model.term.isEmpty ? (model.list ? model.t("完整榜单", "Full rankings") : model.t("热点总览", "Top stories")) : model.t("搜索结果", "Search results"))
-                    .font(.system(size: 22, weight: .semibold))
-                Text(metadata).font(.system(size: 12)).foregroundStyle(Color(Style.secondary)).lineLimit(1)
+                    .font(ZBoxTextStyle.windowTitle.swiftUIFont)
+                Text(metadata).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(Color(Style.secondary)).lineLimit(1)
             }.layoutPriority(1)
             Spacer(minLength: 0)
             HStack(spacing: 7) {
                 Glyph(name: "search", size: 17)
                 TextField(searchPrompt, text: $model.query)
-                    .textFieldStyle(.plain).font(.system(size: 13)).focused($searching)
+                    .textFieldStyle(.plain).font(ZBoxTextStyle.body.swiftUIFont).focused($searching)
                     .foregroundStyle(Color(Style.ink)).accessibilityIdentifier("news.search")
                 if model.query.isEmpty {
-                    Text("⌘ F").font(.system(size: 11)).padding(.horizontal, 4).padding(.vertical, 1).panel(radius: 4)
+                    Text("⌘ F").font(ZBoxTextStyle.caption.swiftUIFont).padding(.horizontal, 4).padding(.vertical, 1).panel(radius: 4)
                 } else {
                     Button { model.query = ""; model.focusSearch = true } label: { Glyph(name: "close", size: 14) }
                         .accessibilityLabel(model.t("清空搜索", "Clear search"))
@@ -163,7 +163,7 @@ struct NewsView: View {
                     else { ProgressView().controlSize(.small) }
                     Text(model.t("刷新", "Refresh"))
                 }
-                .font(.system(size: 13, weight: .medium)).padding(.horizontal, 15).frame(height: 34)
+                .font(ZBoxTextStyle.control.swiftUIFont).padding(.horizontal, 15).frame(height: 34)
                 .foregroundStyle(Color(Style.primaryInk)).background(Color(Style.accent), in: RoundedRectangle(cornerRadius: 8))
             }
             .help(model.t("刷新已开启的渠道 (⌘R)", "Refresh enabled sources (⌘R)"))
@@ -201,11 +201,12 @@ struct NewsView: View {
                 if let id { SourceIcon(feed: id, size: 21) }
                 else { Glyph(name: "grid").frame(width: 21) }
                 Text(id == .github ? "GitHub" : id?.name(english: model.english) ?? model.t("全部渠道", "All sources"))
-                    .fontWeight(chosen ? .semibold : .regular).lineLimit(1)
+                    .font(chosen ? ZBoxTextStyle.control.swiftUIFont : ZBoxTextStyle.body.swiftUIFont)
+                    .lineLimit(1).minimumScaleFactor(0.9)
                 Spacer(minLength: 0)
-                Text(String(count)).font(.system(size: 12)).foregroundStyle(Color(Style.secondary))
+                Text(String(count)).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(Color(Style.secondary))
             }
-            .font(.system(size: 13)).foregroundStyle(Color(chosen ? Style.link : Style.ink))
+            .foregroundStyle(Color(chosen ? Style.link : Style.ink))
             .padding(.horizontal, 10).frame(height: 40)
             .background(chosen ? Color(Style.soft) : Color.clear, in: RoundedRectangle(cornerRadius: 7))
             .contentShape(Rectangle())
@@ -215,8 +216,8 @@ struct NewsView: View {
     private func message(_ glyph: String, _ text: String, _ title: String, _ action: @escaping () -> Void) -> some View {
         VStack(spacing: 14) {
             Glyph(name: glyph, size: 30).foregroundStyle(Color(Style.muted))
-            Text(text).font(.system(size: 15, weight: .medium))
-            Button(title, action: action).foregroundStyle(Color(Style.link)).padding(.horizontal, 14).frame(height: 32).panel(radius: 7)
+            Text(text).font(ZBoxTextStyle.headline.swiftUIFont)
+            Button(title, action: action).font(ZBoxTextStyle.control.swiftUIFont).foregroundStyle(Color(Style.link)).padding(.horizontal, 14).frame(height: 32).panel(radius: 7)
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 

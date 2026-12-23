@@ -364,11 +364,11 @@ private final class NotesExportDocumentView: NSView {
 }
 
 final class NotesExportView: NSView {
-    let heading = label("导出备忘录", size: 21, weight: .semibold), subtitle = label("把备忘录整理成可保存的文件", secondary: true)
-    let formatLabel = label("导出格式", weight: .semibold), scopeLabel = label("导出范围", weight: .semibold), destinationLabel = label("保存位置", weight: .semibold)
-    let scope = label("全部文件夹", secondary: true), destination = label("尚未选择位置", secondary: true)
-    let hint = label("部分内容可能无法完整导出；可识别的问题会列在结果中。", size: 12, secondary: true)
-    let status = label("", secondary: true), privacy = label("仅在本机处理，不上传内容", size: 12, secondary: true)
+    let heading = label("导出备忘录", .windowTitle), subtitle = label("把备忘录整理成可保存的文件", .subtitle)
+    let formatLabel = label("导出格式", .rowTitle), scopeLabel = label("导出范围", .rowTitle), destinationLabel = label("保存位置", .rowTitle)
+    let scope = label("全部文件夹", .detail), destination = label("尚未选择位置", .detail)
+    let hint = label("部分内容可能无法完整导出；可识别的问题会列在结果中。", .caption)
+    let status = label("", .detail), privacy = label("仅在本机处理，不上传内容", .caption)
     let appIcon = NSImageView()
     var selectedFormat: NotesExportFormat = .markdown
     var onFolder: (() -> Void)?, onDestination: (() -> Void)?, onStart: (() -> Void)?, onCancel: (() -> Void)?, onShowOutput: (() -> Void)?

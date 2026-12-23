@@ -23,7 +23,7 @@ private final class LocalPreferenceField: NSTextField, NSTextFieldDelegate {
         stringValue = value
         delegate = self
         bezelStyle = .roundedBezel
-        font = .systemFont(ofSize: 13)
+        font = HostTextStyle.body.font
         controlSize = .large
         usesSingleLineMode = true
         widthAnchor.constraint(equalToConstant: integer ? 125 : 206).isActive = true
@@ -156,7 +156,7 @@ extension HostWindow {
             let filtered = rows.filter { matches([group, heading ?? "", $0.0, $0.1].joined(separator: " ")) }
             guard !filtered.isEmpty else { return }
             let base = pluginGroup(group)
-            if let heading { base.addArrangedSubview(label(heading, size: 13, weight: .semibold)) }
+            if let heading { base.addArrangedSubview(hostLabel(heading, .tableHeader)) }
             add(rowGroup(filtered), to: base)
         }
         let title = t("启用轻应用", "Enable light app")
@@ -251,7 +251,7 @@ extension HostWindow {
                 button.setAccessibilityLabel(item.title)
                 button.identifier = NSUserInterfaceItemIdentifier("local.permission." + (item.keys.sorted().first ?? ""))
                 let state = legacy ? t("未确认", "Pending") : active ? t("允许", "Allowed") : t("已关闭", "Off")
-                status = stack([label(state, size: 12, secondary: true), button], vertical: false, spacing: 10)
+                status = stack([hostLabel(state, .caption), button], vertical: false, spacing: 10)
             } else { status = badge(item.scope, neutral: true) }
             let reason: String
             if item.keys.contains("settings.read"), !allowed.contains("settings.read"), !legacy {
@@ -268,7 +268,7 @@ extension HostWindow {
             .filter { matches(heading + restrictions + $0.0 + $0.1) }
         if !limits.isEmpty {
             let group = pluginGroup(heading)
-            group.addArrangedSubview(label(restrictions, size: 13, weight: .semibold))
+            group.addArrangedSubview(hostLabel(restrictions, .tableHeader))
             add(localRows(limits.map { ($0.0, $0.1, badge(t("不可用", "Unavailable"), neutral: true), $0.2) }), to: group)
         }
     }
@@ -295,7 +295,7 @@ extension HostWindow {
         let reveal = marketButton(t("查看位置", "Show in Finder"), key: "local.reveal") {
             NSWorkspace.shared.activateFileViewerSelecting([root])
         }
-        let size = label(t("正在统计…", "Calculating…"), size: 12, secondary: true)
+        let size = hostLabel(t("正在统计…", "Calculating…"), .caption)
         size.widthAnchor.constraint(equalToConstant: 105).isActive = true
         let available = enabled ? t("卸载后默认保留。删除前请先停用。", "Kept on uninstall. Disable before deleting.") : t("卸载后默认保留。删除前可导出备份。", "Kept on uninstall. Export a backup before deleting.")
         var rows: [(String, String, NSView)] = [

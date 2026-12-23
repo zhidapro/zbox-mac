@@ -39,8 +39,8 @@ final class PinWindow: NSPanel, NSWindowDelegate {
     let image: CGImage
     private let picture: PinImageView
     let placementSlot: Int
-    private let zoomLabel = label("100%", size: 11, secondary: true)
-    private let opacityLabel = label("100%", size: 11, secondary: true)
+    private let zoomLabel = label("100%", .caption)
+    private let opacityLabel = label("100%", .caption)
     private var opacitySlider: NSSlider!
     private var zoomSlider: NSSlider!
     private let controls = NSPanel(contentRect: CGRect(x: 0, y: 0, width: 480, height: 54), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -72,8 +72,8 @@ final class PinWindow: NSPanel, NSWindowDelegate {
         let divider = Surface(Style.line); divider.widthAnchor.constraint(equalToConstant: 1).isActive = true; divider.heightAnchor.constraint(equalToConstant: 22).isActive = true
         settingsButton = LightAppWindowChrome.settingsButton(english: english) { [weak self] in self?.openSettings?() }
         let bar = stack([
-            IconView("pin", size: 18), label("置顶", size: 11, weight: .medium), zoomSlider, zoomLabel, divider,
-            label("透明度", size: 11, secondary: true), opacity, opacityLabel, NSView(), settingsButton
+            IconView("pin", size: 18), label("置顶", .badge), zoomSlider, zoomLabel, divider,
+            label("透明度", .badge), opacity, opacityLabel, NSView(), settingsButton
         ], vertical: false, spacing: 9)
         bar.distribution = .fill
         controls.backgroundColor = .clear; controls.isOpaque = false; controls.hasShadow = true
@@ -225,7 +225,7 @@ final class PinApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let window = LightAppWindow(contentRect: CGRect(x: 0, y: 0, width: 470, height: 180), styleMask: [.titled, .closable], backing: .buffered, defer: false)
             window.title = english ? "Image Pin" : "贴图展示"; window.isReleasedWhenClosed = false; window.delegate = self
             let root = Surface(Style.canvas)
-            let message = label("剪贴板中没有图片，可选择本地图片作为贴图。", secondary: true)
+            let message = label("剪贴板中没有图片，可选择本地图片作为贴图。", .detail)
             message.preferredMaxLayoutWidth = 422
             message.setContentCompressionResistancePriority(.required, for: .vertical)
             let choose = ActionButton("选择本地图片", symbol: "folder", primary: true) { [weak self] in self?.chooseFile(Message("pin.file")) }
@@ -235,7 +235,7 @@ final class PinApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 button.widthAnchor.constraint(equalToConstant: 132).isActive = true
                 button.heightAnchor.constraint(equalToConstant: 36).isActive = true
             }
-            let content = stack([label("暂无贴图", size: 21, weight: .semibold), message, actions])
+            let content = stack([label("暂无贴图", .windowTitle), message, actions])
             fill(content, in: root, inset: 24)
             window.contentView = root
             message.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true

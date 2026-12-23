@@ -104,9 +104,9 @@ public final class ReplyLibrary: NSObject {
     }
 
     private func card(for phrase: Phrase) -> NSView {
-        let title = label(phrase.title, size: 14, weight: .semibold)
-        let preview = label(phrase.text.components(separatedBy: .newlines).joined(separator: " "), size: 12, secondary: true)
-        let group = label(groups.first { $0.id == phrase.group }?.name ?? "", size: 11, secondary: true)
+        let title = label(phrase.title, .rowTitle)
+        let preview = label(phrase.text.components(separatedBy: .newlines).joined(separator: " "), .caption)
+        let group = label(groups.first { $0.id == phrase.group }?.name ?? "", .caption)
         let text = stack([title, preview], spacing: 3)
         for field in [title, preview, group] {
             field.maximumNumberOfLines = 1
@@ -161,7 +161,7 @@ public final class ReplyLibrary: NSObject {
         text.isAutomaticQuoteSubstitutionEnabled = false
         text.isAutomaticDashSubstitutionEnabled = false
         text.isAutomaticTextReplacementEnabled = false
-        text.font = .systemFont(ofSize: 13)
+        text.font = ZBoxTextStyle.body.font
         text.string = phrase?.text ?? ""
         text.textColor = Style.ink
         text.drawsBackground = false
@@ -179,8 +179,8 @@ public final class ReplyLibrary: NSObject {
         fill(scroll, in: box, inset: 1)
         box.heightAnchor.constraint(equalToConstant: 160).isActive = true
         let body = stack([
-            label(t("标题", "Title"), weight: .medium), title, label(t("分组", "Group"), weight: .medium), picker,
-            label(t("正文", "Content"), weight: .medium), box
+            label(t("标题", "Title"), .control), title, label(t("分组", "Group"), .control), picker,
+            label(t("正文", "Content"), .control), box
         ], spacing: 8)
         form(phrase == nil ? t("新建短语", "New phrase") : t("编辑短语", "Edit phrase"), body: body, focus: title, isDirty: {
             title.stringValue != (phrase?.title ?? "") || text.string != (phrase?.text ?? "") || self.groupID(in: picker) != originalGroup
@@ -258,11 +258,11 @@ public final class ReplyLibrary: NSObject {
             let counts = Dictionary(grouping: phrases, by: \.group).mapValues(\.count)
             for group in groups {
                 let count = counts[group.id, default: 0]
-                let name = label(group.name, weight: .semibold)
+                let name = label(group.name, .rowTitle)
                 name.maximumNumberOfLines = 1
                 name.lineBreakMode = .byTruncatingTail
                 name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-                let info = stack([name, label(t("\(count) 条短语", "\(count) phrases"), size: 11, secondary: true)], spacing: 3)
+                let info = stack([name, label(t("\(count) 条短语", "\(count) phrases"), .caption)], spacing: 3)
                 name.widthAnchor.constraint(equalTo: info.widthAnchor).isActive = true
                 let rename = ActionButton(t("重命名", "Rename")) { [weak self] in self?.editGroup(group) }
                 let delete = ActionButton(t("删除", "Delete")) { [weak self] in self?.deleteGroup(group) }
@@ -358,7 +358,7 @@ public final class ReplyLibrary: NSObject {
                                            primary: self.t("继续编辑", "Keep editing"), secondary: self.t("放弃修改", "Discard changes")) { return }
             NSApp.stopModal(withCode: .cancel)
         }
-        let error = label("", size: 12, secondary: true)
+        let error = label("", .caption)
         error.isHidden = true
         let back = ActionButton(save == nil ? t("完成", "Done") : t("返回", "Back"), primary: save == nil) { [weak panel] in panel?.cancel?() }
         var buttons = [back]
@@ -381,7 +381,7 @@ public final class ReplyLibrary: NSObject {
             button.heightAnchor.constraint(equalToConstant: 32).isActive = true
         }
         let actions = stack([NSView()] + buttons, vertical: false, spacing: 10)
-        let content = stack([label(title, size: 17, weight: .semibold), body, error, actions], spacing: 8)
+        let content = stack([label(title, .sectionTitle), body, error, actions], spacing: 8)
         content.setCustomSpacing(20, after: body)
         content.setCustomSpacing(20, after: error)
         fill(content, in: root, inset: 24)
@@ -443,7 +443,7 @@ public final class ReplyGroupPicker: NSPopUpButton {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 13), .foregroundColor: Style.ink, .paragraphStyle: paragraph
+            .font: ZBoxTextStyle.body.font, .foregroundColor: Style.ink, .paragraphStyle: paragraph
         ]
         let title = (titleOfSelectedItem ?? "") as NSString
         let height = title.size(withAttributes: attributes).height

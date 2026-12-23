@@ -24,7 +24,7 @@ extension HostWindow {
         guard let library = replyLibrary,
               matches(title + t(" 短语 分组 搜索 新建 编辑 删除", " phrases groups search new edit delete")) || library.phrases.contains(where: { matches($0.title + " " + $0.text) }) else { return }
 
-        let heading = label(title, size: 18, weight: .semibold)
+        let heading = hostLabel(title, .sectionTitle)
         let create = ActionButton(t("新建短语", "New phrase"), symbol: "plus", primary: true) { [weak library] in library?.edit(nil) }
         let section = stack([stack([heading, NSView(), create], vertical: false, spacing: 10)], spacing: 12)
         section.arrangedSubviews[0].widthAnchor.constraint(equalTo: section.widthAnchor).isActive = true
@@ -49,8 +49,8 @@ extension HostWindow {
         let results = stack([], spacing: 8)
         replyResults = results
         add(results, to: section)
-        let count = label("", size: 11, secondary: true)
-        let feedback = label("", size: 11, secondary: true)
+        let count = hostLabel("", .caption)
+        let feedback = hostLabel("", .caption)
         replyCount = count
         replyFeedback = feedback
         add(stack([count, NSView(), feedback], vertical: false, spacing: 8), to: section)

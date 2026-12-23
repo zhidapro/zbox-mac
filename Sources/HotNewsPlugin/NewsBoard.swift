@@ -77,9 +77,9 @@ struct BoardHeader: View {
         HStack(spacing: 10) {
             SourceIcon(feed: feed)
             VStack(alignment: .leading, spacing: 1) {
-                Text(feed.name(english: model.english)).font(.system(size: 16, weight: .semibold))
+                Text(feed.name(english: model.english)).font(ZBoxTextStyle.headline.swiftUIFont)
                 if !source.isEmpty {
-                    Text(source).font(.system(size: 11)).foregroundStyle(Color(Style.secondary))
+                    Text(source).font(ZBoxTextStyle.caption.swiftUIFont).minimumScaleFactor(0.9).foregroundStyle(Color(Style.secondary))
                 }
             }.lineLimit(1)
         }.contentShape(Rectangle())
@@ -114,7 +114,7 @@ struct BoardHeader: View {
                     }
                 }
             }
-            .font(.system(size: 12)).frame(height: 57).padding(.horizontal, 17)
+            .font(ZBoxTextStyle.caption.swiftUIFont).frame(height: 57).padding(.horizontal, 17)
             Rectangle().fill(Color(Style.line)).frame(height: 1).padding(.horizontal, model.list ? 0 : 17)
         }
         .background(Color(Style.surface))
@@ -145,7 +145,7 @@ struct NewsRows: View {
                     Button(model.t("刷新榜单", "Refresh feed")) { model.refresh([feed]) }
                 }
             }
-            .font(.system(size: 13)).foregroundStyle(Color(Style.secondary))
+            .font(ZBoxTextStyle.body.swiftUIFont).foregroundStyle(Color(Style.secondary))
             .frame(maxWidth: .infinity).frame(height: model.list ? 165 : CGFloat(NewsModel.overviewLimit) * height)
         } else {
             if model.list {
@@ -156,7 +156,7 @@ struct NewsRows: View {
                     Text(metricTitle)
                     Text(model.t("跳转目标", "Open")).frame(width: 88, alignment: .trailing)
                 }
-                .font(.system(size: 12)).foregroundStyle(Color(Style.secondary))
+                .font(ZBoxTextStyle.tableHeader.swiftUIFont).foregroundStyle(Color(Style.secondary))
                 .padding(.horizontal, 17).frame(height: 31).background(Color(Style.canvas))
             }
             ForEach(rows) { story in
@@ -223,12 +223,12 @@ private struct NewsRow: View {
 
     private var title: Text {
         var text = highlighted(story.item.title)
-        if story.feed == .github { text.font = .system(size: 14, weight: .semibold) }
+        if story.feed == .github { text.font = ZBoxTextStyle.rowTitle.swiftUIFont }
         // Use one text layout so the description can consume every remaining point.
         if let summary = story.item.summary, !summary.isEmpty {
             var detail = AttributedString("  " + summary)
             detail.foregroundColor = Color(Style.secondary)
-            detail.font = .system(size: model.list ? 13 : 12)
+            detail.font = model.list ? ZBoxTextStyle.detail.swiftUIFont : ZBoxTextStyle.caption.swiftUIFont
             text.append(detail)
         }
         return Text(text)
@@ -247,7 +247,7 @@ private struct NewsRow: View {
     private func destinationLabel(_ text: String) -> some View {
         HStack(spacing: 5) { Text(text); Glyph(name: "external", size: 13) }
             .foregroundStyle(Color(active ? Style.link : Style.secondary))
-            .font(.system(size: 12)).fixedSize().frame(width: model.list ? 88 : nil, alignment: .trailing)
+            .font(ZBoxTextStyle.caption.swiftUIFont).fixedSize().frame(width: model.list ? 88 : nil, alignment: .trailing)
     }
 
     private func row<Content: View>(help: String, label: String, @ViewBuilder content: () -> Content) -> some View {
@@ -279,14 +279,14 @@ private struct NewsRow: View {
                 .frame(maxWidth: repository ? .infinity : nil, alignment: .leading)
                 .foregroundStyle(titleColor)
             if let tag = story.item.tag, !tag.isEmpty, !model.english {
-                Text(tag).font(.system(size: 10, weight: .medium)).lineLimit(1)
+                Text(tag).font(ZBoxTextStyle.badge.swiftUIFont).lineLimit(1)
                     .padding(.horizontal, 4).padding(.vertical, 1)
                     .foregroundStyle(Color(Style.adaptive(0xD85130, 0xFF9868)))
                     .background(Color.orange.opacity(0.11), in: RoundedRectangle(cornerRadius: 4))
             }
             if !repository { Spacer(minLength: 0) }
             if let metric = story.item.metric, list || !active || repository {
-                Text(model.metric(metric)).font(.system(size: 12)).monospacedDigit()
+                Text(model.metric(metric)).font(ZBoxTextStyle.caption.swiftUIFont).monospacedDigit()
                     .foregroundStyle(Color(Style.secondary)).fixedSize()
             }
             if list || (active && !repository) { destinationLabel(destination) }
@@ -305,12 +305,12 @@ private struct NewsRow: View {
                     rank
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(highlighted(post.author, size: 13)).font(.system(size: 13, weight: .semibold))
+                            Text(highlighted(post.author)).font(ZBoxTextStyle.rowTitle.swiftUIFont)
                                 .foregroundStyle(Color(Style.ink))
                             Text(highlighted(handle, size: 12))
                             Text("· " + age).fixedSize()
                         }
-                        .font(.system(size: 12)).lineLimit(1).foregroundStyle(Color(Style.secondary))
+                        .font(ZBoxTextStyle.caption.swiftUIFont).lineLimit(1).foregroundStyle(Color(Style.secondary))
                         title.lineLimit(2).lineSpacing(2).multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true).foregroundStyle(titleColor)
                     }
@@ -324,7 +324,7 @@ private struct NewsRow: View {
             }
             if model.list || !active {
                 HStack(spacing: 5) { Glyph(name: "reply", size: 14); Text(replies).monospacedDigit() }
-                    .font(.system(size: 12)).foregroundStyle(Color(Style.secondary)).fixedSize()
+                    .font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(Color(Style.secondary)).fixedSize()
             }
             if model.list || active { destinationLabel(destination) }
         }

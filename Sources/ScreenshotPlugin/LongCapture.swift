@@ -43,8 +43,8 @@ final class LongCapture {
         }
         return value
     }
-    private let titleLabel = label("长截图", size: 15, weight: .semibold)
-    private let status = label("", size: 11, secondary: true)
+    private let titleLabel = label("长截图", .sectionTitle)
+    private let status = label("", .caption)
     private var statusText = ("在选区内向下滚动。\n请避开固定栏、视频和动图。", "Scroll down within the selection.\nAvoid fixed bars, video and animation.")
     private let preview = NSImageView()
     private let scroll = NSScrollView()
@@ -81,6 +81,8 @@ final class LongCapture {
         scroll.widthAnchor.constraint(equalToConstant: 252).isActive = true
         scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
         status.widthAnchor.constraint(equalToConstant: 252).isActive = true
+        status.preferredMaxLayoutWidth = 252
+        status.setContentCompressionResistancePriority(.required, for: .vertical)
         let auto = ActionButton(editor.english ? "Auto scroll" : "自动滚轮", symbol: "capture-scroll") { [weak self] in self?.toggleAutomatic() }; autoButton = auto
         let ocr = ActionButton(editor.english ? "Recognize text" : "文字识别", symbol: "ocr") { [weak self] in self?.finish("ocr") }
         let translate = ActionButton(editor.english ? "Translate" : "截图翻译", symbol: "capture-translate") { [weak self] in self?.finish("translate") }

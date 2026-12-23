@@ -16,7 +16,7 @@ struct LibrarySidebar: View {
             Button { model.create() } label: {
                 HStack(spacing: 7) {
                     Glyph("plus", 17)
-                    Text(model.t("新建提示词", "New prompt")).font(.system(size: 14, weight: .medium))
+                    Text(model.t("新建提示词", "New prompt")).font(ZBoxTextStyle.control.swiftUIFont)
                 }.frame(maxWidth: .infinity)
             }.buttonStyle(LibraryButton(primary: true)).help("⌘ N")
                 .padding(.horizontal, 15).padding(.top, 18).padding(.bottom, 13)
@@ -53,7 +53,7 @@ struct LibrarySidebar: View {
                     let purple = Color(Style.adaptive(0x7956CF, 0xB69CFF))
                     Glyph("compass", 20).foregroundStyle(purple).frame(width: 29, height: 29)
                         .background(purple.opacity(0.13), in: RoundedRectangle(cornerRadius: 8))
-                    Text(model.t("提示词市场", "Marketplace")).font(.system(size: 14, weight: .medium)).lineLimit(1).minimumScaleFactor(0.85)
+                    Text(model.t("提示词市场", "Marketplace")).font(ZBoxTextStyle.control.swiftUIFont).lineLimit(1).minimumScaleFactor(0.85)
                     Spacer(minLength: 0)
                     Glyph("chevron", 14).foregroundStyle(Color(Style.muted))
                 }
@@ -68,7 +68,7 @@ struct LibrarySidebar: View {
     private var tagPicker: some View {
         VStack(spacing: 12) {
             HStack {
-                Text(model.t("全部标签", "All tags")).fontWeight(.semibold)
+                Text(model.t("全部标签", "All tags")).font(ZBoxTextStyle.rowTitle.swiftUIFont)
                 Spacer()
                 Button(model.t("清除筛选", "Clear filters")) { model.clearFilters(); showTags = false }
                     .foregroundStyle(Color(Style.link))
@@ -83,7 +83,7 @@ struct LibrarySidebar: View {
         VStack(spacing: 8) {
             Color(Style.line).frame(height: 1)
             HStack {
-                Text(title).font(.system(size: 12, weight: .medium)).padding(.leading, 3)
+                Text(title).font(ZBoxTextStyle.badge.swiftUIFont).padding(.leading, 3)
                 Spacer()
                 control()
             }.foregroundStyle(Color(Style.secondary))
@@ -97,10 +97,10 @@ struct LibrarySidebar: View {
             Button { model.show(scope) } label: {
                 HStack(spacing: 9) {
                     Glyph(glyph, 17).foregroundStyle(glyph == "folder" ? model.groupColor(group?.id) : Color(selected ? Style.link : Style.secondary))
-                    Text(model.title(scope)).font(.system(size: 13.5, weight: selected ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.85)
+                    Text(model.title(scope)).font(selected ? ZBoxTextStyle.rowTitle.swiftUIFont : ZBoxTextStyle.reading.swiftUIFont).lineLimit(1).minimumScaleFactor(0.85)
                     Spacer(minLength: 0)
                     if !showMenu {
-                        Text(String(model.counts[scope, default: 0])).font(.system(size: 12))
+                        Text(String(model.counts[scope, default: 0])).font(ZBoxTextStyle.caption.swiftUIFont)
                             .foregroundStyle(Color(selected ? Style.link : Style.secondary)).padding(.trailing, 11)
                     }
                 }
@@ -137,8 +137,8 @@ struct PromptList: View {
             search.padding(.horizontal, 16).padding(.top, 18)
             HStack(spacing: 6) {
                 Text(model.query.isEmpty ? model.title(model.scope) : model.t("搜索结果", "Results"))
-                    .font(.system(size: 16, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                Text(String(model.visible.count)).font(.system(size: 12)).foregroundStyle(Color(Style.muted))
+                    .font(ZBoxTextStyle.sectionTitle.swiftUIFont).lineLimit(1).minimumScaleFactor(0.8)
+                Text(String(model.visible.count)).font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(Color(Style.muted))
                 Spacer(minLength: 0)
                 Menu {
                     ForEach(PromptSort.allCases, id: \.self) { key in
@@ -149,7 +149,7 @@ struct PromptList: View {
                         if !model.english { Glyph("sort", 15) }
                         Text(orderTitle(model.sort))
                         Glyph("down", 12)
-                    }.font(.system(size: 12)).foregroundStyle(Color(Style.secondary))
+                    }.font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(Color(Style.secondary))
                 }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                 if !model.tags.isEmpty {
                     Button { model.clearFilters() } label: { Glyph("close", 12) }.help(model.t("清除筛选", "Clear filters"))
@@ -159,7 +159,7 @@ struct PromptList: View {
                 ScrollView {
                     LazyVStack(spacing: 1) {
                         if model.visible.isEmpty {
-                            Text(model.t("暂无提示词", "No prompts")).font(.system(size: 13))
+                            Text(model.t("暂无提示词", "No prompts")).font(ZBoxTextStyle.body.swiftUIFont)
                                 .foregroundStyle(Color(Style.muted)).padding(.vertical, 36)
                         }
                         ForEach(model.visible) { entry in
@@ -190,9 +190,9 @@ struct PromptList: View {
         HStack(spacing: 7) {
             Glyph("search").foregroundStyle(Color(Style.secondary))
             TextField(model.t("搜索标题、正文或标签", "Search prompts or tags"), text: $model.query)
-                .textFieldStyle(.plain).font(.system(size: 13)).focused($focused).accessibilityIdentifier("prompt.search")
+                .textFieldStyle(.plain).font(ZBoxTextStyle.body.swiftUIFont).focused($focused).accessibilityIdentifier("prompt.search")
             if model.query.isEmpty {
-                Text("⌘ F").font(.system(size: 11)).foregroundStyle(Color(Style.secondary))
+                Text("⌘ F").font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(Color(Style.secondary))
                     .padding(.horizontal, 5).padding(.vertical, 2)
                     .background(Color(Style.surface), in: RoundedRectangle(cornerRadius: 4))
             } else {
@@ -214,19 +214,19 @@ struct PromptList: View {
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text(entry.title).font(.system(size: 14.5, weight: .semibold)).lineLimit(1)
+                    Text(entry.title).font(ZBoxTextStyle.rowTitle.swiftUIFont).lineLimit(1)
                         .foregroundStyle(Color(selected ? Style.link : Style.ink))
                     Spacer(minLength: 0)
                     if entry.starred { Glyph("star-filled", 15).foregroundStyle(model.starColor) }
                 }
                 Text(String(entry.text.prefix(150)).replacingOccurrences(of: "\n", with: " "))
-                    .font(.system(size: 12.5)).foregroundStyle(Color(Style.secondary)).lineLimit(1)
+                    .font(ZBoxTextStyle.body.swiftUIFont).foregroundStyle(Color(Style.secondary)).lineLimit(1)
                 HStack(spacing: 6) {
                     Circle().fill(model.groupColor(entry.groupID)).frame(width: 7, height: 7)
                     Text(model.groupName(entry.groupID)).lineLimit(1)
                     Spacer(minLength: 0)
                     Text(timestamp(entry.edited)).foregroundStyle(Color(Style.muted)).fixedSize()
-                }.font(.system(size: 11.5)).foregroundStyle(Color(Style.secondary))
+                }.font(ZBoxTextStyle.caption.swiftUIFont).foregroundStyle(Color(Style.secondary))
             }
             .padding(.horizontal, 12).frame(height: 96)
             .background(selected ? Color(Style.soft) : .clear, in: RoundedRectangle(cornerRadius: 9))

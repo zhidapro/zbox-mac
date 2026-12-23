@@ -19,7 +19,7 @@ extension HostWindow {
     func discover(_ body: NSStackView, header: NSStackView) {
         let search = searchField(t("搜索轻应用", "Search light apps"), value: marketQuery, action: #selector(searchMarket(_:)))
         self.search = search
-        let heading = label(t("发现", "Discover"), size: 24, weight: .semibold)
+        let heading = hostLabel(t("发现", "Discover"), .pageTitle)
         let title = stack([heading, NSView(), search], vertical: false, spacing: 12)
         title.heightAnchor.constraint(equalToConstant: 36).isActive = true
         header.spacing = 24
@@ -58,10 +58,10 @@ extension HostWindow {
         let matches = ids + imported.map(\.id)
         marketView.firstSearchMatch = matches.first
         if let error = host.market.catalogError {
-            add(stack([label(error, size: 12, secondary: true), NSView(), refreshMarketButton()], vertical: false), to: body)
+            add(stack([hostLabel(error, .caption), NSView(), refreshMarketButton()], vertical: false), to: body)
         }
         if matches.isEmpty {
-            add(label(t("没有找到相关轻应用。", "No matching light apps."), secondary: true), to: body)
+            add(hostLabel(t("没有找到相关轻应用。", "No matching light apps."), .detail), to: body)
         } else {
             add(marketCards(matches), to: body)
         }
@@ -75,7 +75,7 @@ extension HostWindow {
         for index in stride(from: 0, to: ids.count, by: 2) {
             let first = marketCard(ids[index])
             let second = index + 1 < ids.count ? marketCard(ids[index + 1]) : NSView()
-            let row = stack([first, second], vertical: false, spacing: 46)
+            let row = stack([first, second], vertical: false, spacing: 36)
             row.distribution = .fillEqually
             add(row, to: list)
         }
@@ -85,7 +85,7 @@ extension HostWindow {
     private func marketCard(_ id: String) -> DiscoveryCard {
         let item = HostTools.byID[id]
         let picture = marketIcon(id, size: 44)
-        let name = label(marketName(id), size: 15, weight: .semibold)
+        let name = hostLabel(marketName(id), .headline)
         name.lineBreakMode = .byTruncatingTail
         name.maximumNumberOfLines = 1
         name.toolTip = name.stringValue
@@ -94,13 +94,13 @@ extension HostWindow {
         divider.widthAnchor.constraint(equalToConstant: 1).isActive = true
         divider.heightAnchor.constraint(equalToConstant: 13).isActive = true
         let section = item == nil ? t("本地导入", "Imported") : marketCategories[HostTools.category(id)]
-        let category = label(section, size: 12, secondary: true)
+        let category = hostLabel(section, .caption)
         category.textColor = Style.muted
         category.maximumNumberOfLines = 1
-        let heading = stack([name, divider, category], vertical: false, spacing: 12)
+        let heading = stack([name, divider, category], vertical: false, spacing: 8)
 
         let summary = item.map(marketCaption) ?? host.runtime.manifests[id]?.localizedSummary(localLanguage) ?? t("查看轻应用详情", "View light app details")
-        let description = label(host.market.failures[id] ?? summary, size: 13, secondary: true)
+        let description = hostLabel(host.market.failures[id] ?? summary, .detail)
         description.maximumNumberOfLines = 2
         description.lineBreakMode = .byWordWrapping
         description.cell?.truncatesLastVisibleLine = true
@@ -155,7 +155,7 @@ extension HostWindow {
         let market = host.market
         let info = market.info(id)
         let installed = host.runtime.states[id]?.installed == true
-        let status = label("", size: 11.5, secondary: true)
+        let status = hostLabel("", .caption)
         status.textColor = Style.muted
         status.alignment = .center
         status.identifier = NSUserInterfaceItemIdentifier("market.status." + id)

@@ -26,7 +26,7 @@ extension HostWindow {
                     let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.canCreateDirectories = true; panel.directoryURL = directory
                     if panel.runModal() == .OK, let url = panel.url { self?.saveToolSetting(id, key: "saveDirectory", value: url.path) }
                 }),
-                (t("背景副本位置", "Background copy location"), ScreenshotBackgroundStore().directory.path, label(t("删除原图不影响使用", "Independent of the original"), size: 11, secondary: true))
+                (t("背景副本位置", "Background copy location"), ScreenshotBackgroundStore().directory.path, hostLabel(t("删除原图不影响使用", "Independent of the original"), .caption))
             ]), to: pluginGroup(t("应用数据", "App data")))
         }
     }
@@ -58,14 +58,14 @@ final class ScreenshotAppearanceView: NSView {
     private var sliders: [String: NSSlider] = [:]
     private var pixelLabels: [String: NSTextField] = [:]
     private let preview = CompositionPreview()
-    private let info = label("", size: 11, secondary: true)
-    private let errorLabel = label("", size: 11)
-    private let backgroundLabel = label("", size: 12, secondary: true)
+    private let info = hostLabel("", .caption)
+    private let errorLabel = hostLabel("", .caption)
+    private let backgroundLabel = hostLabel("", .caption)
     private var remove: ActionButton!
     private var backgroundMode: NSSegmentedControl!
     private var imageControls: NSStackView!
     private let colorWell = NSColorWell()
-    private let layoutHint = label("", size: 11, secondary: true)
+    private let layoutHint = hostLabel("", .caption)
     private weak var hintToggleControl: Toggle?
     private let columns = NSStackView()
     private var horizontal: [NSLayoutConstraint] = [], vertical: [NSLayoutConstraint] = []
@@ -84,15 +84,15 @@ final class ScreenshotAppearanceView: NSView {
             let slider = NSSlider(value: Double(value), minValue: 0, maxValue: Double(max(maximum, value)), target: self, action: #selector(slide(_:)))
             slider.isContinuous = true; slider.identifier = .init("screenshot." + key); slider.setAccessibilityLabel(title)
             slider.setContentHuggingPriority(.defaultLow, for: .horizontal)
-            let pixels = label("\(value) px", size: 11, secondary: true)
-            pixels.alignment = .left; pixels.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-            pixels.widthAnchor.constraint(equalToConstant: 44).isActive = true
+            let pixels = hostLabel("\(value) px", .caption)
+            pixels.alignment = .left; pixels.font = .monospacedDigitSystemFont(ofSize: HostTextStyle.caption.font.pointSize, weight: .regular)
+            pixels.widthAnchor.constraint(equalToConstant: 50).isActive = true
             sliders[key] = slider; pixelLabels[key] = pixels
             return stack([slider, pixels], vertical: false, spacing: 8)
         }
         let radiusRow = sliderRow("cornerRadius", settings.cornerRadius, t("默认圆角大小", "Default corner radius"), maximum: 200)
-        let radiusBox = card([label(t("默认圆角大小", "Default corner radius"), weight: .semibold), radiusRow,
-                              label(t("0 为直角；无背景时圆角外透明。", "0 keeps square corners. Without a background, corners are transparent."), size: 11, secondary: true)])
+        let radiusBox = card([hostLabel(t("默认圆角大小", "Default corner radius"), .rowTitle), radiusRow,
+                              hostLabel(t("0 为直角；无背景时圆角外透明。", "0 keeps square corners. Without a background, corners are transparent."), .caption)])
         remove = ActionButton(t("移除", "Remove")) { [weak self] in self?.replaceBackground(nil) }
         let choose = ActionButton(t("选择图片…", "Choose image…")) { [weak self] in
             let panel = NSOpenPanel(); panel.allowedContentTypes = [.png, .jpeg]; panel.canChooseDirectories = false
@@ -105,18 +105,18 @@ final class ScreenshotAppearanceView: NSView {
         colorWell.target = self; colorWell.action = #selector(changeBackgroundColor)
         colorWell.setAccessibilityLabel(t("背景色", "Background color"))
         colorWell.identifier = .init("screenshot.backgroundColor")
-        let imageHint = label(t("至少 1920 × 1080 px。导入后保留独立副本。", "At least 1920 × 1080 px. An independent copy is kept."), size: 11, secondary: true)
+        let imageHint = hostLabel(t("至少 1920 × 1080 px。导入后保留独立副本。", "At least 1920 × 1080 px. An independent copy is kept."), .caption)
         imageControls = stack([backgroundLabel, stack([choose, remove], vertical: false, spacing: 8), imageHint], spacing: 10)
         imageHint.widthAnchor.constraint(equalTo: imageControls.widthAnchor).isActive = true
-        let backgroundBox = card([label(t("合成背景", "Composition background"), weight: .semibold), backgroundMode, imageControls, colorWell,
-                                  label(t("长截图不合成背景。", "Scrolling captures skip the background."), size: 11, secondary: true)])
+        let backgroundBox = card([hostLabel(t("合成背景", "Composition background"), .rowTitle), backgroundMode, imageControls, colorWell,
+                                  hostLabel(t("长截图不合成背景。", "Scrolling captures skip the background."), .caption)])
         let padKeys = [("paddingTop", settings.top, t("上", "Top")), ("paddingBottom", settings.bottom, t("下", "Bottom")),
                        ("paddingLeft", settings.left, t("左", "Left")), ("paddingRight", settings.right, t("右", "Right"))]
         let padRows = padKeys.map { key, value, title in
-            let side = label(title, size: 12); side.widthAnchor.constraint(equalToConstant: 42).isActive = true
+            let side = hostLabel(title); side.widthAnchor.constraint(equalToConstant: 50).isActive = true
             return stack([side, sliderRow(key, value, title + t("间距", " padding"), maximum: 500)], vertical: false, spacing: 8)
         }
-        let paddingBox = card([label(t("四边间距", "Padding"), weight: .semibold)] + padRows + [label(t("四边独立设置，单位为输出图片像素。", "Set each side in output-image pixels."), size: 11, secondary: true)])
+        let paddingBox = card([hostLabel(t("四边间距", "Padding"), .rowTitle)] + padRows + [hostLabel(t("四边独立设置，单位为输出图片像素。", "Set each side in output-image pixels."), .caption)])
         let hintToggle = Toggle(settings.showToolbarHint) { [weak self] enabled in
             guard let self else { return }
             do {
@@ -130,12 +130,12 @@ final class ScreenshotAppearanceView: NSView {
         hintToggleControl = hintToggle
         hintToggle.identifier = .init("screenshot.showToolbarHint")
         hintToggle.setAccessibilityLabel(t("工具栏下方展示提示条", "Show hints below toolbar"))
-        let hintBox = card([stack([label(t("工具栏下方展示提示条", "Show hints below toolbar"), size: 12), NSView(), hintToggle], vertical: false, spacing: 8)])
+        let hintBox = card([stack([hostLabel(t("工具栏下方展示提示条", "Show hints below toolbar")), NSView(), hintToggle], vertical: false, spacing: 8)])
         let controls = stack([hintBox, radiusBox, backgroundBox, paddingBox], spacing: 12)
         [hintBox, radiusBox, backgroundBox, paddingBox].forEach { $0.widthAnchor.constraint(equalTo: controls.widthAnchor).isActive = true }
         preview.heightAnchor.constraint(equalToConstant: 260).isActive = true
         errorLabel.textColor = Style.adaptive(0xB64B3C, 0xF4A494)
-        let result = stack([label(t("输出预览 · 示例截图", "Output preview · Sample capture"), size: 12, weight: .semibold), preview, info, layoutHint, errorLabel], spacing: 12)
+        let result = stack([hostLabel(t("输出预览 · 示例截图", "Output preview · Sample capture"), .control), preview, info, layoutHint, errorLabel], spacing: 12)
         result.arrangedSubviews.forEach { $0.widthAnchor.constraint(equalTo: result.widthAnchor).isActive = true }
         columns.orientation = .horizontal; columns.alignment = .top; columns.spacing = 20
         columns.addArrangedSubview(controls); columns.addArrangedSubview(result); fill(columns, in: self)

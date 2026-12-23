@@ -48,19 +48,19 @@ extension HostWindow {
         let group = stack([], spacing: 12)
         let divider = Surface(Style.line); divider.heightAnchor.constraint(equalToConstant: 1).isActive = true
         add(divider, to: group); group.setCustomSpacing(28, after: divider)
-        add(stack([label(title, size: 18, weight: .semibold), NSView(), addButton], vertical: false, spacing: 12), to: group)
-        let hint = label(description, size: 12, secondary: true); add(hint, to: group)
+        add(stack([hostLabel(title, .sectionTitle), NSView(), addButton], vertical: false, spacing: 12), to: group)
+        let hint = hostLabel(description, .caption); add(hint, to: group)
         let panel = Surface(Style.surface, border: Style.line, radius: 9)
         let list = stack([], spacing: 12); fill(list, in: panel, inset: 16)
         if apps.isEmpty {
-            add(label(t("尚未添加应用", "No apps added"), size: 14, weight: .medium), to: list)
-            add(label(t("点击“添加应用”，选择不希望记录剪贴板内容的 APP。", "Choose Add apps to exclude apps from clipboard history."), size: 12, secondary: true), to: list)
+            add(hostLabel(t("尚未添加应用", "No apps added"), .rowTitle), to: list)
+            add(hostLabel(t("点击“添加应用”，选择不希望记录剪贴板内容的 APP。", "Choose Add apps to exclude apps from clipboard history."), .detail), to: list)
         }
         for (id, name, url) in visible {
             let icon = NSImageView(); icon.image = url.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSImage(systemSymbolName: "app", accessibilityDescription: nil)
             icon.imageScaling = .scaleProportionallyUpOrDown
             icon.widthAnchor.constraint(equalToConstant: 32).isActive = true; icon.heightAnchor.constraint(equalToConstant: 32).isActive = true
-            let detail = stack([label(name, size: 14, weight: .medium), label(id, size: 11, secondary: true)], spacing: 4)
+            let detail = stack([hostLabel(name, .rowTitle), hostLabel(id, .caption)], spacing: 4)
             let remove = ActionButton(t("移除", "Remove"), symbol: "trash") { [weak self] in
                 guard let self else { return }
                 saveToolSetting("official.clipboard", key: "excluded", value: clipboardExcludedApps.filter { $0 != id }.joined(separator: ","))

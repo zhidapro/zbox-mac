@@ -39,7 +39,7 @@ public final class LightAppWindowChrome: Surface {
     public let settingsButton: ActionButton
     public let folderButton: ActionButton?
     let header = LightAppTitlebar(Style.adaptive(0xF5F6F8, 0x25303D))
-    private let caption = label("", size: 12, weight: .medium)
+    private let caption = label("", .badge)
     private let businessView: NSView
 
     public static func settingsButton(english: Bool, action: @escaping () -> Void) -> ActionButton {
