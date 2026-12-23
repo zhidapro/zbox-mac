@@ -5,6 +5,67 @@ import ToolboxCore
 
 @MainActor
 final class HomeRefreshTests: XCTestCase {
+    private func tiles(_ view: NSView) -> [LauncherTile] {
+        if let tile = view as? LauncherTile { return [tile] }
+        return ((view as? NSStackView)?.arrangedSubviews ?? view.subviews).flatMap(tiles)
+    }
+
+    func testHomeKeepsFourColumnsAndLeftAlignsTheLastRow() throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data("{}".utf8).write(to: root.appendingPathComponent("registry.json"))
+        let host = HostApp()
+        host.runtime = try PluginRuntime(dataRootOverride: root, bundledRoot: root)
+        let ids = Array(HostTools.defaultOrder.prefix(7))
+        host.preferences.language = "en"
+        host.preferences.order = ids
+        for id in ids { host.runtime.states[id] = PluginState(installed: true, enabled: true) }
+        let window = HostWindow(host: host)
+        defer { window.close() }
+        let grid = try XCTUnwrap(window.homeResults)
+        let cards = tiles(grid)
+        guard cards.map(\.id) == ids else { return XCTFail("Expected seven cards in the saved order") }
+        func fields(_ view: NSView) -> [NSTextField] {
+            if let field = view as? NSTextField { return [field] }
+            return view.subviews.flatMap(fields)
+        }
+        for width in [1040, window.minSize.width, 1201] {
+            window.setContentSize(NSSize(width: width, height: 700))
+            window.contentView?.layoutSubtreeIfNeeded()
+            let frames = cards.map { $0.convert($0.bounds, to: nil) }
+            let bounds = grid.convert(grid.bounds, to: nil)
+            XCTAssertEqual(frames[0].minX, bounds.minX, accuracy: 1)
+            XCTAssertEqual(frames[3].maxX, bounds.maxX, accuracy: 1)
+            for index in 1...3 {
+                XCTAssertEqual(frames[index].midY, frames[0].midY, accuracy: 1)
+                XCTAssertGreaterThan(frames[index].minX, frames[index - 1].maxX)
+                XCTAssertEqual(frames[index].width, frames[0].width, accuracy: 1)
+            }
+            XCTAssertLessThan(frames[4].maxY, frames[0].minY)
+            for index in 4...6 {
+                XCTAssertEqual(frames[index].minX, frames[index - 4].minX, accuracy: 1)
+                XCTAssertEqual(frames[index].width, frames[index - 4].width, accuracy: 1)
+            }
+            for card in cards {
+                let labels = fields(card)
+                let name = try XCTUnwrap(labels.first { $0.stringValue == card.accessibilityLabel() })
+                let keys = try XCTUnwrap(labels.first { $0.identifier?.rawValue == "launcher.shortcut." + card.id })
+                XCTAssertGreaterThanOrEqual(name.bounds.width, name.intrinsicContentSize.width, name.stringValue)
+                XCTAssertGreaterThan(name.convert(name.bounds, to: nil).minY, keys.convert(keys.bounds, to: nil).maxY)
+            }
+        }
+
+        let target = cards[6].convert(cards[6].bounds, to: nil)
+        let empty = NSPoint(x: cards[3].convert(cards[3].bounds, to: nil).midX, y: target.midY)
+        XCTAssertTrue(window.previewHomeDrag(cards[0], at: NSPoint(x: target.midX, y: target.midY)))
+        XCTAssertEqual(tiles(grid).map(\.id), Array(ids.dropFirst()) + [ids[0]])
+        XCTAssertFalse(window.previewHomeDrag(cards[0], at: empty))
+        XCTAssertEqual(tiles(grid).map(\.id), ids)
+        XCTAssertEqual(host.preferences.order, ids)
+    }
+
     func testMouseReleaseRestoresTileBackgroundWhileItStillHasFocus() throws {
         _ = NSApplication.shared
         let tile = LauncherTile(id: "test", name: "Test", icon: "box", imageForState: { _ in nil },
@@ -57,10 +118,6 @@ final class HomeRefreshTests: XCTestCase {
         let window = HostWindow(host: host); host.window = window
         defer { host.window = nil; window.close() }
         window.orderFront(nil)
-        func tiles(_ view: NSView) -> [LauncherTile] {
-            if let tile = view as? LauncherTile { return [tile] }
-            return ((view as? NSStackView)?.arrangedSubviews ?? view.subviews).flatMap(tiles)
-        }
         for enabled in [false, true] {
             for id in ids {
                 host.runtime.states[id] = PluginState(installed: true, enabled: enabled)
@@ -107,10 +164,6 @@ final class HomeRefreshTests: XCTestCase {
             loaded.append(url); return NSImage(size: NSSize(width: 40, height: 40))
         }
         defer { window.close() }
-        func tiles(_ view: NSView) -> [LauncherTile] {
-            if let tile = view as? LauncherTile { return [tile] }
-            return ((view as? NSStackView)?.arrangedSubviews ?? view.subviews).flatMap(tiles)
-        }
         let initial = tiles(try XCTUnwrap(window.homeResults))
         XCTAssertEqual(initial.map(\.id), ids)
         XCTAssertEqual(loaded.count, 19)

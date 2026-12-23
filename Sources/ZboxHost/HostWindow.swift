@@ -105,8 +105,9 @@ final class WindowHeader: Surface {
     }
 }
 
-final class LauncherTile: NSView, NSDraggingSource {
+final class LauncherTile: Surface, NSDraggingSource {
     static let type = NSPasteboard.PasteboardType("com.zhida.prototype.launcher")
+    static let height: CGFloat = 68
     let id: String
     var open: (() -> Void)?
     var dragEnded: (() -> Void)?
@@ -124,42 +125,38 @@ final class LauncherTile: NSView, NSDraggingSource {
     init(id: String, name: String, icon: String, summary: String = "", imageForState: @escaping (Bool) -> NSImage?,
          shortcut: (title: String, configured: Bool, help: String), shortcutUnavailable: Bool, showsShortcut: Bool) {
         self.id = id; self.icon = icon; self.imageForState = imageForState
-        super.init(frame: CGRect(x: 0, y: 0, width: 976, height: 50.5))
+        super.init(Style.surface, border: Style.controlBorder, radius: 8)
+        setFrameSize(NSSize(width: 238, height: Self.height))
         refreshImage(hovered: false)
         picture.imageScaling = .scaleProportionallyUpOrDown
-        let text = label(name, size: 14.5, weight: .medium)
-        let description = label(summary, size: 14, secondary: true)
-        for field in [text, description] {
-            field.lineBreakMode = .byTruncatingTail; field.maximumNumberOfLines = 1
-            field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        }
-        for view in [picture, text, description] as [NSView] {
-            view.translatesAutoresizingMaskIntoConstraints = false; addSubview(view)
-            view.centerYAnchor.constraint(equalTo: centerYAnchor).isActive = true
-        }
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 50.5),
-            picture.leadingAnchor.constraint(equalTo: leadingAnchor, constant: LauncherColumns.icon),
-            picture.widthAnchor.constraint(equalToConstant: 32), picture.heightAnchor.constraint(equalToConstant: 32),
-            text.leadingAnchor.constraint(equalTo: picture.trailingAnchor, constant: 11),
-            text.trailingAnchor.constraint(equalTo: description.leadingAnchor, constant: -16),
-            description.leadingAnchor.constraint(equalTo: leadingAnchor, constant: LauncherColumns.description)
-        ])
+        let text = label(name, size: 15.5, weight: .semibold)
+        text.lineBreakMode = .byTruncatingTail; text.maximumNumberOfLines = 1
+        let content = stack([text], spacing: 3)
         if showsShortcut {
-            let keys = ShortcutLabel(shortcut.title, configured: shortcut.configured, unavailable: shortcutUnavailable)
+            let keys = ShortcutLabel(shortcut.title, keyCaps: false, unavailable: shortcutUnavailable)
             keys.identifier = NSUserInterfaceItemIdentifier("launcher.shortcut." + id)
-            keys.translatesAutoresizingMaskIntoConstraints = false; addSubview(keys)
-            NSLayoutConstraint.activate([
-                keys.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -LauncherColumns.trailing),
-                keys.centerYAnchor.constraint(equalTo: centerYAnchor),
-                description.trailingAnchor.constraint(equalTo: keys.leadingAnchor, constant: -20)
-            ])
-            toolTip = [name, summary, shortcut.help].filter { !$0.isEmpty }.joined(separator: "\n")
+            content.addArrangedSubview(keys)
             setAccessibilityHelp(shortcut.help)
-        } else {
-            description.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -LauncherColumns.trailing).isActive = true
-            toolTip = [name, summary].joined(separator: "\n")
         }
+        for field in content.arrangedSubviews {
+            field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            field.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
+        }
+        picture.translatesAutoresizingMaskIntoConstraints = false; addSubview(picture)
+        content.translatesAutoresizingMaskIntoConstraints = false; addSubview(content)
+        // Give longer localized names room by shrinking the icon in narrow windows.
+        let iconWidth = picture.widthAnchor.constraint(equalToConstant: 46)
+        iconWidth.priority = .init(999)
+        NSLayoutConstraint.activate([
+            picture.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            picture.centerYAnchor.constraint(equalTo: centerYAnchor),
+            iconWidth, picture.heightAnchor.constraint(equalTo: picture.widthAnchor),
+            content.leadingAnchor.constraint(equalTo: picture.trailingAnchor, constant: 10),
+            content.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            content.widthAnchor.constraint(greaterThanOrEqualToConstant: 140),
+            content.centerYAnchor.constraint(equalTo: centerYAnchor)
+        ])
+        toolTip = [name, summary, showsShortcut ? shortcut.help : ""].filter { !$0.isEmpty }.joined(separator: "\n")
         setAccessibilityLabel(name); setAccessibilityRole(.button)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -201,14 +198,8 @@ final class LauncherTile: NSView, NSDraggingSource {
             ?? NSImage(systemSymbolName: "shippingbox", accessibilityDescription: nil)
     }
     override func draw(_ dirtyRect: NSRect) {
-        if pressed || hoverState.hovered {
-            (pressed ? Style.adaptive(0xDDE9FF, 0x324A6D) : Style.selection).setFill()
-            NSBezierPath(roundedRect: bounds, xRadius: 7, yRadius: 7).fill()
-        }
-        Style.line.setFill()
-        NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill()
-        Assets.draw("drag", in: NSRect(x: 11, y: bounds.midY - 8, width: 16, height: 16),
-                    color: hoverState.hovered ? Style.blue : Style.adaptive(0xB2BDCE, 0x778598))
+        color = pressed ? Style.adaptive(0xDDE9FF, 0x324A6D) : hoverState.hovered ? Style.selection : Style.surface
+        super.draw(dirtyRect)
     }
     override func mouseDown(with event: NSEvent) {
         Self.clicked = self
@@ -248,10 +239,46 @@ final class LauncherTile: NSView, NSDraggingSource {
     }
 }
 
-private final class LauncherList: NSStackView {
+final class LauncherGrid: NSView {
+    private let columns = 4
+    private let columnGap: CGFloat = 8
+    private let rowGap: CGFloat = 10
     var preview: ((LauncherTile, NSPoint) -> Bool)?
     var drop: (() -> Bool)?
     var cancel: (() -> Void)?
+
+    override var isFlipped: Bool { true }
+    override var intrinsicContentSize: NSSize {
+        let rows = (subviews.count + columns - 1) / columns
+        let height = CGFloat(rows) * (LauncherTile.height + rowGap) - rowGap
+        return NSSize(width: NSView.noIntrinsicMetric, height: max(0, height))
+    }
+
+    // Keep the drag source in the same container when the preview crosses rows.
+    func setTiles(_ tiles: [LauncherTile]) {
+        subviews = tiles
+        invalidateIntrinsicContentSize()
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        let stride = (bounds.width + columnGap) / CGFloat(columns)
+        for (index, tile) in subviews.enumerated() {
+            let column = CGFloat(index % columns)
+            let x = (column * stride).rounded()
+            let y = CGFloat(index / columns) * (LauncherTile.height + rowGap)
+            let width = ((column + 1) * stride).rounded() - columnGap - x
+            tile.frame = NSRect(x: x, y: y, width: width, height: LauncherTile.height)
+        }
+    }
+
+    func dropIndex(at location: NSPoint) -> Int? {
+        layoutSubtreeIfNeeded()
+        let point = convert(location, from: nil)
+        return subviews.firstIndex { $0.frame.insetBy(dx: -columnGap / 2, dy: -rowGap / 2).contains(point) }
+    }
+
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
         guard let tile = sender.draggingSource as? LauncherTile,
@@ -295,14 +322,13 @@ final class HostWindow: NSWindow {
     weak var replyFeedback: NSTextField?
     weak var promptCount: NSTextField?
     weak var promptExport: ActionButton?
-    var homeResults: NSStackView?
+    private(set) var homeResults: LauncherGrid?
     private weak var homeSearchHeader: NSTextField?
     private weak var homeSuggestions: NSStackView?
     private weak var homeCount: NSTextField?
-    private weak var homeColumns: NSView?
     weak var homeReorderHint: NSView?
     private var homeTiles: [String: LauncherTile] = [:]
-    private var visibleHomeIDs: [String]?
+    private var visibleHomeTiles: [LauncherTile] = []
     private var previewMove: (source: String, target: String)?
     private let homeIcons = NSCache<NSString, NSImage>()
     private let loadHomeIcon: (URL) -> NSImage?
@@ -366,8 +392,8 @@ final class HostWindow: NSWindow {
         if event.type == .keyDown, [36, 76].contains(event.keyCode),
            (page == "home" && !homeQuery.isEmpty) || (page == "discover" && !marketQuery.isEmpty),
            let editor = search?.currentEditor() as? NSTextView, firstResponder === editor, !editor.hasMarkedText() {
-            if page == "home", let first = visibleHomeIDs?.first {
-                host.launchHomeTool(first)
+            if page == "home", let first = visibleHomeTiles.first {
+                host.launchHomeTool(first.id)
             } else if let first = marketView.firstSearchMatch {
                 navigate("details:" + first)
             }
@@ -393,7 +419,7 @@ final class HostWindow: NSWindow {
         let editing = search?.currentEditor() as? NSTextView
         let selection = renderedPage == page && firstResponder === editing ? editing?.selectedRange() : nil
         acceptsMouseMovedEvents = page == "home"
-        homeTiles.removeAll(); visibleHomeIDs = nil; previewMove = nil
+        homeTiles.removeAll(); visibleHomeTiles.removeAll(); previewMove = nil
         if let inputSourceObserver { DistributedNotificationCenter.default().removeObserver(inputSourceObserver); self.inputSourceObserver = nil }
         inputRuleFilter = nil
         let preserve = renderedPage == page
@@ -471,7 +497,7 @@ final class HostWindow: NSWindow {
                 scroll.bottomAnchor.constraint(equalTo: footer.topAnchor)
             ])
         } else { scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor).isActive = true }
-        let headerGap: CGFloat = page == "discover" ? 17 : page == "statistics" ? 24 : 0
+        let headerGap: CGFloat = page == "discover" ? 17 : ["home", "statistics"].contains(page) ? 24 : 0
         NSLayoutConstraint.activate([
             scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             scroll.topAnchor.constraint(equalTo: hasPageHeader ? pageHeader.bottomAnchor : header.bottomAnchor, constant: headerGap),
@@ -528,15 +554,8 @@ final class HostWindow: NSWindow {
         title.alignment = .firstBaseline
         let bar = stack([title, NSView(), search, addLightAppTile()], vertical: false, spacing: 12)
         bar.heightAnchor.constraint(equalToConstant: 36).isActive = true; add(bar, to: header)
-        let headings = launcherHeadings(showsShortcut: host.preferences.showHomeShortcuts != false)
-        // Keep the title-to-results gap even when the list has no column headings.
-        header.spacing = 0
-        let top = NSView(); top.heightAnchor.constraint(equalToConstant: 24).isActive = true
-        add(top, to: header)
-        homeColumns = headings; add(headings, to: header)
         body.spacing = 16
-        let results = LauncherList()
-        results.orientation = .vertical; results.alignment = .leading; results.spacing = 0
+        let results = LauncherGrid()
         results.registerForDraggedTypes([LauncherTile.type])
         results.preview = { [weak self] in self?.previewHomeDrag($0, at: $1) ?? false }
         results.drop = { [weak self] in self?.finishHomeDrag(commit: true) ?? false }
@@ -579,7 +598,7 @@ final class HostWindow: NSWindow {
         return (binding.displayTitle, true, binding.displayTitle + " · " + action + failure)
     }
     func updateHomeTools() {
-        guard let body = homeResults else { return }
+        guard let grid = homeResults else { return }
         let installed = host.preferences.order.filter {
             host.runtime.states[$0]?.installed == true && (host.runtime.states[$0]?.enabled == true || HostTools.entry($0) == .settings)
         }
@@ -587,17 +606,16 @@ final class HostWindow: NSWindow {
         let ids = installed.filter { matchesMarketApp($0, query: homeQuery, name: names[$0]) }
         homeCount?.stringValue = String(ids.count)
         homeReorderHint?.isHidden = ids.count < 2
-        homeColumns?.isHidden = ids.isEmpty || !homeQuery.isEmpty
         let searching = !homeQuery.isEmpty
         homeSearchHeader?.isHidden = !searching || ids.isEmpty
         homeSearchHeader?.stringValue = t("已安装", "Installed") + " · \(ids.count)"
-        body.isHidden = ids.isEmpty
+        grid.isHidden = ids.isEmpty
         if let suggestions = homeSuggestions {
             homeRecommendations(suggestions, hasTiles: !ids.isEmpty)
         }
-        visibleHomeIDs = ids
         let showsShortcuts = host.preferences.showHomeShortcuts != false
-        for id in ids where homeTiles[id] == nil {
+        visibleHomeTiles = ids.map { id in
+            if let tile = homeTiles[id] { return tile }
             let shortcut = host.runtime.states[id]?.enabled == false
                 ? (title: t("已停用 · 设置", "Disabled · Settings"), configured: false, help: t("可打开设置。", "Open settings."))
                 : homeShortcut(id)
@@ -611,52 +629,35 @@ final class HostWindow: NSWindow {
             tile.open = { [weak self] in self?.host.launchHomeTool(id) }
             tile.dragEnded = { [weak self] in _ = self?.finishHomeDrag(commit: false) }
             homeTiles[id] = tile
+            return tile
         }
         previewMove = nil
-        layoutHomeTiles(ids, in: body)
+        grid.setTiles(visibleHomeTiles)
     }
 
     func previewHomeDrag(_ source: LauncherTile, at location: NSPoint) -> Bool {
-        guard let ids = visibleHomeIDs, let from = ids.firstIndex(of: source.id), homeTiles[source.id] === source,
-              let body = homeResults else { return false }
-        body.layoutSubtreeIfNeeded()
-        let slots = body.arrangedSubviews
-        guard let to = slots.firstIndex(where: {
-            $0.convert($0.bounds, to: nil).contains(location)
-        }) else { _ = finishHomeDrag(commit: false); return false }
-        if previewMove?.source == source.id && previewMove?.target == ids[to] { return true }
-        var preview = ids
-        preview.remove(at: from); preview.insert(source.id, at: to)
-        previewMove = (source.id, ids[to])
-        layoutHomeTiles(preview, in: body)
+        guard let grid = homeResults, let from = visibleHomeTiles.firstIndex(of: source) else { return false }
+        guard let to = grid.dropIndex(at: location) else { finishHomeDrag(commit: false); return false }
+        let target = visibleHomeTiles[to].id
+        if previewMove?.source == source.id && previewMove?.target == target { return true }
+        var preview = visibleHomeTiles
+        preview.remove(at: from); preview.insert(source, at: to)
+        previewMove = (source.id, target)
+        grid.setTiles(preview)
         return true
     }
 
     @discardableResult
     func finishHomeDrag(commit: Bool) -> Bool {
-        guard let move = previewMove, let body = homeResults, let ids = visibleHomeIDs else { return false }
+        guard let move = previewMove, let grid = homeResults else { return false }
         previewMove = nil
         if commit, move.source != move.target,
            let target = host.preferences.order.firstIndex(of: move.target),
            let from = host.preferences.order.firstIndex(of: move.source) {
             host.preferences.order.remove(at: from); host.preferences.order.insert(move.source, at: target)
             host.savePreferences(); updateHomeTools()
-        } else { layoutHomeTiles(ids, in: body) }
+        } else { grid.setTiles(visibleHomeTiles) }
         return true
-    }
-
-    private func layoutHomeTiles(_ ids: [String], in body: NSStackView) {
-        let visible = Set(ids)
-        for case let row as LauncherTile in body.arrangedSubviews where !visible.contains(row.id) {
-            row.removeFromSuperview()
-        }
-        for (index, id) in ids.enumerated() {
-            guard let tile = homeTiles[id] else { continue }
-            if index < body.arrangedSubviews.count, body.arrangedSubviews[index] === tile { continue }
-            tile.removeFromSuperview()
-            body.insertArrangedSubview(tile, at: index)
-            tile.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
-        }
     }
     func invalidateHomeIcons() { homeIcons.removeAllObjects() }
 
@@ -899,7 +900,7 @@ final class HostWindow: NSWindow {
         section(t("外观与语言", "Appearance & language"), subtitle: t("主题与语言应用到所有轻应用。", "Theme and language apply to all light apps."), rows: [
             (t("主题", "Theme"), t("所有轻应用继承全局主题。", "All light apps use the global theme."), theme),
             (t("语言", "Language"), t("中文系统使用简体中文，其他系统使用英文。", "Chinese systems use Simplified Chinese; others use English."), language),
-            (t("在首页显示轻应用快捷键", "Show Home light app shortcuts"), t("在轻应用列表右侧显示快捷键或状态。", "Show shortcuts or status labels in the light app list."), homeShortcuts)
+            (t("在首页显示轻应用快捷键", "Show Home light app shortcuts"), t("在轻应用名称下方显示快捷键或状态。", "Show shortcuts or status below each light app’s name."), homeShortcuts)
         ])
         categoryNavigation()
     }

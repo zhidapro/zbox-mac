@@ -71,30 +71,6 @@ extension HostWindow {
         fill(content, in: panel)
         return panel
     }
-}
-
-/// Keep the column headings and scrollable rows aligned as the window resizes.
-enum LauncherColumns {
-    static let icon: CGFloat = 42
-    static let description: CGFloat = 250
-    static let trailing: CGFloat = 23
-}
-
-extension HostWindow {
-    func launcherHeadings(showsShortcut: Bool) -> NSView {
-        let content = NSView()
-        func column(_ title: String, x: CGFloat? = nil) {
-            let field = label(title, size: 12.5, weight: .medium, secondary: true)
-            field.translatesAutoresizingMaskIntoConstraints = false; content.addSubview(field)
-            field.centerYAnchor.constraint(equalTo: content.centerYAnchor).isActive = true
-            if let x { field.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: x).isActive = true }
-            else { field.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -LauncherColumns.trailing).isActive = true }
-        }
-        column(t("名称", "Name"), x: LauncherColumns.icon)
-        column(t("功能说明", "Description"), x: LauncherColumns.description)
-        if showsShortcut { column(t("快捷键", "Shortcut")) }
-        return listHeader(content)
-    }
 
     func homeFooter() -> NSView {
         let hint = label(t("拖动可调整顺序", "Drag to reorder"), size: 12)
@@ -108,7 +84,7 @@ extension HostWindow {
             wake.textColor = Style.muted
             row.addArrangedSubview(IconView("keyboard", size: 16, color: Style.muted))
             row.addArrangedSubview(wake)
-            row.addArrangedSubview(ShortcutLabel(binding.displayTitle, configured: true, unavailable: host.shortcutFailures["host"] != nil))
+            row.addArrangedSubview(ShortcutLabel(binding.displayTitle, keyCaps: true, unavailable: host.shortcutFailures["host"] != nil))
         }
         return row
     }

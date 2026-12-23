@@ -74,13 +74,13 @@ private struct KeyCaps {
 
 final class ShortcutLabel: NSTextField {
     private let caps: KeyCaps?
-    init(_ title: String, configured: Bool, unavailable: Bool) {
-        caps = configured && !unavailable ? KeyCaps(title) : nil
+    init(_ title: String, keyCaps: Bool, unavailable: Bool) {
+        caps = keyCaps && !unavailable ? KeyCaps(title) : nil
         super.init(frame: .zero)
         isEditable = false; isSelectable = false; drawsBackground = false; isBordered = false
-        stringValue = title; alignment = .right; lineBreakMode = .byTruncatingTail; maximumNumberOfLines = 1
-        let face = NSFont.systemFont(ofSize: 12.5)
-        font = face; textColor = Style.muted
+        stringValue = title; alignment = keyCaps ? .right : .left; lineBreakMode = .byTruncatingTail; maximumNumberOfLines = 1
+        let face = NSFont.systemFont(ofSize: keyCaps ? 12.5 : 13.5)
+        font = face; textColor = keyCaps ? Style.muted : Style.secondary
         if unavailable {
             attributedStringValue = NSAttributedString(string: title, attributes: [
                 .font: face, .foregroundColor: Style.muted, .strikethroughStyle: NSUnderlineStyle.single.rawValue
