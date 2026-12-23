@@ -8,8 +8,19 @@ struct WebStorage {
     static let limit = 128 * 1024
     let root: URL
     let configuration: WebConfiguration
+    private let local: Bool
+    init(root: URL, configuration: WebConfiguration, local: Bool = false) {
+        self.root = root
+        self.configuration = configuration
+        self.local = local
+    }
+
+    private func validDirectory(_ name: String) -> Bool {
+        !local || !["window-state", "settings.json"].contains(name.lowercased())
+    }
     private func resolve(_ key: String) throws -> URL {
-        guard configuration.allowsKey(key) else { throw WebServiceError(code: "permission_denied") }
+        guard configuration.allowsKey(key), let directory = key.split(separator: "/").first,
+              validDirectory(String(directory)) else { throw WebServiceError(code: "permission_denied") }
         let fm = FileManager.default
         guard (try? root.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true else { throw WebServiceError(code: "permission_denied") }
         let base = root.resolvingSymlinksInPath().standardizedFileURL
@@ -20,6 +31,9 @@ struct WebStorage {
         }
         guard url.resolvingSymlinksInPath().standardizedFileURL.path.hasPrefix(base.path + "/") else { throw WebServiceError(code: "permission_denied") }
         if fm.fileExists(atPath: url.path), (try url.resourceValues(forKeys: [.isRegularFileKey])).isRegularFile != true { throw WebServiceError(code: "invalid_key") }
+        if local, fm.fileExists(atPath: url.path), (try fm.attributesOfItem(atPath: url.path)[.referenceCount] as? NSNumber)?.intValue != 1 {
+            throw WebServiceError(code: "permission_denied")
+        }
         return url
     }
     func read(_ key: String) throws -> String? {
@@ -31,26 +45,46 @@ struct WebStorage {
         guard data.count <= Self.limit, let text = String(data: data, encoding: .utf8) else { throw WebServiceError(code: "invalid_text") }
         return text
     }
-    func write(_ key: String, text: String) throws {
+    func write(_ key: String, text: String, authorized: () -> Bool = { true }) throws {
         let data = Data(text.utf8)
         guard data.count <= Self.limit else { throw WebServiceError(code: "too_large") }
         let url = try resolve(key), fm = FileManager.default
         var total = 0, count = 0
+        if local {
+            // Include the new file and any intermediate directories in the projected
+            // item count. The declared top-level directories aren't billed.
+            var path = root.resolvingSymlinksInPath().standardizedFileURL
+            for (i, part) in key.split(separator: "/").enumerated() {
+                path.appendPathComponent(String(part))
+                if i > 0 && !fm.fileExists(atPath: path.path) { count += 1 }
+            }
+        }
         for name in configuration.storageDirectories ?? [] {
+            guard validDirectory(name) else { continue }
             let folder = root.appendingPathComponent(name)
             guard (try? folder.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true else { throw WebServiceError(code: "permission_denied") }
-            if let files = fm.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey, .isSymbolicLinkKey, .isRegularFileKey]) {
+            if local && !fm.fileExists(atPath: folder.path) { continue }
+            var failed = false
+            let handler: ((URL, Error) -> Bool)? = local ? { _, _ in failed = true; return false } : nil
+            if let files = fm.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey, .isSymbolicLinkKey, .isRegularFileKey], errorHandler: handler) {
                 for case let file as URL in files {
                     count += 1; if count > 4096 { throw WebServiceError(code: "quota_exceeded") }
                     let info = try file.resourceValues(forKeys: [.fileSizeKey, .isSymbolicLinkKey, .isRegularFileKey])
                     guard info.isSymbolicLink != true else { throw WebServiceError(code: "permission_denied") }
-                    if info.isRegularFile == true, file.standardizedFileURL != url.standardizedFileURL { total += info.fileSize ?? 0 }
+                    if info.isRegularFile == true {
+                        let current = local ? file.resolvingSymlinksInPath() : file
+                        if current.standardizedFileURL != url.standardizedFileURL { total += info.fileSize ?? 0 }
+                    }
                     if total + data.count > 32 * 1024 * 1024 { throw WebServiceError(code: "quota_exceeded") }
                 }
-            }
+            } else { failed = true }
+            if local && failed { throw WebServiceError(code: "io_error") }
         }
+        // Scanning the declared directories may take longer than a host revocation.
+        guard authorized() else { throw WebServiceError(code: "permission_revoked") }
         try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         _ = try resolve(key)
+        guard authorized() else { throw WebServiceError(code: "permission_revoked") }
         try data.write(to: url, options: .atomic)
     }
 }

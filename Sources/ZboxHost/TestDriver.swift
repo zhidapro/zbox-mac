@@ -286,6 +286,24 @@ extension HostApp {
             } else {
                 do { try runtime.install(id); respond() } catch { respond("error", ["code": "install_failed", "message": error.localizedDescription]) }
             }
+        case "package.review":
+            guard let path = request.values["path"] else { respond("error"); return }
+            application(NSApp, open: [URL(fileURLWithPath: path)])
+            respond()
+        case "package.review.state":
+            let inspection = window?.localInspection, preview = inspection?.preview
+            respond("review", ["id": preview?.manifest.id ?? "", "issue": inspection?.issue ?? "",
+                               "kind": preview.map { String(describing: $0.kind) } ?? "",
+                               "active": String(importingPackage), "previous": runtime.previousVersion(id) ?? "",
+                               "granted": runtime.localPermissions(id).sorted().joined(separator: ","),
+                               "adoption": String(runtime.needsLocalAdoption(id))])
+        case "package.restore", "package.adopt":
+            let done: (Result<String, Error>) -> Void = { result in
+                do { respond("installed", ["plugin": try result.get()]) }
+                catch { respond("error", ["message": error.localizedDescription]) }
+            }
+            if request.action == "package.restore" { runtime.restoreLocal(id, completion: done) }
+            else { runtime.adoptLocal(id, completion: done) }
         case "package.import":
             guard let path = request.values["path"] else { respond("error"); return }
             runtime.importPackage(PluginInstallRequest(file: URL(fileURLWithPath: path))) { result in

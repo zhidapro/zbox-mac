@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 3,
+  "id": "com.example.text-cleaner",
+  "name": "文本整理",
+  "summary": "去除行首尾空白，合并连续空行。",
+  "publisher": { "name": "示例工作室" },
+  "version": "1.0.1",
+  "hostProtocol": 1,
+  "minimumHostVersion": "2.0.5",
+  "platforms": ["macos", "windows-x86_64"],
+  "platformVersions": {
+    "windows-x86_64": { "minimumHostVersion": "1.1.2" }
+  },
+  "runtime": "web",
+  "entry": "index.html",
+  "icon": "icon.png",
+  "hoverIcon": "icon-hover.png",
+  "capabilities": ["clipboard.writeText"],
+  "purposes": { "clipboard.writeText": "点击复制时写入整理后的文本。" },
+  "web": {
+    "bridgeVersion": 1,
+    "window": {
+      "width": 820, "height": 550,
+      "minimumWidth": 480, "minimumHeight": 360,
+      "englishTitle": "Text Cleaner"
+    }
+  },
+  "integration": {
+    "home": "window",
+    "locales": {
+      "en": {
+        "name": "Text Cleaner",
+        "summary": "Trim lines and collapse repeated blank lines.",
+        "purposes": { "clipboard.writeText": "Copy the result when you click Copy." }
+      }
+    }
+  }
+}

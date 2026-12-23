@@ -3,7 +3,7 @@ import ToolboxCore
 import PluginPackages
 import Darwin
 
-struct PluginState: Codable {
+struct PluginState: Codable, Equatable {
     var installed: Bool
     var enabled: Bool
     var packagePath: String?
@@ -11,6 +11,7 @@ struct PluginState: Codable {
     var sha256: String?
     var clipboardCollectionApproved: Bool?
     var transaction: UUID?
+    var localOwner: LocalOwner?
 }
 
 final class PluginRun {
@@ -20,6 +21,10 @@ final class PluginRun {
     let directory: URL
     var channel: Channel!
     fileprivate var verifiedPublisherID: String?
+    var localPolicy: LocalWebPolicy?
+    var policyRequest: String?
+    var policyRenewal: Timer?
+    var closePromptVisible = false
     var ready = false
     var queued: [Message] = []
     var replies: [String: (Message) -> Void] = [:]
@@ -66,6 +71,7 @@ final class PluginRun {
         // EOF is queued after every decoded reply; process termination alone does not drain stdout.
         guard outputEnded, let exitStatus, !finalized else { return }; finalized = true
         idleTimer?.invalidate(); idleTimer = nil
+        policyRenewal?.invalidate(); policyRenewal = nil
         timers.values.forEach { $0.cancel() }; timers.removeAll()
         let callbacks = replies; replies.removeAll()
         callbacks.forEach { id, callback in callback(Message("error", id: id, ["code": "plugin_exited"])) }
@@ -75,8 +81,11 @@ final class PluginRun {
     func received(_ message: Message) {
         guard !stopping || message.id == stopID else { return }
         defer { scheduleIdleStop() }
-        if message.action == "ready" {
-            ready = true; queued.forEach { channel.send($0) }; queued.removeAll()
+        if localPolicy != nil {
+            if message.action == "web.closePrompt" { closePromptVisible = message.values["visible"] == "true" }
+            if handlePolicyMessage(message) { return }
+        } else if message.action == "ready" {
+            releaseQueue()
         }
         onEvent?(message)
         if let callback = replies[message.id] {
@@ -130,6 +139,7 @@ final class PluginRun {
         stopCompletions.append(completion)
         guard process.isRunning else { finishExit(); return }
         guard !stopping else { return }; stopping = true
+        invalidateAuthorization()
         idleTimer?.invalidate(); idleTimer = nil
         let pending = replies; replies.removeAll()
         timers.values.forEach { $0.cancel() }; timers.removeAll(); queued.removeAll()
@@ -177,12 +187,14 @@ final class PluginRuntime {
     var processChanged: ((String) -> Void)?
     var event: ((String, Message) -> Void)?
     var manifests: [String: Manifest] = [:]
-    private let installationQueue = DispatchQueue(label: "zbox.plugin.install", qos: .userInitiated)
-    private(set) var changingPackages: Set<String> = []
+    var localRecords: [String: LocalInstallRecord] = [:]
+    var forceLocalClose: ((String) -> Bool)?
+    let installationQueue = DispatchQueue(label: "zbox.plugin.install", qos: .userInitiated)
+    var changingPackages: Set<String> = []
     private var webContainerVerified = false
     var names: [String: String] {
         var names = HostTools.names.merging(["dev.native": "原生测试轻应用", "dev.web": "Web 测试轻应用"]) { old, _ in old }
-            .merging(manifests.mapValues(\.name)) { _, installed in installed }
+            .merging(manifests.mapValues { $0.schemaVersion == 3 ? $0.localizedName(context["language"] ?? "zh-CN") : $0.name }) { _, installed in installed }
         // Installed packages update independently; normalize the legacy display name without rewriting them.
         if names["official.pin"] == "屏幕贴图" { names["official.pin"] = HostTools.names["official.pin"] }
         if names["official.calendar"] == "日历" { names["official.calendar"] = HostTools.names["official.calendar"] }
@@ -256,6 +268,7 @@ final class PluginRuntime {
         // A legacy registry (including an empty one) always represents an existing profile.
         needsWelcome = !FileManager.default.fileExists(atPath: registry.path)
         if !needsWelcome { try migratePackages() }
+        loadLocalRecords()
         for (id, state) in states where state.installed {
             do {
                 if let path = state.packagePath {
@@ -329,7 +342,7 @@ final class PluginRuntime {
             if source.standardizedFileURL.path != package(id).standardizedFileURL.path { try? FileManager.default.removeItem(at: source) }
         }
     }
-    private enum Origin {
+    enum Origin {
         case imported, market(OfficialRelease)
 
         var official: Bool {
@@ -338,7 +351,7 @@ final class PluginRuntime {
         }
     }
 
-    private func commitPackage(_ source: URL, manifest: Manifest, enabled: Bool, sha256: String? = nil, origin: Origin = .imported) throws {
+    private func commitPackage(_ source: URL, manifest: Manifest, enabled: Bool, sha256: String? = nil, origin: Origin = .imported, local: LocalCommit? = nil) throws {
         let fm = FileManager.default, id = manifest.id
         guard PluginPackage.validID(id), runs[id] == nil else { throw WireError.invalid }
         let relative = "plugins/\(id)/current", destination = dataRoot.appendingPathComponent(relative)
@@ -348,7 +361,12 @@ final class PluginRuntime {
         defer { tx.discardUnjournaled() }
         let staging = tx.staged
         try fm.copyItem(at: source, to: staging)
-        if states[id]?.installed == true, let previous,
+        if let local {
+            guard try LocalWebIndex(root: staging) == local.index else { throw LocalInstallStore.damaged }
+        }
+        let recovery = try local?.stageCheckpoint(self, tx: tx)
+        if !((local?.repairing == true || local?.restoring == true) && manifest.runtime == "web"),
+           states[id]?.installed == true, let previous,
            fm.fileExists(atPath: previous.path) {
             let old = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: previous.appendingPathComponent("manifest.json")))
             if old.runtime == "native" {
@@ -383,14 +401,20 @@ final class PluginRuntime {
         }
         try tx.apply(.install, path: relative, settings: settings, changes: changes) { token in
             next[id]?.transaction = token
-            try writeRegistry(next)
+            if let local {
+                let record = LocalInstallRecord(id: id, generation: token, package: local.package, old: local.old?.owner ?? local.repairOwner,
+                                                previous: recovery?.0, granted: local.granted, opened: local.restoring)
+                next[id]?.localOwner = record.owner
+                try localStore(id).publish(record, index: local.index, checkpoint: recovery?.1) { try writeRegistry(next) }
+                localRecords[id] = record
+            } else { try writeRegistry(next) }
         }
         if states[id]?.installed != true, manifest.background != nil { deferredBackgroundStarts.insert(id) }
         states = next; manifests[id] = manifest; launchFailures[id] = nil; uninstallFailures[id] = nil
         if let previous, previous.standardizedFileURL.path != destination.standardizedFileURL.path, previous.standardizedFileURL.path != destination.deletingLastPathComponent().standardizedFileURL.path { try? fm.removeItem(at: previous) }
     }
 
-    private func writeRegistry(_ values: [String: PluginState]) throws {
+    func writeRegistry(_ values: [String: PluginState]) throws {
         try JSONEncoder().encode(values).write(to: dataRoot.appendingPathComponent("registry.json"), options: .atomic)
     }
     func persist() throws {
@@ -408,8 +432,8 @@ final class PluginRuntime {
         try commitPackage(source, manifest: manifest, enabled: enabled, origin: .imported); changed?()
     }
 
-    private func replacePackage(_ source: URL, manifest: Manifest, sha256: String? = nil,
-                                origin: Origin = .imported, validate: @escaping () throws -> Void = {}, completion: @escaping (Result<String, Error>) -> Void) {
+    func replacePackage(_ source: URL, manifest: Manifest, sha256: String? = nil,
+                                origin: Origin = .imported, local: LocalCommit? = nil, validate: @escaping () throws -> Void = {}, completion: @escaping (Result<String, Error>) -> Void) {
         let id = manifest.id, enabled = states[manifest.id]?.installed == true ? states[manifest.id]!.enabled : true
         guard changingPackages.insert(id).inserted else { completion(.failure(WireError.invalid)); return }
         let resume = origin.official ? updateSessions()[id] : nil
@@ -418,7 +442,7 @@ final class PluginRuntime {
                 try validate()
                 _ = try manifest.resolvedEntry(in: source)
                 if manifest.runtime == "web" { try ensureWebContainer() }
-                try commitPackage(source, manifest: manifest, enabled: enabled, sha256: sha256, origin: origin)
+                try commitPackage(source, manifest: manifest, enabled: enabled, sha256: sha256, origin: origin, local: local)
                 return id
             }
             changingPackages.remove(id)
@@ -459,10 +483,10 @@ final class PluginRuntime {
             } catch { launchFailures[id] = error.localizedDescription }
         }
     }
-    func ensureWebContainer() throws {
+    func ensureWebContainer(recheck: Bool = false) throws {
         let container = webContainer
         let fm = FileManager.default
-        guard !webContainerVerified || !fm.fileExists(atPath: container.path) else { return }
+        guard recheck || !webContainerVerified || !fm.fileExists(atPath: container.path) else { return }
         let bundled = defaults.deletingLastPathComponent().appendingPathComponent("Components/WebContainer.app")
         let source = fm.fileExists(atPath: bundled.path) ? bundled : development?.appendingPathComponent("WebContainer.app")
         guard let source else { throw WireError.invalid }
@@ -483,7 +507,13 @@ final class PluginRuntime {
         webContainerVerified = true
     }
     func importPackage(_ request: PluginInstallRequest, completion: @escaping (Result<String, Error>) -> Void) {
-        preparePackage({ try PluginPackage.prepare(request, stagingRoot: $0) }, origin: .imported, completion: completion)
+        // Test driver. Production import always holds this preview for explicit confirmation.
+        previewLocal(request) { [self] result in
+            switch result {
+            case .success(let preview): commitLocal(preview, completion: completion)
+            case .failure(let error): completion(.failure(error))
+            }
+        }
     }
 
     func installOfficial(_ release: OfficialRelease, file: URL, validate: @escaping () throws -> Void,
@@ -545,9 +575,10 @@ final class PluginRuntime {
         if let issue = PluginCompatibility.issue(installed, hostVersion: hostVersion) { throw PluginPackageError(issue) }
         if let run = runs[id], run.process.isRunning, !run.stopping { return run }
         let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: package(id).appendingPathComponent("manifest.json")))
-        guard manifest.id == id else { throw WireError.invalid }
+        guard manifest.id == id, manifest.runtime == installed.runtime else { throw WireError.invalid }
+        let policy = try verifiedPolicy(for: manifest)
         let resolved = try manifest.resolvedEntry(in: package(id))
-        if manifest.runtime == "web" { try ensureWebContainer() }
+        if manifest.runtime == "web" { try ensureWebContainer(recheck: policy != nil) }
         let entry: URL
         if manifest.runtime == "web" {
             guard let executable = Bundle(url: webContainer)?.executableURL else { throw WireError.invalid }
@@ -555,11 +586,24 @@ final class PluginRuntime {
         } else { entry = resolved }
         let directory = sessionRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        var activePolicy = policy
+        if var policy {
+            let authorizationFile = directory.appendingPathComponent("authorization")
+            policy.authorizationFile = authorizationFile
+            try policy.authorizationStamp.write(to: authorizationFile, options: .atomic)
+            activePolicy = policy
+        }
         let run = try PluginRun(entry: entry, directory: directory, windowStateDirectory: businessRoot(id).appendingPathComponent("window-state", isDirectory: true),
                                 idleTimeout: id == "official.switch" ? 30 : nil)
+        run.localPolicy = activePolicy
         runs[id] = run; launchFailures[id] = nil; deferredBackgroundStarts.remove(id)
         run.onEvent = { [weak self, weak run] message in
             guard let self, let run, runs[id] === run else { return }
+            if message.action == "web.policy.failed", run.localPolicy != nil { launchFailures[id] = message.values["message"] }
+            if message.action == "error", message.values["code"] == "web_content_terminated", run.localPolicy != nil {
+                launchFailures[id] = "网页意外退出。 / Web content terminated."
+            }
+            if message.action == "opened", run.localPolicy != nil, run.ready { markLocalOpened(id, run: run) }
             switch message.action {
             case "opened", "overlay.ready", "pin.shown", "pin.empty", "usage.opened": run.windowPresented = true
             case "usage.closed": run.windowPresented = false
@@ -584,8 +628,12 @@ final class PluginRuntime {
             recordUsage { try $0.closed(id) }
             if status != 0 && !run.stopping { launchFailures[id] = "轻应用异常退出，可重新打开（\(status)）" }
             runs[id] = nil; processChanged?(id)
+            if run.localPolicy != nil, run.windowPresented, !run.stopping, let failure = launchFailures[id],
+               !changingPackages.contains(id), !stoppingForExit {
+                event?(id, Message("web.session.failed", ["message": failure]))
+            }
         }
-        run.send(Message("context", context))
+        run.send(Message("context", contextForRun(run)))
         if manifest.runtime == "web" || manifest.background != nil || ["official.screenshot", "official.recording", "official.colorpicker", "official.recorder", "official.notes-export", "official.network-assistant", "official.hot-news", "official.prompt-library"].contains(id) {
             run.send(Message("settings", settingsValues(id)))
         }
@@ -605,6 +653,7 @@ final class PluginRuntime {
               let run = runs[id], !run.stopping else { completion(true); return }
         let request = Message("prepareClose", decision.map { ["decision": $0] } ?? [:])
         if updating { updateCloseRequests[id] = request.id }
+        if run.localPolicy != nil { monitorLocalClose(id, run: run, request: request) }
         run.send(request, timeout: nil) { [weak self] message in
             if updating { self?.updateCloseRequests[id] = nil }
             completion(message.action == "close.prepared" && message.values["allowed"] == "true")
@@ -663,12 +712,21 @@ final class PluginRuntime {
                     let tx = PackageTransaction(root: dataRoot, id: id)
                     try tx.begin(lastCommit: states[id]?.transaction)
                     defer { tx.discardUnjournaled() }
+                    let owner = try localOwnerForRemoval(id)
                     var next = states
                     next[id]?.enabled = false
                     next[id]?.installed = false
                     try tx.apply(.uninstall, path: states[id]?.packagePath ?? "plugins/\(id)/current", settings: nil, changes: [:]) { token in
                         next[id]?.transaction = token
-                        try writeRegistry(next)
+                        if let owner {
+                            let retained = LocalInstallRecord(id: id, generation: token, package: owner.package, old: owner,
+                                                              previous: nil, granted: [], opened: false)
+                            next[id]?.localOwner = retained.owner
+                            next[id]?.version = owner.package.version
+                            next[id]?.sha256 = owner.package.sha256
+                            try localStore(id).publish(retained, index: nil, checkpoint: nil) { try writeRegistry(next) }
+                            localRecords[id] = retained
+                        } else { try writeRegistry(next) }
                     }
                     states = next; manifests[id] = nil; launchFailures[id] = nil; uninstallFailures[id] = nil
                     changingPackages.remove(id); changed?(); completion(true)
@@ -680,9 +738,10 @@ final class PluginRuntime {
         }
     }
     func broadcast(_ values: [String: String]) {
-        context = values; runs.values.forEach { $0.send(Message("context", values)) }
+        context = values; runs.values.forEach { $0.send(Message("context", contextForRun($0))) }
     }
     func settingsValues(_ id: String) -> [String: String] {
+        if Self.isLocal(id), let manifest = manifests[id], manifest.runtime == "web" { return localSettings(manifest) }
         let store = UserModelStore(plugin: id, root: businessRoot(id))
         var settings = (try? store.settings()) ?? [:]
         // Send the current default to older installed packages without persisting it as a user choice.
@@ -719,7 +778,12 @@ final class PluginRuntime {
         }
         do {
             let run = try start(request.pluginID)
-            let reply: (Message) -> Void = { response in
+            let reply: (Message) -> Void = { [weak self] response in
+                if let self, run.localPolicy != nil, self.runs[request.pluginID] === run, !run.stopping,
+                   response.action == "error", request.action == "open" {
+                    self.launchFailures[request.pluginID] = response.values["message"] ?? response.values["code"] ?? "打开失败"
+                    if !run.windowPresented { run.stop {} }
+                }
                 let failed = ["error", "cancelled"].contains(response.action)
                 completion(PluginActionResult(request: request, values: failed ? [:] : response.values,
                                               code: failed ? response.values["code"] ?? "action_failed" : nil,

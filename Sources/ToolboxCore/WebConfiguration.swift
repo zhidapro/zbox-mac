@@ -11,11 +11,23 @@ public struct WebWindowConfiguration: Codable {
     public var initialHeightFraction: Double?
 }
 public struct WebConfiguration: Codable {
+    public var bridgeVersion: Int?
     public var networkResources: [String]?
     public var requestEndpoints: [WebRequestEndpoint]?
     public var userConfiguredModels: Bool?
     public var storageDirectories: [String]?
     public var window: WebWindowConfiguration?
+
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        // Legacy manifests used to ignore all extension fields. v3 requires bridgeVersion == 1.
+        bridgeVersion = try? fields.decode(Int.self, forKey: .bridgeVersion)
+        networkResources = try fields.decodeIfPresent([String].self, forKey: .networkResources)
+        requestEndpoints = try fields.decodeIfPresent([WebRequestEndpoint].self, forKey: .requestEndpoints)
+        userConfiguredModels = try fields.decodeIfPresent(Bool.self, forKey: .userConfiguredModels)
+        storageDirectories = try fields.decodeIfPresent([String].self, forKey: .storageDirectories)
+        window = try fields.decodeIfPresent(WebWindowConfiguration.self, forKey: .window)
+    }
 
     public static func safeKey(_ key: String) -> Bool {
         !key.isEmpty && key.utf8.count <= 1024 && !key.contains("\\") && !key.contains(":") &&
@@ -38,6 +50,7 @@ public struct WebConfiguration: Codable {
 
 extension Manifest {
     public func validateWebConfiguration() throws {
+        if schemaVersion == 3 { try validateOfflineWebManifest() }
         guard runtime == "web" else { if web != nil { throw WireError.invalid }; return }
         guard Set(capabilities).isSubset(of: ["clipboard.writeText", "clipboard.readText", "network.fetch", "network.request", "settings.read", "settings.open", "storage.readText", "storage.writeText", "archive.manage", "clipboard.writeRichText", "network.image", "file.export"]) else { throw WireError.invalid }
         let additions: Set<String> = ["clipboard.readText", "network.request", "settings.read", "settings.open"]
@@ -73,11 +86,15 @@ extension Manifest {
                 let sizes = [window.width, window.height, window.minimumWidth, window.minimumHeight]
                 guard sizes.allSatisfy({ $0.isFinite && (240...4096).contains($0) }),
                       window.minimumWidth <= window.width, window.minimumHeight <= window.height,
-                      window.englishTitle == nil || (!(window.englishTitle!.isEmpty) && window.englishTitle!.count <= 80) else { throw WireError.invalid }
+                      window.englishTitle == nil || (!(window.englishTitle!.isEmpty) && window.englishTitle!.count <= 80) else {
+                    throw WebValidationError("invalid_window", "web.window", "尺寸须在 240–4096 pt，最小尺寸不能超过初始尺寸，英文标题最多 80 字符。")
+                }
                 if let fraction = window.initialHeightFraction {
                     guard fraction.isFinite, (0.25...1.0).contains(fraction),
                           let minimum = minimumHostVersion.flatMap(PluginCompatibility.version),
-                          !minimum.lexicographicallyPrecedes([0, 11, 24]) else { throw WireError.invalid }
+                          !minimum.lexicographicallyPrecedes([0, 11, 24]) else {
+                        throw WebValidationError("invalid_window", "web.window.initialHeightFraction", "请使用 0.25 到 1 之间的数值，最低宿主版本至少为 0.11.24。")
+                    }
                 }
             }
         }

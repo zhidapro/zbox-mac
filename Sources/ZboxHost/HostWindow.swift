@@ -302,6 +302,10 @@ final class HostWindow: NSWindow {
     weak var modelEditorView: UserModelEditorView?
     var page = "home"
     private var settingsReturnPage = "my"
+    var localInspection: LocalInspection?
+    var localReport: (id: String, text: String)?
+    var refreshLocalData: (() -> Void)?
+    var installedQuery = ""
     var query = ""
     var permissionButtons: [SystemPermission: ActionButton] = [:]
     var welcome = WelcomeSelection()
@@ -366,19 +370,33 @@ final class HostWindow: NSWindow {
         updateButton?.toolTip = host.updater.release.map { t("升级到 ZBox \($0.version)", "Update to ZBox \($0.version)") }
         updateCheckButton?.toolTip = host.updater.status
     }
-    func navigate(_ destination: String) {
+    func navigate(_ requested: String) {
+        let destination = isLocalApp(requested) && host.runtime.manifests[requested] == nil ? "details:" + requested : requested
         if destination != page, !leaveUserModelEditor() { return }
-        if destination != page, host.runtime.manifests[destination] != nil {
-            settingsReturnPage = page == "home" ? "home" : "my"
+        if page == "local:import", destination != page {
+            guard localInspection?.committing != true else { return }
+            localInspection = nil
+            host.advanceImportQueue()
         }
-        if destination.hasPrefix("details:"), !page.hasPrefix("details:") {
-            marketView.detailsOrigin = page
-            marketView.originOffset = scroll?.contentView.bounds.origin
+        if destination != page, page.hasPrefix("details:") { localReport = nil }
+        if destination != page, host.runtime.manifests[destination] != nil {
+            settingsReturnPage = page == "home" || (isLocalApp(destination) && page == "details:" + destination) ? page : "my"
+        }
+        if destination.hasPrefix("local:restore:"), !page.hasPrefix("details:") {
+            marketView.detailsOrigin = "my"
+            marketView.originOffset = page == "my" ? scroll?.contentView.bounds.origin : nil
+        }
+        let backToDetails = (destination == "details:" + page && settingsReturnPage == destination)
+            || page.hasPrefix("local:restore:")
+        if destination.hasPrefix("details:"), !page.hasPrefix("details:"), !backToDetails {
+            let fromList = ["my", "discover", "home"].contains(page)
+            marketView.detailsOrigin = fromList ? page : "my"
+            marketView.originOffset = fromList ? scroll?.contentView.bounds.origin : nil
         }
         let returning = page.hasPrefix("details:") && destination == marketView.detailsOrigin
         page = destination; query = ""; selectedSection = nil
         if !returning && !page.hasPrefix("details:") { homeQuery = "" }
-        if !returning && page == "my" { marketView.filter = .all }
+        if !returning && page == "my" { marketView.filter = .all; installedQuery = "" }
         render()
         if returning, let offset = marketView.originOffset, let scroll {
             scroll.contentView.scroll(to: offset)
@@ -387,6 +405,14 @@ final class HostWindow: NSWindow {
         if destination == "discover" { host.market.refresh() }
     }
     override func performClose(_ sender: Any?) { miniaturize(sender) }
+    override func close() {
+        if let inspection = localInspection {
+            if inspection.committing { miniaturize(nil); return }
+            localInspection = nil
+            host.advanceImportQueue()
+        }
+        super.close()
+    }
     override func resignKey() { LightAppHover.clear(in: self); super.resignKey() }
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown, [36, 76].contains(event.keyCode),
@@ -429,6 +455,7 @@ final class HostWindow: NSWindow {
         if let observer { NotificationCenter.default.removeObserver(observer); self.observer = nil }
         categories.removeAll(); categoryButtons.removeAll(); permissionButtons.removeAll()
         settingsBody = nil; categoryList = nil; settingsScroll = nil
+        refreshLocalData = nil
         search = nil; homeResults = nil; marketResults = nil; replyResults = nil
         let root = Surface(Style.workspace); root.wantsLayer = true; contentView = root
         let header = makeWindowHeader()
@@ -444,6 +471,15 @@ final class HostWindow: NSWindow {
                 scroll.contentView.scroll(to: outerOffset)
                 scroll.reflectScrolledClipView(scroll.contentView)
             }
+            return
+        }
+        if renderLocalPage(in: root, below: header) {
+            root.layoutSubtreeIfNeeded()
+            if let outerOffset, let scroll {
+                scroll.contentView.scroll(to: outerOffset)
+                scroll.reflectScrolledClipView(scroll.contentView)
+            }
+            root.display()
             return
         }
         let body = stack([], spacing: 24); body.translatesAutoresizingMaskIntoConstraints = false
@@ -616,16 +652,21 @@ final class HostWindow: NSWindow {
         let showsShortcuts = host.preferences.showHomeShortcuts != false
         visibleHomeTiles = ids.map { id in
             if let tile = homeTiles[id] { return tile }
-            let shortcut = host.runtime.states[id]?.enabled == false
+            var shortcut = host.runtime.states[id]?.enabled == false
                 ? (title: t("已停用 · 设置", "Disabled · Settings"), configured: false, help: t("可打开设置。", "Open settings."))
                 : homeShortcut(id)
             let manifest = host.runtime.manifests[id], root = host.runtime.package(id)
-            let summary = HostTools.byID[id].map(marketCaption) ?? manifest?.summary ?? ""
+            let local = isLocalApp(id)
+            var summary = HostTools.byID[id].map(marketCaption) ?? manifest?.localizedSummary(localLanguage) ?? ""
+            if local {
+                summary = id + "\n" + summary
+                shortcut.title = t("本地", "Local") + (showsShortcuts ? " · " + shortcut.title : "")
+            }
             let tile = LauncherTile(id: id, name: marketName(id, installed: names[id]), icon: HostTools.icons[id] ?? "box",
                                     summary: summary, imageForState: { [weak self] hovered in
                 if let icon = HostTools.byID[id]?.icon, let image = Assets.toolImage(icon, hovered: hovered) { return image }
                 return self?.homeImage(manifest, root: root, hovered: hovered)
-            }, shortcut: shortcut, shortcutUnavailable: shortcut.configured && host.shortcutFailures[id] != nil, showsShortcut: showsShortcuts)
+            }, shortcut: shortcut, shortcutUnavailable: shortcut.configured && host.shortcutFailures[id] != nil, showsShortcut: showsShortcuts || local)
             tile.open = { [weak self] in self?.host.launchHomeTool(id) }
             tile.dragEnded = { [weak self] in _ = self?.finishHomeDrag(commit: false) }
             homeTiles[id] = tile
@@ -661,7 +702,7 @@ final class HostWindow: NSWindow {
     }
     func invalidateHomeIcons() { homeIcons.removeAllObjects() }
 
-    private static func readHomeIcon(_ file: URL) -> NSImage? {
+    static func readHomeIcon(_ file: URL) -> NSImage? {
         guard file.pathExtension.lowercased() == "png" else { return NSImage(contentsOf: file) }
         // Decode once at icon resolution, including for imported high-resolution PNGs.
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
@@ -696,7 +737,8 @@ final class HostWindow: NSWindow {
     }
     func back(_ body: NSStackView) {
         let destination = host.runtime.manifests[page] != nil ? settingsReturnPage : "my"
-        let title = destination == "home" ? t("返回首页", "Back to Home") : t("返回我的", "Back to My")
+        let title = destination.hasPrefix("details:") ? t("返回详情", "Back to details") :
+            destination == "home" ? t("返回首页", "Back to Home") : t("返回我的", "Back to My")
         let button = ActionButton(title, symbol: "back") { [weak self] in self?.navigate(destination) }; button.tone = .text
         if page == "official.prompt-library" {
             let open = ActionButton(t("打开提示词库", "Open Prompt Library")) { [weak self] in self?.host.launchHomeTool("official.prompt-library") }
@@ -719,7 +761,14 @@ final class HostWindow: NSWindow {
             bar.heightAnchor.constraint(equalToConstant: 36).isActive = true; add(bar, to: body)
         } else {
             back(body)
-            add(stack([heading(title, subtitle), NSView(), search], vertical: false, spacing: 20), to: body)
+            let text = heading(title, subtitle)
+            if isLocalApp(page), let name = (text as? NSStackView)?.arrangedSubviews.first as? NSTextField {
+                name.maximumNumberOfLines = 1
+                name.lineBreakMode = .byTruncatingTail
+                name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+                name.toolTip = title
+            }
+            add(stack([text, NSView(), search], vertical: false, spacing: 20), to: body)
         }
         let categoryBox = NSView()
         let columnWidth: CGFloat = host.context["language"] == "en" ? 210 : 197
@@ -919,6 +968,10 @@ final class HostWindow: NSWindow {
     func pluginSettingsContent(_ id: String) {
         pluginGroups.removeAll()
         guard let storedName = host.runtime.names[id], let state = host.runtime.states[id] else { return }
+        if isLocalApp(id), let manifest = host.runtime.manifests[id] {
+            localSettings(manifest)
+            return
+        }
         let name = marketName(id, installed: storedName)
         let capture = id == "official.screenshot", pin = id == "official.pin"
 
@@ -1061,6 +1114,7 @@ final class HostWindow: NSWindow {
     }
     func selectCategory(_ key: String) {
         guard let view = categories[key], let document = settingsScroll?.documentView else { return }
+        if key == t("应用数据", "App data") { refreshLocalData?() }
         contentView?.layoutSubtreeIfNeeded()
         document.scroll(view.convert(view.bounds, to: document).origin)
         updateCategorySelection(preferred: key)

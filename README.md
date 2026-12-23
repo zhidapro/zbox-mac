@@ -66,6 +66,8 @@ ZBox 是一款专为程序员、设计师、自媒体从业者等办公人士开
 
 ## 用 AI 开发和打包
 
+第三方离线 Web 轻应用可使用[独立开发包与示例](SDK/README.md)，调试方式见[开发预览](docs/development.md#第三方-web-轻应用开发预览)。v3 包需要本分支构建的宿主，已发行的 2.0.5 不支持。
+
 在 Codex 中打开 macOS 源码仓库，按顺序复制下面两段提示词，把示例名称换成自己的。 [轻应用开发 Skill](https://gitee.com/zhidapro/zbox-mac/blob/master/.codex/skills/zbox-light-app-dev/SKILL.md) · [打包 Skill](https://gitee.com/zhidapro/zbox-mac/blob/master/.codex/skills/zbox-package/SKILL.md#打包独立轻应用)
 
 **开发提示词**

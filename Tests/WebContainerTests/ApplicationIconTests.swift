@@ -27,6 +27,9 @@ final class ApplicationIconTests: XCTestCase {
         manifest.appearanceIcons = ["legacy": AppearanceIcons(icon: "legacy.png", hoverIcon: "legacy.png")]
         try JSONEncoder().encode(manifest).write(to: root.appendingPathComponent("manifest.json"))
         try Data("<html>Icon test</html>".utf8).write(to: root.appendingPathComponent("index.html"))
+        app.local = try LocalWebSession(LocalWebPolicy(pluginID: manifest.id, root: root,
+            businessRoot: root.deletingLastPathComponent().appendingPathComponent(UUID().uuidString),
+            indexDigest: LocalWebIndex(root: root).digest, granted: []))
         try app.open(Message("open", ["root": root.path]))
         NSApp.applicationIconImage = try XCTUnwrap(NSImage(contentsOf: root.appendingPathComponent("original.png")))
         let expected = try pixels(NSApp.applicationIconImage)

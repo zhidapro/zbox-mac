@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v15)],
     products: [
         .executable(name: "zBox", targets: ["zBox"]),
+        .executable(name: "ZBoxCLI", targets: ["ZBoxCLI"]),
         .executable(name: "InputSourcePlugin", targets: ["InputSourcePlugin"]),
         .executable(name: "NotesExportPlugin", targets: ["NotesExportPlugin"]),
         .executable(name: "NetworkAssistantPlugin", targets: ["NetworkAssistantPlugin"]),
@@ -52,6 +53,7 @@ let package = Package(
         .executableTarget(name: "ZBoxUpdater"),
         .testTarget(name: "AppUpdateTests", dependencies: ["AppUpdates", "ZIPFoundation"]),
         .target(name: "PluginPackages", dependencies: ["ToolboxCore", "ZIPFoundation"]),
+        .executableTarget(name: "ZBoxCLI", dependencies: ["PluginPackages", "ToolboxCore", "ZIPFoundation"]),
         .target(name: "ToolboxUI", dependencies: ["ToolboxCore"]),
         .target(name: "ScreenshotSupport", dependencies: ["ToolboxCore"]),
         .executableTarget(name: "zBox", dependencies: ["CSQLite", "ToolboxCore", "ToolboxUI", "PluginPackages", "AppUpdates", "RecorderCore", "ScreenshotSupport", "InputSourceCore", "HotNewsCore", "PromptLibraryCore"], path: "Sources/ZboxHost"),

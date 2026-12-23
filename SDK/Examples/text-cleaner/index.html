@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>文本整理</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header><h1>文本整理</h1><button id="clear">清空</button><button id="copy" class="primary" disabled>复制结果</button></header>
+  <main>
+    <label><span id="before">原文</span><textarea id="input" autofocus></textarea></label>
+    <label><span id="after">整理结果</span><textarea id="result" readonly></textarea></label>
+  </main>
+  <footer><span id="hint"></span><output role="status"></output></footer>
+</body>
+</html>

@@ -2,12 +2,14 @@
 """Exercise every settings page and Web home entry in a disposable local market profile."""
 import argparse
 from contextlib import closing
+import hashlib
 import json
+import subprocess
 from pathlib import Path
 import tempfile
 import time
 
-from verify import APP, Client
+from verify import APP, ROOT, Client
 from verify_market_flow import Session
 
 
@@ -31,7 +33,8 @@ def check_settings(ui, manifests):
                 ui.request("ui.section", title=group)
                 selected = ui.request("ui.settings.state", "settings")["selected"]
                 assert selected == group, (plugin, group, selected)
-        assert not ui.request("inspect", "metrics")["plugins"]
+        running = ui.request("inspect", "metrics")["plugins"]
+        assert not running, running
         print("PASS", len(manifests), "settings pages and section navigation", language, theme, flush=True)
 
 
@@ -175,23 +178,61 @@ def check_web(ui, plugin, translate):
         wait("el('folderPath').textContent.endsWith('/ZBox/ZBox-official.wechat-editor')")
 
 
+def restore_baseline(data, market):
+    """Recreate an installed 2.0.5 library from exact distributed archives, without install-time changes."""
+    baseline = json.loads((ROOT / "Tests/IntegrationSupport/official-2.0.5.json").read_bytes())
+    assert len(baseline) == 24
+    registry = {}
+    for plugin, record in baseline.items():
+        version = record["manifest"]["version"]
+        relative = f"plugins/{plugin}/current"
+        archive = market / "packages" / plugin / (version + ".zbox")
+        assert hashlib.sha256(archive.read_bytes()).hexdigest() == record["sha256"], archive
+        target = data / relative
+        target.mkdir(parents=True)
+        subprocess.run(["/usr/bin/ditto", "-x", "-k", str(archive), str(target)], check=True)
+        assert json.loads((target / "manifest.json").read_bytes()) == record["manifest"]
+        registry[plugin] = dict(installed=True, enabled=True, version=version, packagePath=relative, sha256=record["sha256"])
+        business = data / "business" / plugin
+        business.mkdir(parents=True)
+        (business / "sentinel").write_text(plugin)
+        # An existing profile can explicitly opt out of clipboard collection and background work.
+        if plugin == "official.clipboard":
+            registry[plugin]["clipboardCollectionApproved"] = False
+        if plugin == "official.input-source":
+            (business / "settings.json").write_text('{"automaticSwitching":"false"}')
+    (data / "registry.json").write_text(json.dumps(registry))
+    return registry
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live-translation", action="store_true", help="Translate the public sample 'Hello world'")
+    parser.add_argument("--previous-market", type=Path,
+                        help="Use the frozen 2.0.5 apps/macos directory as an existing installation")
     args = parser.parse_args()
     if not __debug__:
         parser.error("Assertions must be enabled")
     with tempfile.TemporaryDirectory(prefix="zbox-catalog-regression-") as tmp:
         root = Path(tmp)
-        with closing(Client(root / "data", root / "host.log")) as client:
+        data = root / "data"
+        before = restore_baseline(data, args.previous_market) if args.previous_market else None
+        with closing(Client(data, root / "host.log")) as client:
             ui = Session(client, None)
             ids = ui.settled()["ids"].split(",")
             assert len(set(ids)) == len(ids) == 24, ids
             manifests = {}
             for plugin in ids:
-                ui.request("install", plugin=plugin)
-                path = APP.parent / "Development/Bundled" / plugin / "manifest.json"
+                if before:
+                    path = data / before[plugin]["packagePath"] / "manifest.json"
+                else:
+                    ui.request("install", plugin=plugin)
+                    path = APP.parent / "Development/Bundled" / plugin / "manifest.json"
                 manifests[plugin] = json.loads(path.read_bytes())
+            if before:
+                assert json.loads((data / "registry.json").read_bytes()) == before
+                assert not (data / "local-packages").exists()
+                print("PASS  24 previous official archives loaded without registry changes", flush=True)
             ui.request("window.open", "opened")
             check_settings(ui, manifests)
             check_disabled(ui, manifests)
@@ -206,6 +247,11 @@ def main():
                 ui.request("disable", plugin=plugin, decision="discard")
                 client.wait_absent(plugin)
                 print("PASS", plugin, "WebKit, mouse and Return, window reuse, disable", flush=True)
+
+        if before:
+            for plugin in before:
+                assert (data / "business" / plugin / "sentinel").read_text() == plugin
+            assert not (data / "local-packages").exists()
 
 
 if __name__ == "__main__":

@@ -118,6 +118,7 @@ extension HostWindow {
     }
 
     func marketName(_ id: String, installed: String? = nil) -> String {
+        if isLocalApp(id), let manifest = host.runtime.manifests[id] { return manifest.localizedName(localLanguage) }
         guard let item = HostTools.byID[id] else { return installed ?? host.runtime.names[id] ?? id }
         if let installed, ![item.name, item.english].contains(installed) { return installed }
         return t(item.name, item.english.isEmpty ? item.name : item.english)
@@ -125,6 +126,12 @@ extension HostWindow {
 
     func matchesMarketApp(_ id: String, query: String, name: String? = nil) -> Bool {
         if query.isEmpty { return true }
+        if isLocalApp(id) {
+            let manifest = host.runtime.manifests[id]
+            let terms = [id, manifest?.name ?? "", manifest?.localizedName(localLanguage) ?? "", manifest?.summary ?? "",
+                         manifest?.localizedSummary(localLanguage) ?? "", t("本地导入", "Local import")]
+            return terms.contains { $0.localizedCaseInsensitiveContains(query) }
+        }
         let app = HostTools.byID[id]
         let keywords: String
         switch id {

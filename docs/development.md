@@ -19,6 +19,55 @@
    TOOLBOX_DATA_ROOT="$ZBOX_DEV_DATA" "$PWD/build-debug/zBox.app/Contents/MacOS/zbox-host"
    ```
 
+## 第三方 Web 轻应用开发预览
+
+本分支的调试宿主支持离线 v3 Web 包，沿用源码版本 2.0.5。已发行的同版本宿主不支持 v3。调试前先按上节构建并显式传入新宿主路径。以下命令在仓库根目录运行，使用新建的空目录存放示例。
+
+```sh
+work="$(mktemp -d)"
+./scripts/zbox create "$work/my-tool" --web
+./scripts/zbox validate "$work/my-tool" --target macos --json
+./scripts/zbox pack "$work/my-tool" --output "$work/my-tool.zbox"
+./scripts/zbox validate "$work/my-tool.zbox" --target windows-x86_64 --json
+./scripts/zbox dev "$work/my-tool.zbox" --host "$PWD/build-debug/zBox.app"
+```
+
+`dev` 用临时数据启动宿主，进入导入预览，不注册全局快捷键。退出该宿主后清除本次数据。需要测试更新和恢复时，请在同一次预览中保存草稿，再从「我的 → 本地导入」选择同 ID、较高版本的新包。新增权限默认关闭，可在「系统权限」开启。恢复上一版保留业务数据，不会重新授予已撤销的权限。测试复制和导出请使用样例内容，系统剪贴板和用户导出的文件不随预览清除。
+
+默认模板同时面向 macOS 和 Windows x64。Windows 使用含 v3 支持的 app_plugin 构建及 WebView2，版本区间独立。两端导入同一份文件，分别用 `shasum -a 256` 与 `Get-FileHash` 核对摘要。详见[双端清单](../SDK/README.md#一个文件分发到两端)。
+
+独立作者运行 `./scripts/build_web_sdk.sh` 可生成适用于本机架构的开发包，默认输出到 `.scratch/zbox-web-sdk`，开发工具不会随宿主预装。详见[开发包说明](../SDK/README.md)与[阶段方案](third-party-light-apps.md)。v1/v2 与旧后缀 `.zhplugin` 保留导入兼容，普通包不能占用 `official.*` 或 `dev.*`。
+
+本地包的安装记录、授权和恢复点保存在数据根的 `local-packages/<id>/<事务 UUID>/`，由注册表中的事务标识确定生效记录。业务数据仍在 `business/<id>/`。卸载默认保留数据，重新安装需要确认归属。没有安装记录的旧包需要用户确认接管。存在损坏或归属不一致时按界面提示修复，勿单独改写注册表。
+
+### 验证导入与官方兼容
+
+先构建调试宿主，再运行以下命令。使用单独的 SwiftPM 测试目录可避免覆盖通用架构的调试产物。
+
+```sh
+export ZBOX_TEST_APP="$PWD/build-debug/zBox.app"
+swift test --disable-automatic-resolution --scratch-path .build/source-tests
+python3 -B scripts/test_web_sdk.py
+python3 -B scripts/verify_local_web.py --images .scratch/local-web-images
+python3 -B scripts/verify_offline_container.py
+python3 -B scripts/verify_plugin_packages.py
+python3 -B scripts/verify_market_flow.py
+python3 -B scripts/verify_app_catalog.py
+```
+
+使用下列命令生成两份双端样包，并用上文的调试宿主直接验收文件、安装摘要、窗口复用、文本整理和草稿写入。把两份原始文件复制到 Windows，运行 Windows 仓库的 `zbox-web-session-tests.exe text-cleaner.zbox drafts.zbox`，核对输出的摘要。
+
+```sh
+samples="$(mktemp -d)"
+for name in text-cleaner drafts; do
+  ./scripts/zbox pack "SDK/Examples/$name" --output "$samples/$name.zbox"
+  ./scripts/zbox validate "$samples/$name.zbox" --target windows-x86_64
+done
+python3 -B scripts/verify_cross_platform_web.py "$samples"
+```
+
+旧发行包单独保存。用 `python3 -B scripts/verify_app_catalog.py --previous-market /path/to/2.0.5/build/apps/macos` 对照[冻结清单及摘要](../Tests/IntegrationSupport/official-2.0.5.json)验证旧安装。用 `python3 -B scripts/verify_web_container_update.py --stale-container /path/to/old/zBox.app/Contents/Resources/Components/WebContainer.app` 验证缓存替换。离线脚本使用回环监听器检查指定请求。发布前仍需独立网络观测、其他系统与架构真机、原生系统权限和外部作者验收。
+
 ## 宿主数据目录
 
 正式版首次启动使用 `~/Library/Application Support/ZBox/`。升级时，宿主先在同一位置将旧目录 `zBox` 原地改名为 `ZBox`，再读取安装记录、业务数据、偏好和使用统计。若这两个目录都不存在，仍会尝试迁移更早的 `ZhidaToolsPrototype`。在区分大小写的磁盘上，如果 `ZBox` 和 `zBox` 同时存在，宿主使用 `ZBox`，保留另一份目录，不自动合并。

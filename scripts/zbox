@@ -1,0 +1,7 @@
+#!/bin/sh
+# Keep paths relative to the author's working directory, even outside this repository.
+set -eu
+root=$(CDPATH='' cd "$(dirname "$0")/.." && pwd)
+export ZBOX_SDK_ROOT="$root/SDK"
+exec swift run --quiet --disable-automatic-resolution --package-path "$root" \
+    --scratch-path "$root/.build/developer-tools" ZBoxCLI "$@"

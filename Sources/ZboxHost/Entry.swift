@@ -72,6 +72,11 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
     lazy var market = LightAppMarket(runtime: runtime)
     var pendingPackageImports: [URL] = []
     var importingPackage = false
+    private var devPackage: URL? {
+        let env = ProcessInfo.processInfo.environment
+        guard env["TOOLBOX_DATA_ROOT"] != nil, let path = env["ZBOX_DEV_PACKAGE"], path.hasPrefix("/") else { return nil }
+        return URL(fileURLWithPath: path)
+    }
     private var authorizingPin = false
     var window: HostWindow?
     var status: NSStatusItem?
@@ -150,7 +155,17 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         }
         synchronizePluginOrder()
         market.changed = { [weak self] in self?.window?.marketChanged() }
-        market.refresh()
+        if let devPackage {
+            pendingPackageImports.append(devPackage)
+        } else { market.refresh() }
+        runtime.forceLocalClose = { [weak self] id in
+            guard let self, testing == nil else { return false }
+            let en = context["language"] == "en"
+            let name = runtime.names[id] ?? id
+            return presentReminder(title: en ? "“\(name)” is not responding" : "「\(name)」没有响应",
+                                   message: en ? "Force closing may discard unsaved changes." : "强制关闭可能丢失尚未保存的内容。",
+                                   primary: en ? "Keep waiting" : "继续等待", secondary: en ? "Force close" : "强制关闭")
+        }
         runtime.changed = { [weak self] in self?.window?.invalidateHomeIcons(); self?.refresh() }
         runtime.processChanged = { [weak self] id in self?.refresh(processID: id) }
         runtime.usageChanged = { [weak self] in self?.window?.refreshStatistics() }
@@ -169,6 +184,10 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
                 if self?.window?.page != id { self?.window?.navigate(id) }
             }
             if message.action == "error" { self?.lastStatus = "\(id)：\(message.values["code"] ?? "异常")" }
+            if let self, testing == nil, PluginRuntime.isLocal(id), runtime.manifests[id]?.runtime == "web",
+               message.action == "web.session.failed" || message.action == "web.policy.failed" {
+                _ = presentLocalLaunchFailure(id, message: message.values["message"] ?? "请重新打开轻应用。")
+            }
             if message.action == "settings.patch", let self {
                 do { try self.runtime.patchNativeSettings(id, values: message.values) }
                 catch { self.runtime.runs[id]?.send(Message("settings.error", ["message": error.localizedDescription])) }
@@ -195,7 +214,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         updater.changed = { [weak self] in self?.window?.refreshUpdate() }
         if showAfterLaunch { showWindow() }
         processNextImport()
-        if ProcessInfo.processInfo.environment["TOOLBOX_TESTING"] != "1" {
+        if devPackage == nil, ProcessInfo.processInfo.environment["TOOLBOX_TESTING"] != "1" {
             updater.synchronizeAutomaticChecks()
             let errorFile = runtime.dataRoot.appendingPathComponent("update-error.txt")
             if let message = try? String(contentsOf: errorFile, encoding: .utf8) {
@@ -238,7 +257,8 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
     func refresh(processID: String? = nil) {
         let oldShortcutFailures = shortcutFailures
         synchronizePluginOrder(); updateHotkeys()
-        if let window, processID == nil || window.page == processID || shortcutFailures != oldShortcutFailures {
+        let showingLocalDetails = processID.map { PluginRuntime.isLocal($0) && window?.page == "details:" + $0 } ?? false
+        if let window, processID == nil || window.page == processID || showingLocalDetails || shortcutFailures != oldShortcutFailures {
             if window.isMiniaturized || !window.isVisible { window.pendingRuntimeRender = true }
             else { window.render() }
         }
@@ -326,7 +346,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         let openHostTitle = english ? "Open ZBox" : "打开ZBox"
         let toolIDs = preferences.order.filter { runtime?.states[$0]?.installed == true }
         let font = menu.font ?? NSFont.menuFont(ofSize: 0)
-        let titleWidth = ([openHostTitle] + toolIDs.map { runtime.names[$0] ?? $0 }).map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        let titleWidth = ([openHostTitle] + toolIDs.map(quickAppName)).map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
         let shortcutWidth = (["host"] + toolIDs).compactMap { preferences.shortcuts[$0]?.displayTitle as NSString? }.map { $0.size(withAttributes: [.font: font]).width }.max() ?? 0
         let paragraph = NSMutableParagraphStyle()
         paragraph.tabStops = [NSTextTab(textAlignment: .right, location: max(180, ceil(titleWidth + 32 + shortcutWidth)))]
@@ -339,7 +359,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         }
         if !toolIDs.isEmpty { separateGroup() }
         for id in toolIDs {
-            let item = NSMenuItem(title: runtime.names[id] ?? id, action: #selector(openMenuTool(_:)), keyEquivalent: "")
+            let item = NSMenuItem(title: quickAppName(id), action: #selector(openMenuTool(_:)), keyEquivalent: "")
             item.isEnabled = HostTools.entry(id) == .settings || runtime.states[id]?.enabled == true
             if let shortcut = preferences.shortcuts[id]?.displayTitle, !shortcut.isEmpty {
                 // Show the binding without registering a second shortcut for the home-entry action.
@@ -367,7 +387,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
     @objc func togglePins() { runtime.runs["official.pin"]?.send(Message("pin.toggle")) }
     @objc func quitMenu() { quit() }
     func updateHotkeys() {
-        guard hotkeys != nil else { return }
+        guard hotkeys != nil, devPackage == nil else { return }
         for id in Set(preferences.shortcuts.keys).union(shortcutNumbers.keys) {
             let number = shortcutNumber(id)
             let plugin = id.components(separatedBy: ":")[0]
@@ -406,6 +426,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
     }
     func openTool(_ id: String, fromShortcut: Bool = false) {
         guard !quitting else { return }
+        if handleLocalAdoption(id) { return }
         // Web apps use the declared action route without native pointer/paste arguments.
         // Screen tools dispatch business actions here; their home routes remain independent.
         if runtime.manifests[id]?.runtime == "web" || runtime.manifests[id]?.background != nil || ["official.recording", "official.colorpicker", "official.capture-pin", "official.calendar", "official.recorder", "official.notes-export", "official.network-assistant", "official.hot-news", "official.prompt-library"].contains(id) || (!HostTools.ids.contains(id) && runtime.states[id]?.packagePath != nil) {
@@ -414,6 +435,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
                 guard let self, !result.ok, result.code != "updating" else { return }
                 lastStatus = result.message ?? "打开失败"
                 if testing == nil {
+                    if presentLocalLaunchFailure(id, message: lastStatus) { return }
                     if id == "official.capture-pin" {
                         let english = context["language"] == "en"
                         _ = presentReminder(title: english ? "Unable to capture and pin" : "暂时无法截屏贴图", message: lastStatus, primary: english ? "Back" : "返回")
@@ -467,7 +489,7 @@ final class HostApp: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         let number = shortcutNumber(id)
         let old = preferences.shortcuts[id]
         let plugin = id.components(separatedBy: ":")[0]
-        if id != "host", runtime.states[plugin]?.enabled != true {
+        if devPackage != nil || (id != "host" && runtime.states[plugin]?.enabled != true) {
             preferences.shortcuts[id] = Binding(code: code, flags: flags.rawValue, display: display)
             savePreferences(); window?.render(); return true
         }

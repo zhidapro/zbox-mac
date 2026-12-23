@@ -25,6 +25,12 @@ extension PluginRuntime {
 
 extension PluginRuntime {
     func patchSettings(_ id: String, changes: [String: String]) throws {
+        if let manifest = manifests[id], manifest.schemaVersion == 3 {
+            guard states[id]?.installed == true, !changingPackages.contains(id), changes.allSatisfy({ key, value in
+                if key == "confirmBeforeClosing" { return ["true", "false"].contains(value) }
+                return manifest.webSettings.contains { $0.storageKey == key && $0.accepts(value) }
+            }) else { throw WireError.invalid }
+        }
         try PluginSettingsFile(root: businessRoot(id)).patch(changes)
         runs[id]?.send(Message("settings", settingsValues(id)))
     }

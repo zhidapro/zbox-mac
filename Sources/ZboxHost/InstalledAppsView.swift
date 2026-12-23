@@ -13,12 +13,21 @@ extension HostWindow {
             self?.host.chooseLightAppPackage()
         }
         local.glyphTint = Style.muted
-        let title = stack([heading, NSView(), local, discover], vertical: false, spacing: 12)
+        let installed = host.preferences.order.filter { host.runtime.states[$0]?.installed == true }
+        let title = stack([heading, NSView()], vertical: false, spacing: 12)
+        if installed.contains(where: isLocalApp) {
+            let field = searchField(t("搜索轻应用、来源和权限", "Search apps and permissions"),
+                                    value: installedQuery, action: #selector(searchInstalled(_:)))
+            field.identifier = NSUserInterfaceItemIdentifier("market.installed.search")
+            search = field
+            title.addArrangedSubview(field)
+        } else { installedQuery = "" }
+        title.addArrangedSubview(local)
+        title.addArrangedSubview(discover)
         title.heightAnchor.constraint(equalToConstant: 36).isActive = true
         header.spacing = 24
         add(title, to: header)
 
-        let installed = host.preferences.order.filter { host.runtime.states[$0]?.installed == true }
         let updates = installed.filter { host.market.hasUpdate($0) }
         let disabled = installed.filter { host.runtime.states[$0]?.enabled == false }
         let titles = [t("已安装", "Installed"), t("可更新", "Updates"), t("已停用", "Disabled")]
@@ -43,7 +52,18 @@ extension HostWindow {
         if let error = host.market.catalogError { add(notice(error), to: body) }
         if let report = marketView.updateReport { add(notice(report), to: body) }
 
-        let ids = groups[marketView.filter.rawValue]
+        let query = installedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ids = groups[marketView.filter.rawValue].filter { id in
+            if matchesMarketApp(id, query: query) { return true }
+            if host.runtime.failures[id]?.localizedCaseInsensitiveContains(query) == true { return true }
+            guard isLocalApp(id), let app = host.runtime.manifests[id] else {
+                return HostTools.byID[id] != nil && t("官方", "Official").localizedCaseInsensitiveContains(query)
+            }
+            return localCapabilities(app).contains { item in
+                [item.title, item.reason].contains { $0.localizedCaseInsensitiveContains(query) }
+                    || item.keys.contains { $0.localizedCaseInsensitiveContains(query) }
+            }
+        }
         // Keep transfers and notices scrollable, with the column titles directly above the rows.
         let pinColumns = !ids.isEmpty && body.arrangedSubviews.isEmpty
         if pinColumns {
@@ -60,6 +80,8 @@ extension HostWindow {
                 add(installedAppRow(id, name: marketName(id, installed: names[id])), to: list)
             }
             add(list, to: body)
+        } else if !query.isEmpty {
+            add(label(t("没有找到相关轻应用。", "No matching light apps."), secondary: true), to: body)
         } else if installed.isEmpty {
             guard pending == nil else { return }
             add(marketEmptyState(t("还没有安装轻应用", "No light apps installed"),
@@ -68,6 +90,13 @@ extension HostWindow {
             let message = marketView.filter == .updates ? t("暂无可用更新。", "No updates available.") : t("没有已停用的轻应用。", "No disabled light apps.")
             add(label(message, secondary: true), to: body)
         }
+    }
+
+    @objc private func searchInstalled(_ field: NSSearchField) {
+        guard (field.currentEditor() as? NSTextView)?.hasMarkedText() != true, installedQuery != field.stringValue else { return }
+        installedQuery = field.stringValue
+        scroll?.contentView.scroll(to: .zero)
+        render()
     }
 
     func refreshMarketButton() -> ActionButton {
@@ -130,6 +159,13 @@ extension HostWindow {
     }
 
     private func installedUpdate(_ id: String) -> NSView {
+        if isLocalApp(id) {
+            let button = marketButton(t("本地更新", "Local update"), key: "local.update." + id) { [weak self] in
+                self?.host.chooseLightAppPackage(updating: id)
+            }
+            button.isEnabled = !host.runtime.changingPackages.contains(id)
+            return stack([button, NSView()], vertical: false, spacing: 0)
+        }
         let info = host.market.info(id)
         guard host.market.hasUpdate(id) || host.market.progress[id] != nil else {
             let current = info != nil && info?.issue == nil
@@ -148,6 +184,7 @@ extension HostWindow {
 
     private func installedAppRow(_ id: String, name: String) -> NSView {
         let enabled = host.runtime.states[id]?.enabled == true
+        let damaged = isLocalApp(id) && host.runtime.manifests[id] == nil
         let busy = host.market.progress[id] != nil || host.runtime.changingPackages.contains(id)
         let settings = { [weak self] in self?.navigate(id) }
         let app = CardButton { settings() }
@@ -160,8 +197,13 @@ extension HostWindow {
         title.maximumNumberOfLines = 1
         title.lineBreakMode = .byTruncatingTail
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        app.toolTip = name
-        fill(stack([image, title], vertical: false, spacing: 11), in: app)
+        app.toolTip = isLocalApp(id) ? name + " · " + id : name
+        let identity = stack([image, title], vertical: false, spacing: 11)
+        if isLocalApp(id) {
+            identity.addArrangedSubview(badge(t("本地", "Local")))
+            identity.addArrangedSubview(NSView())
+        }
+        fill(identity, in: app)
 
         let version = host.runtime.manifests[id]?.version ?? host.runtime.states[id]?.version ?? t("旧版", "Legacy")
         let current = label(version, size: 13.5, secondary: true)
@@ -173,11 +215,11 @@ extension HostWindow {
         let state = label(available, size: 13, secondary: true)
         state.setContentCompressionResistancePriority(.required, for: .horizontal)
         let toggle = Toggle(enabled) { [weak self] in self?.changeAvailability(id, enabled: $0) }
-        toggle.isEnabled = !busy
+        toggle.isEnabled = !busy && !damaged
         toggle.identifier = NSUserInterfaceItemIdentifier("market.enable." + id)
         toggle.setAccessibilityLabel(t("启用", "Enable ") + name)
         let availability = stack([toggle, state, NSView()], vertical: false, spacing: 10)
-        let configure = marketButton(t("设置", "Settings"), key: "settings." + id, size: 13.5) { settings() }
+        let configure = marketButton(damaged ? t("修复", "Repair") : t("设置", "Settings"), key: "settings." + id, size: 13.5) { settings() }
         let actions = stack([NSView(), configure, moreMenu(id, name: name, busy: busy)], vertical: false, spacing: 18)
         actions.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 14)
         let row = installedColumns(app: app, current: current, update: installedUpdate(id), state: availability, actions: actions)
@@ -210,12 +252,49 @@ extension HostWindow {
         let details = NSMenuItem(title: t("查看详情", "Details"), action: #selector(openMarketDetails(_:)), keyEquivalent: "")
         let uninstall = NSMenuItem(title: t("卸载轻应用", "Uninstall light app"), action: #selector(uninstallMarketApp(_:)), keyEquivalent: "")
         uninstall.isEnabled = !busy
-        for item in [details, uninstall] {
+        var items = [details]
+        if isLocalApp(id) {
+            func option(_ title: String, _ action: Selector) -> NSMenuItem {
+                let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+                item.isEnabled = !busy
+                return item
+            }
+            if host.runtime.manifests[id] != nil {
+                let enabled = host.runtime.states[id]?.enabled == true
+                items.append(option(enabled ? t("打开轻应用", "Open") : t("启用轻应用", "Enable"), #selector(openLocalApp(_:))))
+                items.append(option(t("管理权限", "Permissions"), #selector(manageLocalApp(_:))))
+            }
+            items.append(option(t("本地更新", "Local update"), #selector(updateLocalApp(_:))))
+            if host.runtime.previousVersion(id) != nil {
+                items.append(option(t("恢复上一版本", "Restore version"), #selector(restoreLocalApp(_:))))
+            }
+            items.append(.separator())
+        }
+        items.append(uninstall)
+        for item in items {
             item.target = self
             item.representedObject = id
             menu.menu?.addItem(item)
         }
         return menu
+    }
+
+    @objc private func openLocalApp(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String, isLocalApp(id) else { return }
+        if host.runtime.states[id]?.enabled == true { host.launchHomeTool(id) }
+        else { changeAvailability(id, enabled: true) }
+    }
+
+    @objc private func manageLocalApp(_ sender: NSMenuItem) {
+        if let id = sender.representedObject as? String { localPermissionsPage(id) }
+    }
+
+    @objc private func updateLocalApp(_ sender: NSMenuItem) {
+        if let id = sender.representedObject as? String { host.chooseLightAppPackage(updating: id) }
+    }
+
+    @objc private func restoreLocalApp(_ sender: NSMenuItem) {
+        if let id = sender.representedObject as? String { navigate("local:restore:" + id) }
     }
 
     @objc private func openMarketDetails(_ sender: NSMenuItem) {
@@ -230,7 +309,9 @@ extension HostWindow {
     func confirmUninstall(_ id: String) {
         guard host.runtime.states[id]?.installed == true, host.market.progress[id] == nil else { return }
         let name = marketName(id, installed: host.runtime.names[id])
-        let message = t("卸载会移除轻应用文件，并停止相关后台任务和快捷键。", "The app files will be removed. Its background tasks and shortcuts will stop.")
+        let message = isLocalApp(id)
+            ? t("将移除轻应用和版本备份，释放快捷键并撤销授权。", "Removes this light app and its backup, releases shortcuts and revokes access.")
+            : t("卸载会移除轻应用文件，并停止相关后台任务和快捷键。", "The app files will be removed. Its background tasks and shortcuts will stop.")
         let help = label(t("设置和个人数据会保留，重新安装后可继续使用。", "Settings and personal data will be kept for reinstallation."), size: 12, secondary: true)
         help.preferredMaxLayoutWidth = 352
         guard presentReminder(title: t("卸载「\(name)」？", "Uninstall \(name)?"), message: message,
@@ -239,7 +320,10 @@ extension HostWindow {
         host.runtime.uninstall(id) { [weak self] removed in
             guard let self else { return }
             if !removed, let error = host.runtime.failures[id] { showError(error) }
-            if removed { host.market.clearFailure(id) }
+            if removed {
+                host.market.clearFailure(id)
+                if page == "details:" + id || page == id { navigate("my") }
+            }
         }
     }
 }

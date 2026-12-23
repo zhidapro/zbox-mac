@@ -16,7 +16,8 @@ extension HostWindow {
         name.font = .systemFont(ofSize: 21, weight: .bold)
         let brand = stack([Assets.brand(size: 32), name], vertical: false, spacing: 6)
         let nav = stack([], vertical: false, spacing: 38)
-        let active = page.hasPrefix("details:") ? marketView.detailsOrigin : host.runtime.manifests[page] != nil ? "my" : page
+        let active = page.hasPrefix("details:") ? marketView.detailsOrigin :
+            (page.hasPrefix("local:") || host.runtime.manifests[page] != nil ? "my" : page)
         for (id, zh, en, icon) in [("home", "首页", "Home", "home"), ("discover", "发现", "Discover", "compass"), ("statistics", "统计", "Statistics", "chart"), ("my", "我的", "My", "user")] {
             let button = ActionButton(t(zh, en), symbol: icon) { [weak self] in self?.navigate(id) }
             button.identifier = NSUserInterfaceItemIdentifier("host." + id)

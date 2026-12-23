@@ -16,6 +16,11 @@ final class ContextWebView: WKWebView {
 @main
 final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     let connection = PluginConnection()
+    var local: LocalWebSession?
+    var localResources: LocalWebResources?
+    var expiration: Timer?
+    weak var localSavePanel: NSSavePanel?
+    var initialized = false
     var window: NSWindow?
     var web: WKWebView?
     var root: URL?
@@ -54,11 +59,20 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
         for (title, action, key) in [("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")] { edit.submenu?.addItem(withTitle: title, action: action, keyEquivalent: key) }
         menu.addItem(edit); NSApp.mainMenu = menu
         connection.receive = { [weak self] in self?.receive($0) }
-        connection.inspect = { [weak self] in ["dirty": String(self?.dirty ?? false), "windows": self?.window == nil ? "0" : "1", "windowNumber": self?.window.map { String($0.windowNumber) } ?? ""] }
-        connection.start()
+        connection.inspect = { [weak self] in
+            var values = ["dirty": String(self?.dirty ?? false), "windows": self?.window == nil ? "0" : "1",
+                          "windowNumber": self?.window.map { String($0.windowNumber) } ?? ""]
+            if let self, local != nil {
+                values["pageReady"] = String(pageReady)
+                values["initialized"] = String(initialized)
+            }
+            return values
+        }
+        connection.start(readyValues: ["localWebPolicy": "1", "bridgeVersion": "1"])
     }
     func receive(_ request: Message) {
         switch request.action {
+        case "web.policy": receivePolicy(request)
         case "settings":
             settings = request.values
             for item in Array(modelRequests.values) {
@@ -66,7 +80,7 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
             }
             if settings["readClipboardOnOpen"] != "true" { clipboardGrant = nil }
             confirmBeforeClosing = request.values["confirmBeforeClosing"] == "true"
-            if let data = try? JSONEncoder().encode(settings), let json = String(data: data, encoding: .utf8) { web?.evaluateJavaScript("window.__toolboxSettings?.(\(json))", completionHandler: nil) }
+            publishSettings()
             connection.reply(request)
         case "context":
             context = request.values; applyContext(context)
@@ -84,7 +98,7 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
                   manifest?.declaredActions.contains(where: { $0.id == action && $0.id != "open" }) == true,
                   let data = request.values["arguments"]?.data(using: .utf8),
                   let arguments = try? JSONDecoder().decode([String: String].self, from: data),
-                  let manifest, web != nil, actionRequests.count < 32 else {
+                  let manifest, web != nil, local == nil || (local?.active == true && pageReady), actionRequests.count < 32 else {
                 connection.reply(request, "error", ["code": "invalid_action"]); return
             }
             let invocation = PluginInvocation(pluginID: manifest.id, action: action, arguments: arguments, requestID: request.id)
@@ -135,7 +149,7 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
     }
     func effectiveContext() -> [String: String] {
         let theme = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? "dark" : "light"
-        var value = context
+        var value = local?.manifest.schemaVersion == 3 ? context.filter { ["theme", "language"].contains($0.key) } : context
         value["icon"] = manifest?.iconPath()
         return value.merging(["theme": context["theme"] == "system" ? theme : context["theme"] ?? theme, "language": context["language"] ?? "zh-CN"]) { _, new in new }
     }
@@ -143,6 +157,13 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
         guard Set(request.values.keys).isSubset(of: ["root", "userInitiated"]), let path = request.values["root"],
               request.values["userInitiated"] == nil || ["true", "false"].contains(request.values["userInitiated"]!) else {
             connection.reply(request, "error", ["code": "invalid_arguments"]); return
+        }
+        if let local {
+            guard local.active else {
+                connection.reply(request, "error", ["code": "permission_revoked"])
+                return
+            }
+            guard local.policy.root.resolvingSymlinksInPath().path == URL(fileURLWithPath: path).resolvingSymlinksInPath().path else { throw WireError.invalid }
         }
         if web != nil {
             guard root?.path == URL(fileURLWithPath: path).resolvingSymlinksInPath().path else { throw WireError.invalid }
@@ -155,23 +176,44 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
             return
         }
         let root = URL(fileURLWithPath: path, isDirectory: true).resolvingSymlinksInPath()
-        let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: root.appendingPathComponent("manifest.json")))
-        guard manifest.runtime == "web" else { throw WireError.invalid }
+        let manifest: Manifest
+        if let local {
+            manifest = local.manifest
+        } else {
+            // Only existing official and development sessions use the old, file-based loader.
+            manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: root.appendingPathComponent("manifest.json")))
+            guard manifest.runtime == "web", manifest.schemaVersion < 3,
+                  manifest.id.hasPrefix("official.") || manifest.id.hasPrefix("dev.") else { throw WireError.invalid }
+        }
         let entry = try manifest.resolvedEntry(in: root)
         Assets.configureApplicationIcon(root: root)
         self.root = root; self.manifest = manifest; pendingOpens = [request]
-        if manifest.capabilities.contains("file.export"), let path = ProcessInfo.processInfo.environment["TOOLBOX_WINDOW_STATE_DIRECTORY"] {
+        if local == nil, manifest.capabilities.contains("file.export"), let path = ProcessInfo.processInfo.environment["TOOLBOX_WINDOW_STATE_DIRECTORY"] {
             exportJournal = ExportJournal(root: URL(fileURLWithPath: path).deletingLastPathComponent()); exportJournal?.cleanup()
         }
-        if let configuration = manifest.web, let path = ProcessInfo.processInfo.environment["TOOLBOX_WINDOW_STATE_DIRECTORY"] {
-            storage = WebStorage(root: URL(fileURLWithPath: path).deletingLastPathComponent(), configuration: configuration)
+        if let configuration = manifest.web {
+            if let local {
+                storage = WebStorage(root: local.policy.businessRoot, configuration: configuration, local: true)
+            } else if let path = ProcessInfo.processInfo.environment["TOOLBOX_WINDOW_STATE_DIRECTORY"] {
+                storage = WebStorage(root: URL(fileURLWithPath: path).deletingLastPathComponent(), configuration: configuration)
+            }
         }
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in self?.emitLifecycle("resume") }
         clockObserver = NotificationCenter.default.addObserver(forName: .NSSystemClockDidChange, object: nil, queue: .main) { [weak self] _ in self?.emitLifecycle("clockChanged") }
         let config = WKWebViewConfiguration(); config.websiteDataStore = .nonPersistent()
+        if let local {
+            let resources = try LocalWebResources(session: local)
+            resources.configure(config, gestures: self)
+            self.localResources = resources
+        }
         config.userContentController.add(self, name: "toolbox")
         let json = String(data: try JSONEncoder().encode(effectiveContext()), encoding: .utf8)!
-        let settingsJSON = String(data: try JSONEncoder().encode(settings), encoding: .utf8)!
+        let settingsJSON = String(data: try encodedSettings(), encoding: .utf8)!
+        let extraAPI = local == nil ? "" : """
+            bridgeVersion: 1,
+            capabilities: Object.freeze({get: () => send('capabilities.get', null), onChanged: f => subscribe('capabilities', f)}),
+        """
+        let readyAPI = local == nil ? "" : "ready: () => send('lifecycle.ready', null),"
         let sdk = """
         (() => {
           let context = \(json), settings = \(settingsJSON), lastOpen = null, counter = 0, pending = new Map(), listeners = new Set(), actions = new Map(), lifecycle = new Map();
@@ -201,6 +243,7 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
             });
           };
           window.toolbox = Object.freeze({
+            \(extraAPI)
             getContext: () => Promise.resolve({...context}),
             onContextChanged: f => { listeners.add(f); return () => listeners.delete(f); },
             actions: Object.freeze({register: (id, handler) => {
@@ -214,12 +257,16 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
             network: Object.freeze({fetch: url => send('network.fetch', url), request: value => send('network.request', value), cancel: requestID => send('network.cancel', requestID), image: url => send('network.image', {url})}),
             settings: Object.freeze({get: () => send('settings.read', null), onChanged: f => subscribe('settings', f), open: () => send('settings.open', null)}),
             storage: Object.freeze({readText: key => send('storage.readText', key), writeText: (key, text) => send('storage.writeText', {key,text})}),
-            lifecycle: Object.freeze({setDirty: value => send('lifecycle.setDirty', !!value), onOpen: f => { const off = subscribe('open', f); if(lastOpen) queueMicrotask(() => f(lastOpen)); return off; }, onResume: f => subscribe('resume', f), onClockChanged: f => subscribe('clockChanged', f)})
+            lifecycle: Object.freeze({\(readyAPI)setDirty: value => send('lifecycle.setDirty', !!value), onOpen: f => { const off = subscribe('open', f); if(lastOpen) queueMicrotask(() => f(lastOpen)); return off; }, onResume: f => subscribe('resume', f), onClockChanged: f => subscribe('clockChanged', f)})
           });
         })();
         """
         config.userContentController.addUserScript(WKUserScript(source: sdk, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        let web = ContextWebView(frame: .zero, configuration: config); self.web = web; web.navigationDelegate = self; web.uiDelegate = self
+        let web = ContextWebView(frame: .zero, configuration: config)
+        self.web = web
+        web.navigationDelegate = self
+        if let localResources { web.uiDelegate = localResources }
+        else { web.uiDelegate = self }
         web.appearanceChanged = { [weak self] in
             guard let self, let data = try? JSONEncoder().encode(effectiveContext()), let json = String(data: data, encoding: .utf8) else { return }
             self.web?.evaluateJavaScript("window.__toolboxContext?.(\(json))", completionHandler: nil)
@@ -234,7 +281,12 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
             self?.connection.channel.send(Message("settings.open"))
         })
         updateWindowTitle()
-        web.loadFileURL(entry, allowingReadAccessTo: root)
+        if let localResources {
+            web.unregisterDraggedTypes()
+            loadLocalPage(in: web, resources: localResources)
+        } else {
+            web.loadFileURL(entry, allowingReadAccessTo: root)
+        }
         window.center()
         if let fraction = options?.initialHeightFraction, let screen = window.screen ?? NSScreen.main {
             let minimum = window.frameRect(forContentRect: CGRect(origin: .zero, size: window.contentMinSize)).height
@@ -245,18 +297,12 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
         window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
     }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if let local { handleLocalMessage(message, session: local); return }
         guard message.frameInfo.isMainFrame, let root, let url = message.frameInfo.request.url,
               url.isFileURL, url.resolvingSymlinksInPath().path.hasPrefix(root.path + "/"),
               let body = message.body as? [String: Any], let id = body["id"] as? String, id.utf8.count <= 128,
               let method = body["method"] as? String else { return }
-        if method == "action.result" {
-            guard let request = actionRequests.removeValue(forKey: id) else { return }
-            guard body["ok"] as? Bool == true, let values = body["values"] as? [String: String],
-                  let encoded = try? JSONEncoder().encode(values), encoded.count < 48_000 else {
-                connection.reply(request, "error", ["code": "invalid_action_result"]); return
-            }
-            connection.reply(request, "action.completed", values); return
-        }
+        if method == "action.result" { finishAction(id: id, body: body); return }
         if method.hasPrefix("archive.") || method.hasPrefix("file.") || method.hasPrefix("transfer.") || method == "clipboard.writeRichText" || method == "network.image" {
             handleArchiveService(id: id, method: method, body: body); return
         }
@@ -276,9 +322,24 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
             web?.evaluateJavaScript("window.__toolboxReply(\(safeID),\(success))", completionHandler: nil)
         }
     }
+    func finishAction(id: String, body: [String: Any]) {
+        guard let request = actionRequests.removeValue(forKey: id) else { return }
+        guard body["ok"] as? Bool == true, let values = body["values"] as? [String: String],
+              let encoded = try? JSONEncoder().encode(values), encoded.count < 48_000 else {
+            connection.reply(request, "error", ["code": "invalid_action_result"]); return
+        }
+        if let local, local.manifest.schemaVersion == 3 {
+            guard let action = local.manifest.declaredActions.first(where: { $0.id == request.values["action"] }),
+                  Set(values.keys).isSubset(of: action.output.keys) else {
+                connection.reply(request, "error", ["code": "invalid_action_result"]); return
+            }
+        }
+        connection.reply(request, "action.completed", values)
+    }
     func updateWindowTitle() {
         guard let manifest else { return }
-        window?.title = context["language"] == "en" ? manifest.web?.window?.englishTitle ?? manifest.name : manifest.name
+        let name = manifest.schemaVersion == 3 ? manifest.localizedName(context["language"] ?? "zh-CN") : manifest.name
+        window?.title = context["language"] == "en" ? manifest.web?.window?.englishTitle ?? name : name
         (window?.contentView as? LightAppWindowChrome)?.update(english: context["language"] == "en")
         if manifest.web?.window?.readOnly == true, let menu = NSApp.mainMenu?.items.first?.submenu {
             let item = menu.items.first(where: { $0.keyEquivalent == "q" })
@@ -290,7 +351,7 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
         web?.evaluateJavaScript("window.__toolboxLifecycle?.('\(event)')", completionHandler: nil)
     }
     func notifyOpen(_ request: Message) {
-        let canRead = request.values["userInitiated"] == "true" && settings["readClipboardOnOpen"] == "true" && manifest?.capabilities.contains("clipboard.readText") == true
+        let canRead = local == nil && request.values["userInitiated"] == "true" && settings["readClipboardOnOpen"] == "true" && manifest?.capabilities.contains("clipboard.readText") == true
         clipboardGrant = canRead ? request.id : nil
         let event: [String: Any] = ["id": request.id, "readClipboard": canRead]
         if let data = try? JSONSerialization.data(withJSONObject: event), let json = String(data: data, encoding: .utf8) {
@@ -377,21 +438,31 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
                 if method == "storage.readText" {
                     guard let key = body["value"] as? String else { throw WebServiceError(code: "invalid_arguments") }
                     let value: Any = try storage.read(key).map { $0 as Any } ?? NSNull()
+                    guard local?.grants.contains(method) != false else { throw WebServiceError(code: "permission_revoked") }
                     serviceReply(id, .success(value))
                 } else {
                     guard let value = body["value"] as? [String: String], Set(value.keys) == ["key", "text"], let key = value["key"], let text = value["text"] else { throw WebServiceError(code: "invalid_arguments") }
-                    try storage.write(key, text: text); serviceReply(id, .success(true))
+                    try storage.write(key, text: text) { local?.grants.contains(method) != false }
+                    serviceReply(id, .success(true))
                 }
             }
         } catch { serviceReply(id, .failure(error)) }
     }
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if let localResources {
+            guard local?.active == true, let url = navigationAction.request.url, localResources.isEntry(url),
+                  navigationAction.targetFrame?.isMainFrame == true,
+                  !navigationAction.shouldPerformDownload, navigationAction.request.httpMethod == "GET",
+                  !pageReady || url.fragment != nil else { decisionHandler(.cancel); return }
+            decisionHandler(.allow)
+            return
+        }
         guard let url = navigationAction.request.url, url.isFileURL, let root,
               url.resolvingSymlinksInPath().path.hasPrefix(root.path + "/") else { decisionHandler(.cancel); return }
         decisionHandler(.allow)
     }
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
-        guard frame.isMainFrame, let window else { completionHandler(nil); return }
+        guard local == nil, frame.isMainFrame, let window else { completionHandler(nil); return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = !parameters.allowsDirectories
         panel.canChooseDirectories = parameters.allowsDirectories
@@ -404,6 +475,19 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
         panel.beginSheetModal(for: window) { response in completionHandler(response == .OK ? panel.urls : nil) }
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard local != nil else { finishOpen(); return }
+        let check = "window.__zboxOffline === true && window.__zboxStartupFailed === false && window.toolbox?.bridgeVersion === 1 && typeof window.toolbox?.getContext === 'function'"
+        webView.evaluateJavaScript(check) { [weak self, weak webView] result, error in
+            guard let self, let webView, self.web === webView else { return }
+            guard error == nil, result as? Bool == true, self.local?.active == true else {
+                self.failLoad(code: "bridge_unavailable")
+                return
+            }
+            self.publishSettings()
+            self.finishOpen()
+        }
+    }
+    private func finishOpen() {
         pageReady = true
         if let latest = pendingOpens.last { notifyOpen(latest) }
         pendingOpens.forEach { connection.reply($0, "opened", ["state": "opened"]) }; pendingOpens.removeAll()
@@ -412,12 +496,13 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
         failLoad()
     }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failLoad() }
-    func failLoad() {
-        pendingOpens.forEach { connection.reply($0, "error", ["code": "load_failed"]) }; pendingOpens.removeAll()
+    func failLoad(code: String = "load_failed") {
+        pendingOpens.forEach { connection.reply($0, "error", ["code": code]) }; pendingOpens.removeAll()
         destroy(); NSApp.terminate(nil)
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         connection.channel.send(Message("error", ["code": "web_content_terminated", "unsaved": "unknown"]))
+        if local != nil { failLoad(code: "web_content_terminated"); return }
         // Unknown unsaved state must not silently become a clean session.
         dirty = true
     }
@@ -451,8 +536,12 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
         }
         panel.setContentSize(CGSize(width: 400, height: content.fittingSize.height + 48))
         centerDialog(panel, relativeTo: window); NSApp.activate(ignoringOtherApps: true)
+        if local != nil { connection.channel.send(Message("web.closePrompt", ["visible": "true"])) }
         panel.makeKeyAndOrderFront(nil)
-        defer { panel.orderOut(nil) }
+        defer {
+            panel.orderOut(nil)
+            if local != nil { connection.channel.send(Message("web.closePrompt", ["visible": "false"])) }
+        }
         return NSApp.runModal(for: panel) == .OK
     }
     func windowShouldClose(_ sender: NSWindow) -> Bool {
@@ -461,6 +550,12 @@ final class WebApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptM
     }
     func applicationWillTerminate(_ notification: Notification) { destroy() }
     func destroy() {
+        expiration?.invalidate(); expiration = nil
+        local?.revoke()
+        resetLocalOperations()
+        if local != nil {
+            web?.configuration.userContentController.removeScriptMessageHandler(forName: "activation", contentWorld: LocalWebResources.gestures)
+        }
         imageRequests.values.forEach { $0.cancel() }; imageRequests.removeAll()
         transfers.clear()
         if let exportDirectory { exportDirectory.stopAccessingSecurityScopedResource() }; exportDirectory = nil; exportJournal = nil

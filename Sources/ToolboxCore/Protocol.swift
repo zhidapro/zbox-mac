@@ -93,6 +93,7 @@ public struct Manifest: Codable {
     public var minimumHostVersion: String?
     public var maximumHostVersion: String?
     public var platforms: [String]?
+    public var platformVersions: [String: HostVersionRange]?
     public var summary: String?
     public var icon: String?
     public var hoverIcon: String?
@@ -101,6 +102,10 @@ public struct Manifest: Codable {
     public var preparesClose: Bool?
     public var web: WebConfiguration?
     public var background: NativeBackground?
+    public var publisher: WebPublisher?
+    public var purposes: [String: String]?
+    public var integration: WebIntegration?
+    public var dataVersion: Int?
     public init(id: String, name: String, runtime: String, entry: String, capabilities: [String], version: String? = nil, schemaVersion: Int = 1) {
         self.schemaVersion = schemaVersion; self.id = id; self.name = name; self.runtime = runtime
         self.entry = entry; self.capabilities = capabilities
@@ -109,7 +114,7 @@ public struct Manifest: Codable {
     public func resolvedEntry(in root: URL) throws -> URL {
         try validateWebConfiguration()
         try validateBackgroundConfiguration()
-        guard [1, 2].contains(schemaVersion), ["native", "web"].contains(runtime), !entry.hasPrefix("/") else { throw WireError.invalid }
+        guard [1, 2, 3].contains(schemaVersion), ["native", "web"].contains(runtime), !entry.hasPrefix("/") else { throw WireError.invalid }
         let base = root.resolvingSymlinksInPath().standardizedFileURL
         let url = base.appendingPathComponent(entry).resolvingSymlinksInPath().standardizedFileURL
         guard url.path.hasPrefix(base.path + "/"), FileManager.default.fileExists(atPath: url.path) else { throw WireError.invalid }
@@ -125,6 +130,40 @@ public struct Manifest: Codable {
     // Legacy appearanceIcons remain decodable and validated, but never override the main icon.
     public func iconPath(hovered: Bool = false) -> String? {
         return hovered ? hoverIcon : icon
+    }
+}
+
+extension Manifest {
+    // A v1/v2 author could use arbitrary extension keys (including "publisher").
+    // Read the new contract only for v3, never granting legacy metadata a new meaning.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: try c.decode(String.self, forKey: .id),
+                  name: try c.decode(String.self, forKey: .name),
+                  runtime: try c.decode(String.self, forKey: .runtime),
+                  entry: try c.decode(String.self, forKey: .entry),
+                  capabilities: try c.decode([String].self, forKey: .capabilities),
+                  version: try c.decodeIfPresent(String.self, forKey: .version),
+                  schemaVersion: try c.decode(Int.self, forKey: .schemaVersion))
+        hostProtocol = try c.decodeIfPresent(Int.self, forKey: .hostProtocol)
+        minimumHostVersion = try c.decodeIfPresent(String.self, forKey: .minimumHostVersion)
+        maximumHostVersion = try c.decodeIfPresent(String.self, forKey: .maximumHostVersion)
+        platforms = try c.decodeIfPresent([String].self, forKey: .platforms)
+        summary = try c.decodeIfPresent(String.self, forKey: .summary)
+        icon = try c.decodeIfPresent(String.self, forKey: .icon)
+        hoverIcon = try c.decodeIfPresent(String.self, forKey: .hoverIcon)
+        appearanceIcons = try c.decodeIfPresent([String: AppearanceIcons].self, forKey: .appearanceIcons)
+        actions = try c.decodeIfPresent([PluginAction].self, forKey: .actions)
+        preparesClose = try c.decodeIfPresent(Bool.self, forKey: .preparesClose)
+        web = try c.decodeIfPresent(WebConfiguration.self, forKey: .web)
+        background = try c.decodeIfPresent(NativeBackground.self, forKey: .background)
+        if schemaVersion == 3 {
+            platformVersions = try c.decodeIfPresent([String: HostVersionRange].self, forKey: .platformVersions)
+            publisher = try c.decode(WebPublisher.self, forKey: .publisher)
+            purposes = try c.decodeIfPresent([String: String].self, forKey: .purposes)
+            integration = try c.decodeIfPresent(WebIntegration.self, forKey: .integration)
+            dataVersion = try c.decodeIfPresent(Int.self, forKey: .dataVersion)
+        }
     }
 }
 

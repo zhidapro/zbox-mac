@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 3,
+  "id": "com.example.drafts",
+  "name": "本地草稿",
+  "summary": "保存一份纯文本草稿，随时继续写。",
+  "publisher": { "name": "示例工作室" },
+  "version": "1.0.1",
+  "hostProtocol": 1,
+  "minimumHostVersion": "2.0.5",
+  "platforms": ["macos", "windows-x86_64"],
+  "platformVersions": {
+    "windows-x86_64": { "minimumHostVersion": "1.1.2" }
+  },
+  "runtime": "web",
+  "entry": "index.html",
+  "icon": "icon.png",
+  "hoverIcon": "icon-hover.png",
+  "preparesClose": true,
+  "capabilities": ["settings.read", "settings.open", "storage.readText", "storage.writeText", "file.export"],
+  "purposes": {
+    "settings.read": "读取字数显示和编辑器偏好。",
+    "settings.open": "点击设置时打开本应用的偏好。",
+    "storage.readText": "打开时恢复上次保存的草稿。",
+    "storage.writeText": "点击保存时写入本机草稿。",
+    "file.export": "将草稿导出到你选择的文本文件。"
+  },
+  "web": {
+    "bridgeVersion": 1,
+    "storageDirectories": ["drafts"],
+    "window": {
+      "width": 760, "height": 550,
+      "minimumWidth": 480, "minimumHeight": 360,
+      "englishTitle": "Local Draft"
+    }
+  },
+  "integration": {
+    "home": "window",
+    "settings": [
+      { "key": "count", "type": "boolean", "group": "basic", "title": "显示字数", "default": true },
+      { "key": "title", "type": "text", "group": "basic", "title": "草稿标题", "default": "" },
+      { "key": "size", "type": "integer", "group": "appearance", "title": "字号", "minimum": 12, "maximum": 28, "default": 16 },
+      { "key": "font", "type": "enum", "group": "appearance", "title": "字体", "options": ["System", "Monospace"], "default": "System" }
+    ],
+    "locales": {
+      "en": {
+        "name": "Local Draft",
+        "summary": "Save a plain-text draft and resume writing later.",
+        "settings": { "count": "Show character count", "title": "Draft title", "size": "Font size", "font": "Font" },
+        "purposes": {
+          "settings.read": "Read display preferences for this editor.",
+          "settings.open": "Open this app’s settings on click.",
+          "storage.readText": "Restore the saved draft on launch.",
+          "storage.writeText": "Save a draft locally when requested.",
+          "file.export": "Save a text file at a location you select."
+        }
+      }
+    }
+  }
+}

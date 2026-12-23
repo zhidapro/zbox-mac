@@ -1,0 +1,1024 @@
+{
+  "official.calendar": {
+    "manifest": {
+      "actions": [
+        {
+          "agentCallable": false,
+          "id": "open",
+          "input": {},
+          "output": {
+            "state": "中华日历窗口已打开"
+          },
+          "requiresUI": true,
+          "title": "打开中华日历"
+        }
+      ],
+      "capabilities": [
+        "network.fetch",
+        "storage.readText",
+        "storage.writeText"
+      ],
+      "entry": "index.html",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.calendar",
+      "minimumHostVersion": "0.7.0",
+      "name": "中华日历",
+      "platforms": [
+        "macos"
+      ],
+      "runtime": "web",
+      "schemaVersion": 2,
+      "summary": "农历阳历、二十四节气、放假调休与节日倒计时。",
+      "version": "1.8.10",
+      "web": {
+        "networkResources": [
+          "https://raw.githubusercontent.com/NateScarlet/holiday-cn/master/{year}.json"
+        ],
+        "storageDirectories": [
+          "calendar-data"
+        ],
+        "window": {
+          "englishTitle": "Zhonghua Calendar",
+          "height": 800,
+          "minimumHeight": 780,
+          "minimumWidth": 640,
+          "readOnly": true,
+          "width": 640
+        }
+      }
+    },
+    "sha256": "4065d9cfe06ff1e278cd99f4509a412d29919647f928f6c4effba7b1ff895807"
+  },
+  "official.capture-pin": {
+    "manifest": {
+      "actions": [
+        {
+          "agentCallable": false,
+          "id": "open",
+          "input": {},
+          "output": {
+            "state": "选择区域或已有贴图"
+          },
+          "requiresUI": true,
+          "title": "开始截屏贴图"
+        }
+      ],
+      "capabilities": [
+        "screen.capture",
+        "clipboard.writeImage"
+      ],
+      "entry": "ScreenshotPlugin.app/Contents/MacOS/zbox-capture-pin",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.capture-pin",
+      "minimumHostVersion": "0.3.0",
+      "name": "截屏贴图",
+      "platforms": [
+        "macos-arm64",
+        "macos-x86_64"
+      ],
+      "runtime": "native",
+      "schemaVersion": 2,
+      "summary": "框选屏幕后立即悬浮，按 Esc 关闭当前贴图。",
+      "version": "3.5.18"
+    },
+    "sha256": "e6f9701ed7e2a82a95ac4b64061f325060ed39f003dd1bdbb12c36a1bdef8425"
+  },
+  "official.clipboard": {
+    "manifest": {
+      "capabilities": [
+        "clipboard.history",
+        "clipboard.write",
+        "target.paste"
+      ],
+      "entry": "UtilityPlugin.app/Contents/MacOS/zbox-clipboard",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.clipboard",
+      "minimumHostVersion": "0.3.0",
+      "name": "多剪切板",
+      "platforms": [
+        "macos-arm64",
+        "macos-x86_64"
+      ],
+      "runtime": "native",
+      "schemaVersion": 2,
+      "version": "3.4.18"
+    },
+    "sha256": "5582162daa0420cd9c1c941adcfa3ca987332bda21291654c54cbc899cf540c8"
+  },
+  "official.colorpicker": {
+    "manifest": {
+      "actions": [
+        {
+          "agentCallable": false,
+          "id": "open",
+          "input": {},
+          "output": {
+            "state": "当前取色状态"
+          },
+          "requiresUI": true,
+          "title": "开始取色"
+        }
+      ],
+      "capabilities": [
+        "screen.capture",
+        "clipboard.writeText"
+      ],
+      "entry": "ColorPickerPlugin.app/Contents/MacOS/zbox-colorpicker",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.colorpicker",
+      "minimumHostVersion": "0.3.0",
+      "name": "屏幕取色",
+      "platforms": [
+        "macos-arm64",
+        "macos-x86_64"
+      ],
+      "runtime": "native",
+      "schemaVersion": 2,
+      "summary": "放大查看屏幕像素，一键复制 HEX、RGB 或 HSL。",
+      "version": "1.6.13"
+    },
+    "sha256": "8d5648f80a53e1dc80299d0206b89f17cb258a7367ea373c81cc2a458969e0d4"
+  },
+  "official.daily-reminder": {
+    "manifest": {
+      "actions": [
+        {
+          "agentCallable": false,
+          "id": "open",
+          "input": {},
+          "output": {
+            "state": "当前状态"
+          },
+          "requiresUI": true,
+          "title": "打开习惯提醒"
+        },
+        {
+          "agentCallable": false,
+          "id": "reminders.start",
+          "input": {},
+          "output": {
+            "state": "当前状态"
+          },
+          "requiresUI": false,
+          "title": "启动已授权提醒"
+        },
+        {
+          "agentCallable": false,
+          "id": "reminders.pauseToday",
+          "input": {},
+          "output": {
+            "state": "当前状态"
+          },
+          "requiresUI": false,
+          "title": "暂停今天"
+        },
+        {
+          "agentCallable": false,
+          "id": "reminders.resume",
+          "input": {},
+          "output": {
+            "state": "当前状态"
+          },
+          "requiresUI": false,
+          "title": "恢复提醒"
+        }
+      ],
+      "background": {
+        "action": "reminders.start",
+        "enabledSetting": "backgroundReminders"
+      },
+      "capabilities": [],
+      "entry": "HabitReminderPlugin.app/Contents/MacOS/zbox-habit",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.daily-reminder",
+      "minimumHostVersion": "0.10.0",
+      "name": "习惯提醒",
+      "platforms": [
+        "macos-arm64",
+        "macos-x86_64"
+      ],
+      "preparesClose": true,
+      "runtime": "native",
+      "schemaVersion": 2,
+      "summary": "喝水、起立、锻炼与学习提醒，本地打卡和习惯统计。",
+      "version": "1.7.17"
+    },
+    "sha256": "762a1047bedd120d3123c838b50a91acc62176eb1e17298f30e21f1ee33a3d81"
+  },
+  "official.diff": {
+    "manifest": {
+      "capabilities": [
+        "clipboard.writeText"
+      ],
+      "entry": "index.html",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.diff",
+      "minimumHostVersion": "0.3.0",
+      "name": "文本比对",
+      "platforms": [
+        "macos"
+      ],
+      "runtime": "web",
+      "schemaVersion": 2,
+      "version": "1.7.15"
+    },
+    "sha256": "4feb6775127ebf155a07024e7b943130860c337999b3e4b6e9994008d7cdfed6"
+  },
+  "official.hot-news": {
+    "manifest": {
+      "actions": [
+        {
+          "agentCallable": false,
+          "id": "open",
+          "input": {},
+          "output": {
+            "state": "窗口状态"
+          },
+          "requiresUI": true,
+          "title": "打开热点新闻"
+        }
+      ],
+      "capabilities": [
+        "network.request",
+        "settings.read",
+        "settings.open"
+      ],
+      "entry": "HotNewsPlugin.app/Contents/MacOS/zbox-hot-news",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.hot-news",
+      "minimumHostVersion": "1.1.1",
+      "name": "热点新闻",
+      "platforms": [
+        "macos-arm64",
+        "macos-x86_64"
+      ],
+      "preparesClose": true,
+      "runtime": "native",
+      "schemaVersion": 2,
+      "summary": "按渠道浏览国内外热点，搜索榜单并打开原文或话题。",
+      "version": "1.2.3"
+    },
+    "sha256": "0ba4e2b268a57c6bd1f10f89aae1ecbf8a3a1ceb2677aa785c8d88a3e2a1b47e"
+  },
+  "official.image-workbench": {
+    "manifest": {
+      "actions": [
+        {
+          "agentCallable": false,
+          "id": "open",
+          "input": {},
+          "output": {
+            "state": "窗口已打开"
+          },
+          "requiresUI": true,
+          "title": "打开图像处理"
+        }
+      ],
+      "capabilities": [
+        "file.export",
+        "settings.open"
+      ],
+      "entry": "index.html",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.image-workbench",
+      "minimumHostVersion": "0.11.37",
+      "name": "图像处理",
+      "platforms": [
+        "macos"
+      ],
+      "runtime": "web",
+      "schemaVersion": 2,
+      "summary": "本地压缩、裁剪、拼图与批量处理图片。",
+      "version": "1.6.14",
+      "web": {
+        "window": {
+          "englishTitle": "Image Studio",
+          "height": 800,
+          "minimumHeight": 600,
+          "minimumWidth": 760,
+          "width": 1200
+        }
+      }
+    },
+    "sha256": "66a9a47c79e3a1306b532abe829d8ff9baebb9d4f7838a40c6138769d70e0ff2"
+  },
+  "official.input-source": {
+    "manifest": {
+      "actions": [
+        {
+          "agentCallable": false,
+          "id": "open",
+          "input": {},
+          "output": {
+            "lastError": "最近错误",
+            "sourceID": "当前输入源",
+            "state": "运行状态"
+          },
+          "requiresUI": true,
+          "title": "打开设置"
+        },
+        {
+          "agentCallable": false,
+          "id": "input-source.start",
+          "input": {},
+          "output": {
+            "lastError": "最近错误",
+            "sourceID": "当前输入源",
+            "state": "运行状态"
+          },
+          "requiresUI": false,
+          "title": "启动自动切换"
+        },
+        {
+          "agentCallable": false,
+          "id": "input-source.status",
+          "input": {},
+          "output": {
+            "lastError": "最近错误",
+            "sourceID": "当前输入源",
+            "state": "运行状态"
+          },
+          "requiresUI": false,
+          "title": "查询状态"
+        }
+      ],
+      "background": {
+        "action": "input-source.start",
+        "enabledSetting": "automaticSwitching"
+      },
+      "capabilities": [],
+      "entry": "InputSourcePlugin.app/Contents/MacOS/zbox-input-source",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.input-source",
+      "minimumHostVersion": "0.11.13",
+      "name": "输入法切换",
+      "platforms": [
+        "macos-arm64",
+        "macos-x86_64"
+      ],
+      "preparesClose": true,
+      "runtime": "native",
+      "schemaVersion": 2,
+      "summary": "按应用自动切换输入法，规则与设置仅保存在本机。",
+      "version": "1.4.13"
+    },
+    "sha256": "0fe00f4a1357121eed34f45c0204981317082d717fbc8da2ec016b6505222484"
+  },
+  "official.json": {
+    "manifest": {
+      "capabilities": [
+        "clipboard.writeText",
+        "file.export"
+      ],
+      "entry": "index.html",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.json",
+      "minimumHostVersion": "0.11.37",
+      "name": "JSON助手",
+      "platforms": [
+        "macos"
+      ],
+      "runtime": "web",
+      "schemaVersion": 2,
+      "version": "1.7.19"
+    },
+    "sha256": "e91eff72ebde5da4b4fc425e35f3bac91177311c44dc9d4083ed7284f2521409"
+  },
+  "official.layout": {
+    "manifest": {
+      "capabilities": [
+        "window.arrange"
+      ],
+      "entry": "UtilityPlugin.app/Contents/MacOS/zbox-layout",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.layout",
+      "minimumHostVersion": "2.0.5",
+      "name": "桌面排列",
+      "platforms": [
+        "macos-arm64",
+        "macos-x86_64"
+      ],
+      "runtime": "native",
+      "schemaVersion": 2,
+      "version": "3.4.22"
+    },
+    "sha256": "e75e01696315b56459b878950edc73868ec797592ca46bc4fbd814f2261a3275"
+  },
+  "official.network-assistant": {
+    "manifest": {
+      "actions": [
+        {
+          "agentCallable": false,
+          "id": "open",
+          "input": {},
+          "output": {
+            "state": "窗口状态"
+          },
+          "requiresUI": true,
+          "title": "打开网络助手"
+        }
+      ],
+      "capabilities": [
+        "network.request",
+        "clipboard.writeText",
+        "settings.read",
+        "settings.open"
+      ],
+      "entry": "NetworkAssistantPlugin.app/Contents/MacOS/zbox-network-assistant",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.network-assistant",
+      "minimumHostVersion": "1.1.1",
+      "name": "网络助手",
+      "platforms": [
+        "macos-arm64",
+        "macos-x86_64"
+      ],
+      "preparesClose": true,
+      "runtime": "native",
+      "schemaVersion": 2,
+      "summary": "查看本机 IP 和公网 IPv4，检测网站连通性和分流结果。",
+      "version": "1.1.3"
+    },
+    "sha256": "323d304078185ea25fdda6230417c4f1b75531f8c60102a1ba9d47f9892024fd"
+  },
+  "official.notes-export": {
+    "manifest": {
+      "actions": [
+        {
+          "agentCallable": false,
+          "id": "open",
+          "input": {},
+          "output": {
+            "state": "窗口状态"
+          },
+          "requiresUI": true,
+          "title": "打开导出备忘录"
+        }
+      ],
+      "capabilities": [],
+      "entry": "NotesExportPlugin.app/Contents/MacOS/zbox-notes-export",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.notes-export",
+      "minimumHostVersion": "0.11.13",
+      "name": "导出备忘录",
+      "platforms": [
+        "macos-arm64",
+        "macos-x86_64"
+      ],
+      "preparesClose": true,
+      "runtime": "native",
+      "schemaVersion": 2,
+      "summary": "将备忘录导出为 Markdown 或 HTML，尽力保留附件与格式。",
+      "version": "1.5.16"
+    },
+    "sha256": "529f1ad3ff3231b61cbfb665938c6c375467caa5cb6fe3fd27a3d7b005321ae5"
+  },
+  "official.pin": {
+    "manifest": {
+      "capabilities": [
+        "clipboard.readImage"
+      ],
+      "entry": "PinPlugin.app/Contents/MacOS/zbox-pin",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.pin",
+      "minimumHostVersion": "0.3.0",
+      "name": "贴图展示",
+      "platforms": [
+        "macos-arm64",
+        "macos-x86_64"
+      ],
+      "runtime": "native",
+      "schemaVersion": 2,
+      "version": "1.8.14"
+    },
+    "sha256": "cf10e18f451678e41bd9b3ca813299282102a9b03d5629011381eee94968edd4"
+  },
+  "official.prompt-library": {
+    "manifest": {
+      "actions": [
+        {
+          "agentCallable": false,
+          "id": "open",
+          "input": {},
+          "output": {
+            "state": "窗口状态"
+          },
+          "requiresUI": true,
+          "title": "打开提示词库"
+        }
+      ],
+      "capabilities": [
+        "clipboard.writeText",
+        "settings.read",
+        "settings.open"
+      ],
+      "entry": "PromptLibraryPlugin.app/Contents/MacOS/zbox-prompt-library",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.prompt-library",
+      "minimumHostVersion": "1.1.1",
+      "name": "提示词库",
+      "platforms": [
+        "macos-arm64",
+        "macos-x86_64"
+      ],
+      "preparesClose": true,
+      "runtime": "native",
+      "schemaVersion": 2,
+      "summary": "分组收藏提示词，填入变量后复制成稿，浏览提示词市场。",
+      "version": "1.0.4"
+    },
+    "sha256": "ccf9429451312834b11d1488e23d86a5e1b46b28f79525cf98560bcd0cd60452"
+  },
+  "official.recorder": {
+    "manifest": {
+      "actions": [
+        {
+          "agentCallable": false,
+          "id": "open",
+          "input": {},
+          "output": {
+            "path": "保存完成后的文件路径",
+            "state": "当前状态"
+          },
+          "requiresUI": true,
+          "title": "打开录音机"
+        },
+        {
+          "agentCallable": false,
+          "id": "recorder.start",
+          "input": {},
+          "output": {
+            "path": "保存完成后的文件路径",
+            "state": "当前状态"
+          },
+          "requiresUI": true,
+          "title": "开始录音"
+        },
+        {
+          "agentCallable": false,
+          "id": "recorder.pause-toggle",
+          "input": {},
+          "output": {
+            "path": "保存完成后的文件路径",
+            "state": "当前状态"
+          },
+          "requiresUI": true,
+          "title": "暂停 / 继续"
+        },
+        {
+          "agentCallable": false,
+          "id": "recorder.stop",
+          "input": {},
+          "output": {
+            "path": "保存完成后的文件路径",
+            "state": "当前状态"
+          },
+          "requiresUI": true,
+          "title": "停止并保存"
+        }
+      ],
+      "capabilities": [
+        "audio.capture",
+        "screen.capture"
+      ],
+      "entry": "AudioRecorderPlugin.app/Contents/MacOS/zbox-recorder",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.recorder",
+      "minimumHostVersion": "0.7.1",
+      "name": "录音机",
+      "platforms": [
+        "macos-arm64",
+        "macos-x86_64"
+      ],
+      "preparesClose": true,
+      "runtime": "native",
+      "schemaVersion": 2,
+      "summary": "录制麦克风与电脑内部声音，暂停续录，自动保存。",
+      "version": "1.8.15"
+    },
+    "sha256": "5b9f9aff7539025461b2f4b3807437109ec0fe154f7a16b00b9b278c6e1c916a"
+  },
+  "official.recording": {
+    "manifest": {
+      "actions": [
+        {
+          "agentCallable": false,
+          "id": "open",
+          "input": {},
+          "output": {
+            "state": "当前录制状态"
+          },
+          "requiresUI": true,
+          "title": "选择录屏范围"
+        },
+        {
+          "agentCallable": false,
+          "id": "recording.stop",
+          "input": {},
+          "output": {
+            "state": "当前录制状态"
+          },
+          "requiresUI": true,
+          "title": "停止并保存"
+        }
+      ],
+      "capabilities": [
+        "screen.capture",
+        "audio.capture",
+        "camera.capture",
+        "keyboard.observe"
+      ],
+      "entry": "RecordingPlugin.app/Contents/MacOS/zbox-recording",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.recording",
+      "minimumHostVersion": "2.0.5",
+      "name": "任意录屏",
+      "platforms": [
+        "macos-arm64",
+        "macos-x86_64"
+      ],
+      "preparesClose": true,
+      "runtime": "native",
+      "schemaVersion": 2,
+      "summary": "圈选任意范围，倒计时录制画面与声音。",
+      "version": "1.6.19"
+    },
+    "sha256": "490142c20e605d77c74eff4f518477c1a21d6330836066c7894328654b54ea5e"
+  },
+  "official.reply": {
+    "manifest": {
+      "capabilities": [
+        "clipboard.writeText",
+        "target.paste"
+      ],
+      "entry": "UtilityPlugin.app/Contents/MacOS/zbox-reply",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.reply",
+      "minimumHostVersion": "0.3.0",
+      "name": "快捷回复",
+      "platforms": [
+        "macos-arm64",
+        "macos-x86_64"
+      ],
+      "runtime": "native",
+      "schemaVersion": 2,
+      "version": "3.5.11"
+    },
+    "sha256": "f0f4c439110a9c5939e9dad038327245d94d0081484eec9fb5cb5dd8e4bf31c8"
+  },
+  "official.screenshot": {
+    "manifest": {
+      "capabilities": [
+        "screen.capture",
+        "clipboard.writeImage",
+        "clipboard.writeText",
+        "network.request",
+        "screenshot.autoScroll"
+      ],
+      "entry": "ScreenshotPlugin.app/Contents/MacOS/zbox-screenshot",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.screenshot",
+      "minimumHostVersion": "2.0.5",
+      "name": "屏幕截图",
+      "platforms": [
+        "macos-arm64",
+        "macos-x86_64"
+      ],
+      "runtime": "native",
+      "schemaVersion": 2,
+      "version": "1.16.7"
+    },
+    "sha256": "843f931a3bd62ff279cc2f53c2fa0f8b9af8ed14fbfd7b127d058a8f33e82fb7"
+  },
+  "official.sql": {
+    "manifest": {
+      "actions": [
+        {
+          "agentCallable": false,
+          "id": "open",
+          "input": {},
+          "output": {
+            "state": "窗口已打开"
+          },
+          "requiresUI": true,
+          "title": "打开 SQL助手"
+        }
+      ],
+      "capabilities": [
+        "clipboard.writeText",
+        "file.export",
+        "storage.readText",
+        "storage.writeText"
+      ],
+      "entry": "index.html",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.sql",
+      "minimumHostVersion": "0.11.37",
+      "name": "SQL助手",
+      "platforms": [
+        "macos"
+      ],
+      "runtime": "web",
+      "schemaVersion": 2,
+      "summary": "美化、压缩与净化标准 SQL，定位语法错误。",
+      "version": "1.0.13",
+      "web": {
+        "storageDirectories": [
+          "preferences"
+        ],
+        "window": {
+          "englishTitle": "SQL Assistant",
+          "height": 680,
+          "minimumHeight": 480,
+          "minimumWidth": 720,
+          "width": 1080
+        }
+      }
+    },
+    "sha256": "35815db5832fe6e6a81715289015e60669128b0d3161699ec2479b56ad592267"
+  },
+  "official.switch": {
+    "manifest": {
+      "capabilities": [
+        "app.activate"
+      ],
+      "entry": "UtilityPlugin.app/Contents/MacOS/zbox-switch",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.switch",
+      "minimumHostVersion": "2.0.5",
+      "name": "应用快切",
+      "platforms": [
+        "macos-arm64",
+        "macos-x86_64"
+      ],
+      "runtime": "native",
+      "schemaVersion": 2,
+      "version": "3.4.20"
+    },
+    "sha256": "0cb91e905d82acc354087bfa8eb178b452254a9670e1df77618878fa082103a2"
+  },
+  "official.timestamp": {
+    "manifest": {
+      "actions": [
+        {
+          "agentCallable": false,
+          "id": "open",
+          "input": {},
+          "output": {
+            "state": "窗口已打开"
+          },
+          "requiresUI": true,
+          "title": "打开 Unix时间戳"
+        }
+      ],
+      "capabilities": [
+        "clipboard.writeText",
+        "settings.read"
+      ],
+      "entry": "index.html",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.timestamp",
+      "minimumHostVersion": "0.11.37",
+      "name": "Unix时间戳",
+      "platforms": [
+        "macos"
+      ],
+      "preparesClose": false,
+      "runtime": "web",
+      "schemaVersion": 2,
+      "summary": "时间戳与日期时间双向转换，支持批量处理和时区切换。",
+      "version": "1.0.5",
+      "web": {
+        "window": {
+          "englishTitle": "Unix Timestamp",
+          "height": 616,
+          "minimumHeight": 500,
+          "minimumWidth": 720,
+          "width": 880
+        }
+      }
+    },
+    "sha256": "445a0a685ef5f859e5a47b10b00a73a845f70950284a005df60c06972d36ca55"
+  },
+  "official.translator": {
+    "manifest": {
+      "actions": [
+        {
+          "agentCallable": true,
+          "id": "open",
+          "input": {},
+          "output": {
+            "state": "窗口已打开"
+          },
+          "requiresUI": true,
+          "title": "打开外语翻译"
+        }
+      ],
+      "capabilities": [
+        "clipboard.writeText",
+        "clipboard.readText",
+        "network.request",
+        "settings.read",
+        "settings.open"
+      ],
+      "entry": "index.html",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.translator",
+      "minimumHostVersion": "0.9.0",
+      "name": "外语翻译",
+      "platforms": [
+        "macos"
+      ],
+      "preparesClose": false,
+      "runtime": "web",
+      "schemaVersion": 2,
+      "summary": "中文与英语、日语、韩语互译，多渠道对照。",
+      "version": "2.4.12",
+      "web": {
+        "requestEndpoints": [
+          {
+            "headers": {
+              "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15"
+            },
+            "id": "youdao-page",
+            "method": "GET",
+            "responseLimit": 1048576,
+            "sessionCookies": true,
+            "url": "https://fanyi.youdao.com/index.html"
+          },
+          {
+            "headers": {
+              "Content-Type": "application/x-www-form-urlencoded",
+              "Origin": "https://fanyi.youdao.com",
+              "Referer": "https://fanyi.youdao.com/",
+              "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15"
+            },
+            "id": "youdao-key",
+            "method": "GET",
+            "queryKeys": [
+              "client",
+              "product",
+              "appVersion",
+              "vendor",
+              "pointParam",
+              "keyfrom",
+              "mid",
+              "screen",
+              "model",
+              "network",
+              "abtest",
+              "yduuid",
+              "mysticTime",
+              "sign",
+              "keyid"
+            ],
+            "sessionCookies": true,
+            "url": "https://dict.youdao.com/webtranslate/key"
+          },
+          {
+            "headers": {
+              "Content-Type": "application/x-www-form-urlencoded",
+              "Origin": "https://fanyi.youdao.com",
+              "Referer": "https://fanyi.youdao.com/",
+              "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15"
+            },
+            "id": "youdao-translate",
+            "method": "POST",
+            "sessionCookies": true,
+            "url": "https://dict.youdao.com/webtranslate"
+          },
+          {
+            "headers": {
+              "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15"
+            },
+            "id": "bing-page",
+            "method": "GET",
+            "responseLimit": 1048576,
+            "url": "https://cn.bing.com/translator"
+          },
+          {
+            "headers": {
+              "Content-Type": "application/x-www-form-urlencoded",
+              "Referer": "https://cn.bing.com/translator",
+              "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15"
+            },
+            "id": "bing-translate",
+            "method": "POST",
+            "queryKeys": [
+              "isVertical",
+              "IG",
+              "IID"
+            ],
+            "url": "https://cn.bing.com/ttranslatev3"
+          }
+        ],
+        "userConfiguredModels": true,
+        "window": {
+          "englishTitle": "Translator",
+          "height": 900,
+          "minimumHeight": 840,
+          "minimumWidth": 720,
+          "width": 1040
+        }
+      }
+    },
+    "sha256": "097f9be536707709f49cfc5aa18fd9071d00e0390d1a1cf82b32aaaccd1387d1"
+  },
+  "official.wechat-editor": {
+    "manifest": {
+      "actions": [
+        {
+          "agentCallable": false,
+          "id": "open",
+          "input": {},
+          "output": {
+            "state": "窗口已打开"
+          },
+          "requiresUI": true,
+          "title": "打开公众号排版"
+        }
+      ],
+      "capabilities": [
+        "archive.manage",
+        "clipboard.writeRichText",
+        "network.image",
+        "storage.readText",
+        "storage.writeText"
+      ],
+      "entry": "index.html",
+      "hostProtocol": 1,
+      "hoverIcon": "icon-hover.png",
+      "icon": "icon.png",
+      "id": "official.wechat-editor",
+      "minimumHostVersion": "0.11.28",
+      "name": "公众号排版",
+      "platforms": [
+        "macos"
+      ],
+      "runtime": "web",
+      "schemaVersion": 2,
+      "summary": "编辑文章、保存原稿与图片，复制到公众号。",
+      "version": "2.0.14",
+      "web": {
+        "storageDirectories": [
+          "preferences"
+        ],
+        "window": {
+          "englishTitle": "WeChat Formatter",
+          "height": 820,
+          "initialHeightFraction": 0.8,
+          "minimumHeight": 620,
+          "minimumWidth": 760,
+          "width": 1360
+        }
+      }
+    },
+    "sha256": "c0a2c8d8f94c5b7a785d1fcf0c30f057909c74bdd44018f2e0709844dead6f42"
+  }
+}

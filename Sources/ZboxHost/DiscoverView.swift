@@ -99,12 +99,12 @@ extension HostWindow {
         category.maximumNumberOfLines = 1
         let heading = stack([name, divider, category], vertical: false, spacing: 12)
 
-        let summary = item.map(marketCaption) ?? host.runtime.manifests[id]?.summary ?? t("查看轻应用详情", "View light app details")
+        let summary = item.map(marketCaption) ?? host.runtime.manifests[id]?.localizedSummary(localLanguage) ?? t("查看轻应用详情", "View light app details")
         let description = label(host.market.failures[id] ?? summary, size: 13, secondary: true)
         description.maximumNumberOfLines = 2
         description.lineBreakMode = .byWordWrapping
         description.cell?.truncatesLastVisibleLine = true
-        description.toolTip = host.market.failures[id] ?? item.map(discoverySummary) ?? summary
+        description.toolTip = host.market.failures[id] ?? item.map(discoverySummary) ?? (id + "\n" + summary)
         description.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let words = stack([heading], spacing: 5)
         add(description, to: words)

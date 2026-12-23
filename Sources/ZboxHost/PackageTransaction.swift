@@ -21,6 +21,8 @@ struct PackageTransaction {
     private let fm = FileManager.default
     var directory: URL { root.appendingPathComponent(".package-transactions").appendingPathComponent(id) }
     var staged: URL { directory.appendingPathComponent("payload") }
+    private var business: URL { root.appendingPathComponent("business/\(id)") }
+    private var retiredData: URL { directory.appendingPathComponent("retired-data") }
     private var marker: URL { directory.appendingPathComponent("journal.json") }
 
     func begin(lastCommit: UUID?) throws {
@@ -44,7 +46,7 @@ struct PackageTransaction {
     }
 
     func apply(_ operation: Operation, path: String, settings: PluginSettingsFile?, changes: [String: String],
-               commit: (UUID) throws -> Void) throws {
+               removeBusiness: Bool = false, commit: (UUID) throws -> Void) throws {
         guard PluginPackage.safePath(path), path.hasPrefix("plugins/\(id)/") else { throw CocoaError(.fileReadInvalidFileName) }
         let destination = root.appendingPathComponent(path)
         let record = Journal(token: UUID(), operation: operation, relativePath: path,
@@ -60,7 +62,10 @@ struct PackageTransaction {
                     try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
                     try fm.moveItem(at: staged, to: destination)
                 }
-            case .settings: break
+            case .settings:
+                if removeBusiness, fm.fileExists(atPath: business.path) {
+                    try fm.moveItem(at: business, to: retiredData)
+                }
             case .uninstall:
                 if record.hadPayload { try fm.moveItem(at: destination, to: staged) }
             }
@@ -85,9 +90,15 @@ struct PackageTransaction {
                     if fm.fileExists(atPath: destination.path), try inode(destination) == record.candidateInode {
                         if record.hadPayload { try swap(destination) } else { try fm.removeItem(at: destination) }
                     }
-                case .settings: break
+                case .settings:
+                    if fm.fileExists(atPath: retiredData.path) {
+                        try fm.moveItem(at: retiredData, to: business)
+                    }
                 case .uninstall:
                     if fm.fileExists(atPath: staged.path) { try fm.moveItem(at: staged, to: destination) }
+                }
+                if PluginRuntime.isLocal(id) {
+                    LocalInstallStore(root: root, id: id).discard(record.token)
                 }
                 if record.changesSettings {
                     let url = root.appendingPathComponent("business/\(id)/settings.json")

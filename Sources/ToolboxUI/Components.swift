@@ -303,7 +303,7 @@ public final class PluginConnection {
     public var receive: ((Message) -> Void)?
     public var inspect: (() -> [String: String])?
     public init() {}
-    public func start() {
+    public func start(readyValues: [String: String] = [:]) {
         signal(SIGPIPE, SIG_IGN)
         channel.read(onMessage: { [weak self] message in
             if let self, LightAppWindowChrome.handleTest(message, channel: self.channel) { return }
@@ -316,7 +316,7 @@ public final class PluginConnection {
             }
             self?.receive?(message)
         }, onEnd: { NSApp.terminate(nil) })
-        channel.send(Message("ready", processMetrics()))
+        channel.send(Message("ready", processMetrics().merging(readyValues) { _, value in value }))
     }
     public func reply(_ request: Message, _ action: String = "ok", _ values: [String: String] = [:]) {
         channel.send(Message(action, id: request.id, values))

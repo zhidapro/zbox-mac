@@ -14,6 +14,12 @@ enum FileExport {
         !name.contains("/") && !name.contains("\\") && !name.contains(":") &&
         !name.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
     }
+    static func validLocalExport(_ name: String) -> Bool {
+        let suffix = (name as NSString).pathExtension.lowercased()
+        return validName(name) && !name.hasPrefix(".") &&
+            !name.unicodeScalars.contains { $0.properties.isBidiControl } &&
+            ["txt", "md", "csv", "json", "tsv", "log", "png", "jpg", "jpeg", "webp"].contains(suffix)
+    }
     static func write(_ data: Data, name: String, directory: URL, journal: ExportJournal? = nil) throws -> String {
         guard validName(name) else { throw ExportError.invalidName }
         let temp = directory.appendingPathComponent(".zbox-export-" + UUID().uuidString)

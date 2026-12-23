@@ -3,8 +3,17 @@ import ToolboxCore
 import ToolboxUI
 
 extension HostApp {
+    func quickAppName(_ id: String) -> String {
+        guard PluginRuntime.isLocal(id) else { return runtime.names[id] ?? id }
+        let language = context["language"] ?? "zh-CN"
+        let name = runtime.manifests[id]?.localizedName(language) ?? id
+        let short = name.count > 26 ? String(name.prefix(25)) + "…" : name
+        return short + (language == "en" ? " · Local" : " · 本地")
+    }
+
     func launchHomeTool(_ id: String) {
         guard runtime.states[id]?.installed == true else { return }
+        if PluginRuntime.isLocal(id), runtime.manifests[id] == nil { showWindow(); window?.navigate("details:" + id); return }
         if HostTools.entry(id) == .settings { showWindow(); window?.navigate(id); return }
         guard runtime.states[id]?.enabled == true else { return }
         if id == "official.screenshot" { capture() }
@@ -19,7 +28,7 @@ extension HostApp {
         let ids = preferences.order.filter { runtime.states[$0]?.installed == true && runtime.states[$0]?.enabled == true && usage[$0] != nil }
             .sorted { usage[$0]! > usage[$1]! }
         showQuickList(context["language"] == "en" ? "Recent light apps" : "最近使用的轻应用", rows: ids.map { id in
-            (runtime.names[id] ?? id, { [weak self] in self?.launchHomeTool(id) })
+            (quickAppName(id), { [weak self] in self?.launchHomeTool(id) })
         })
     }
     func showOpenWindows() {
@@ -33,7 +42,7 @@ extension HostApp {
                 if message.action == "windows", let raw = message.values["windows"]?.data(using: .utf8), let windows = try? JSONDecoder().decode([[String: String]].self, from: raw) {
                     for item in windows {
                         guard let number = item["id"] else { continue }
-                        let name = runtime.names[id] ?? id, title = item["title"] ?? ""
+                        let name = quickAppName(id), title = item["title"] ?? ""
                         rows.append((title.isEmpty || title == name ? name : name + " · " + title, { [weak run] in run?.send(Message("windows.focus", ["id": number])) }))
                     }
                 }

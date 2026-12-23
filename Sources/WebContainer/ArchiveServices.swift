@@ -28,7 +28,10 @@ extension WebApp {
     func handleArchiveService(id: String, method: String, body: [String: Any]) {
         do {
             guard let manifest, let encoded = try? JSONSerialization.data(withJSONObject: body), encoded.count <= 64 * 1024 else { throw WebServiceError(code: "invalid_arguments") }
-            let capabilities = Set(manifest.capabilities)
+            let capabilities = local?.grants ?? Set(manifest.capabilities)
+            if local != nil && !["file.save", "transfer.begin", "transfer.append", "transfer.discard"].contains(method) {
+                throw WebServiceError(code: "permission_denied")
+            }
             if method.hasPrefix("file.") && !capabilities.contains("file.export") { throw WebServiceError(code: "permission_denied") }
             if method.hasPrefix("archive.") && !capabilities.contains("archive.manage") { throw WebServiceError(code: "permission_denied") }
             if method == "network.image" && !capabilities.contains("network.image") { throw WebServiceError(code: "permission_denied") }
@@ -43,11 +46,19 @@ extension WebApp {
             case "file.save":
                 guard let window, window.attachedSheet == nil else { throw WebServiceError(code: "busy") }
                 let name = try required("name"), transfer = try required("transfer")
-                guard FileExport.validName(name) else { throw WebServiceError(code: "invalid_arguments") }
+                guard FileExport.validName(name), local == nil || FileExport.validLocalExport(name) else {
+                    throw WebServiceError(code: "invalid_filename")
+                }
                 let data = try transfers.data(id: transfer)
                 transfers.discard(id: transfer)
                 let panel = NSSavePanel()
-                panel.directoryURL = try? FileExport.defaultDirectory(for: manifest.id).prepare()
+                let revision = local?.policy.revision
+                if local == nil {
+                    panel.directoryURL = try? FileExport.defaultDirectory(for: manifest.id).prepare()
+                } else {
+                    localSavePanel = panel
+                    panel.allowsOtherFileTypes = false
+                }
                 panel.nameFieldStringValue = name
                 panel.canCreateDirectories = true
                 if let type = UTType(filenameExtension: (name as NSString).pathExtension) {
@@ -55,7 +66,18 @@ extension WebApp {
                 }
                 panel.beginSheetModal(for: window) { [weak self] response in
                     guard let self else { return }
+                    if let revision {
+                        guard localSavePanel === panel, local?.policy.revision == revision, local?.grants.contains("file.export") == true else {
+                            serviceReply(id, .failure(WebServiceError(code: "permission_revoked")))
+                            return
+                        }
+                        localSavePanel = nil
+                    }
                     guard response == .OK, let url = panel.url else { self.serviceReply(id, .failure(WebServiceError(code: "cancelled"))); return }
+                    if revision != nil && !FileExport.validLocalExport(url.lastPathComponent) {
+                        serviceReply(id, .failure(WebServiceError(code: "invalid_filename")))
+                        return
+                    }
                     do {
                         try data.write(to: url, options: .atomic)
                         self.serviceReply(id, .success(url.lastPathComponent))

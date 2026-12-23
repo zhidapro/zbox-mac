@@ -30,8 +30,10 @@ public final class PreparedPlugin {
     public let root: URL
     public let manifest: Manifest
     public let sha256: String
-    init(root: URL, manifest: Manifest, sha256: String) {
+    public let archiveBytes: Int64
+    init(root: URL, manifest: Manifest, sha256: String, archiveBytes: Int64) {
         self.root = root; self.manifest = manifest; self.sha256 = sha256
+        self.archiveBytes = archiveBytes
     }
     deinit { try? FileManager.default.removeItem(at: root) }
 }
@@ -58,10 +60,26 @@ public enum PluginPackage {
     }
 
     public static func validate(_ manifest: Manifest, in root: URL) throws {
-        try validate(manifest, in: root, official: nil)
+        try validate(manifest, in: root, official: nil, targetPlatform: platform)
     }
 
-    private static func validate(_ manifest: Manifest, in root: URL, official: OfficialRelease?) throws {
+    private static func validate(_ manifest: Manifest, in root: URL, official: OfficialRelease?, targetPlatform: String) throws {
+        if targetPlatform == "windows-x86_64", manifest.schemaVersion != 3 {
+            throw WebValidationError("unsupported_platform", "schemaVersion", "跨平台校验仅适用于 v3 离线 Web 包。")
+        }
+        if manifest.schemaVersion == 3 {
+            try manifest.validateWebConfiguration()
+            let target = targetPlatform == "windows-x86_64" ? targetPlatform : "macos"
+            guard manifest.platforms?.contains(target) == true else {
+                throw WebValidationError("unsupported_platform", "platforms", "此文件不支持 " + target + "，请选择适用于该平台的安装包。")
+            }
+            for (field, path) in [("entry", manifest.entry), ("icon", manifest.icon ?? ""), ("hoverIcon", manifest.hoverIcon ?? "")] {
+                guard safePath(path), (field == "entry" || path.lowercased().hasSuffix(".png")),
+                      (try? root.appendingPathComponent(path).resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else {
+                    throw WebValidationError("missing_file", field, "请填写包内有效的相对文件路径，两个图标均需 PNG。", actual: path)
+                }
+            }
+        }
         if let official {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
@@ -75,14 +93,14 @@ public enum PluginPackage {
               let version = manifest.version,
               version.range(of: "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$", options: .regularExpression) != nil, version.count <= 32,
               manifest.hostProtocol == 1,
-              let platforms = manifest.platforms, platforms.contains(platform) || (manifest.runtime == "web" && platforms.contains("macos")),
+              let platforms = manifest.platforms, platforms.contains(targetPlatform) || (manifest.runtime == "web" && targetPlatform.hasPrefix("macos-") && platforms.contains("macos")),
               safePath(manifest.entry) else {
             throw PluginPackageError("轻应用清单无效或与本机不兼容。请检查 ID、版本、hostProtocol 和 platforms；official/dev 为保留命名空间。")
         }
         guard PluginCompatibility.validRange(manifest) else { throw PluginPackageError("软件版本兼容范围无效。") }
         let entry = try manifest.resolvedEntry(in: root)
         guard try entry.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { throw PluginPackageError("轻应用入口必须是文件。") }
-        if manifest.schemaVersion == 2, manifest.icon == nil || manifest.hoverIcon == nil {
+        if manifest.schemaVersion >= 2, manifest.icon == nil || manifest.hoverIcon == nil {
             throw PluginPackageError("新版轻应用需要 icon 和 hoverIcon 两个图标。")
         }
         let appearanceIcons = manifest.appearanceIcons ?? [:]
@@ -109,27 +127,34 @@ public enum PluginPackage {
                   $0.input.keys.allSatisfy(validActionField) && $0.output.keys.allSatisfy(validActionField) &&
                   (manifest.runtime != "web" || $0.requiresUI) }),
               actions.first(where: { $0.id == "open" })?.input.isEmpty == true else {
-            throw PluginPackageError("动作清单无效；需要无参数的 open 动作，Web 动作必须声明 requiresUI。")
+            throw WebValidationError("invalid_action", "actions", "需要无参数的 open 动作，动作 ID 唯一且合法，Web 动作必须声明 requiresUI。")
         }
-        if (try? manifest.validateWebConfiguration()) == nil {
-            throw PluginPackageError("此版本 Web 容器尚不支持轻应用声明的能力。")
-        }
+        // resolvedEntry already checked the runtime-specific Web and background contracts.
     }
 
     public static func prepare(_ request: PluginInstallRequest, stagingRoot: URL) throws -> PreparedPlugin {
+        try prepareForValidation(request, stagingRoot: stagingRoot, targetPlatform: platform)
+    }
+
+    /// For author tools validating a package for a particular architecture. Installation always
+    /// calls prepare(), which selects the host architecture and never accepts a caller override.
+    public static func prepareForValidation(_ request: PluginInstallRequest, stagingRoot: URL, targetPlatform: String) throws -> PreparedPlugin {
         guard ["zbox", "zhplugin"].contains(request.file.pathExtension.lowercased()) else {
             throw PluginPackageError("请选择 .zbox 轻应用包。 / Select a .zbox light app package.")
         }
-        return try prepare(request, stagingRoot: stagingRoot, official: nil)
+        guard ["macos-arm64", "macos-x86_64", "windows-x86_64"].contains(targetPlatform) else {
+            throw WebValidationError("unsupported_platform", "platforms", "请选择 macos、macos-arm64、macos-x86_64 或 windows-x86_64。")
+        }
+        return try prepare(request, stagingRoot: stagingRoot, official: nil, targetPlatform: targetPlatform)
     }
 
     public static func prepareOfficial(file: URL, release: OfficialRelease, stagingRoot: URL) throws -> PreparedPlugin {
         try release.checkEligibility()
         let expected = PluginRelease(id: release.id, version: release.version, downloadURL: release.downloadURL, sha256: release.sha256)
-        return try prepare(PluginInstallRequest(file: file, release: expected), stagingRoot: stagingRoot, official: release)
+        return try prepare(PluginInstallRequest(file: file, release: expected), stagingRoot: stagingRoot, official: release, targetPlatform: platform)
     }
 
-    private static func prepare(_ request: PluginInstallRequest, stagingRoot: URL, official: OfficialRelease?) throws -> PreparedPlugin {
+    private static func prepare(_ request: PluginInstallRequest, stagingRoot: URL, official: OfficialRelease?, targetPlatform: String) throws -> PreparedPlugin {
         let fm = FileManager.default
         let info = try request.file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
         guard info.isRegularFile == true, let size = info.fileSize, size > 0, size <= maxArchiveBytes else {
@@ -187,18 +212,58 @@ public enum PluginPackage {
         }
         let manifestURL = payload.appendingPathComponent("manifest.json")
         guard (try manifestURL.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Int.max) <= 65_536 else { throw PluginPackageError("manifest.json 超过 64 KiB。") }
-        let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: manifestURL))
-        try validate(manifest, in: payload, official: official)
+        let manifest = try decodeManifest(Data(contentsOf: manifestURL))
+        try validate(manifest, in: payload, official: official, targetPlatform: targetPlatform)
         if let release = request.release, release.id != manifest.id || release.version != manifest.version {
             throw PluginPackageError("轻应用 ID 或版本与目录记录不一致。")
         }
         if manifest.runtime == "native" {
             try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: payload.appendingPathComponent(manifest.entry).path)
             if official != nil { try OfficialPublisher.validate(manifest, in: payload) }
+        } else if official == nil {
+            let files = entries.filter { $0.type == .file }
+            if manifest.schemaVersion == 3 {
+                if manifest.platforms?.contains("windows-x86_64") == true {
+                    // Windows counts implicit parent directories too. An archive cannot
+                    // spell the same directory differently in two file paths.
+                    var nodes = [String: String]()
+                    for entry in entries {
+                        let path = entry.path.hasSuffix("/") ? String(entry.path.dropLast()) : entry.path
+                        guard WebResource.windowsPath(path) else {
+                            throw WebValidationError("invalid_path", path, "请使用 Windows 和 macOS 都支持的文件名。")
+                        }
+                        var name = ""
+                        for part in path.split(separator: "/") {
+                            if !name.isEmpty { name += "/" }
+                            name += part
+                            let key = name.precomposedStringWithCanonicalMapping.uppercased()
+                            if let prior = nodes[key], !prior.utf8.elementsEqual(name.utf8) {
+                                throw WebValidationError("invalid_path", path, "请统一文件和目录名的大小写及 Unicode 形式。")
+                            }
+                            nodes[key] = name
+                            guard nodes.count <= maxEntries else {
+                                throw WebValidationError("too_large", path, "跨平台包的文件和目录合计不能超过 4096 项。")
+                            }
+                        }
+                    }
+                }
+                let names = Set(files.map(\.path))
+                for name in [manifest.entry, manifest.icon, manifest.hoverIcon, "manifest.json"].compactMap({ $0 }) where !names.contains(name) {
+                    throw WebValidationError("missing_file", name, "请检查 ZIP 内文件名称，包括大小写。")
+                }
+            }
+            for file in files {
+                let url = payload.appendingPathComponent(file.path)
+                try fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+                if manifest.schemaVersion == 3 {
+                    try WebResource.validate(path: file.path, data: Data(contentsOf: url, options: .mappedIfSafe),
+                                             icon: file.path == manifest.icon || file.path == manifest.hoverIcon)
+                }
+            }
         }
         // PreparedPlugin owns this directory until the runtime commits its payload.
         try fm.removeItem(at: archiveURL)
         keep = true
-        return PreparedPlugin(root: root, manifest: manifest, sha256: digest)
+        return PreparedPlugin(root: root, manifest: manifest, sha256: digest, archiveBytes: Int64(size))
     }
 }

@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 import stat
+import subprocess
 import tempfile
 import unicodedata
 import zipfile
@@ -85,7 +86,22 @@ def validate_web(manifest, *, official=False):
                 raise ValueError("jsonModels 无效")
 
 
+def _local_cli(*args):
+    process = subprocess.run([str(Path(__file__).with_name("zbox").resolve()), *args, "--json"],
+                             capture_output=True, text=True)
+    if process.returncode:
+        raise ValueError(process.stdout.strip() or process.stderr.strip())
+    return json.loads(process.stdout)
+
+
 def package(source, output):
+    # Keep the legacy v2/official ZIP writer byte-for-byte stable. V3 uses the same
+    # validator and deterministic ZIP writer as the standalone author tools.
+    metadata = json.loads((Path(source) / "manifest.json").read_text())
+    if not isinstance(metadata, dict):
+        raise ValueError("manifest.json 必须为对象")
+    if metadata.get("schemaVersion") == 3:
+        return _local_cli("pack", str(Path(source).absolute()), "--output", str(Path(output).absolute()))
     return _package(source, output, official_id=None)
 
 
@@ -158,7 +174,7 @@ def _package(source, output, *, official_id):
             if icon is None or icon.suffix.lower() != ".png" or icon.stat().st_size > 1024 * 1024:
                 raise ValueError("图标必须使用包内不超过 1 MiB 的 PNG 文件的相对路径")
     output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=output.parent, suffix=".zip", delete=False) as temporary:
+    with tempfile.NamedTemporaryFile(dir=output.parent, suffix=".zip" if official_id else ".zbox", delete=False) as temporary:
         temporary_path = Path(temporary.name)
     try:
         with zipfile.ZipFile(temporary_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
@@ -170,6 +186,16 @@ def _package(source, output, *, official_id):
         if temporary_path.stat().st_size > 128 * 1024 * 1024:
             raise ValueError("压缩包超过 128 MiB")
         digest = hashlib.sha256(temporary_path.read_bytes()).hexdigest()
+        if not official_id:
+            # Authors may target a newer host or the other CPU. Exercise the actual ZIP
+            # against one of its declared targets, not necessarily this development Mac.
+            targets = ("macos", "macos-arm64", "macos-x86_64") if manifest["runtime"] == "web" else ("macos-arm64", "macos-x86_64")
+            target = next((item for item in targets if item in manifest["platforms"]), "macos")
+            version = manifest.get("minimumHostVersion") or manifest.get("maximumHostVersion")
+            flags = ["--host-version", str(version)] if version else []
+            checked = _local_cli("validate", str(temporary_path), "--target", target, *flags)
+            if checked["sha256"] != digest:
+                raise ValueError("归档内容已变化，请重试")
         temporary_path.replace(output)
     finally:
         temporary_path.unlink(missing_ok=True)
