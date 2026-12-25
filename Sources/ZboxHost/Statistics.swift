@@ -40,6 +40,7 @@ final class StatisticsPanel: NSStackView {
 }
 
 private final class StatisticsSummary: Surface {
+    private static let metricFont = NSFont.monospacedDigitSystemFont(ofSize: 28, weight: .medium)
     private let count = hostLabel(""), duration = hostLabel(""), lastUsed = hostLabel("")
     private let english: Bool
 
@@ -48,11 +49,14 @@ private final class StatisticsSummary: Surface {
         super.init(Style.adaptive(0xF6F9FE, 0x202C40), border: Style.adaptive(0xE7EEF9, 0x303F56), radius: 10)
         heightAnchor.constraint(equalToConstant: 91).isActive = true
         let titles = english ? ["Opens", "Time open", "Last used"] : ["使用次数", "使用时长", "最后使用"]
+        lastUsed.font = Self.metricFont
         lastUsed.toolTip = english ? "Across all time" : "全部历史记录"
         var previous: NSView?
         for (i, value) in [count, duration, lastUsed].enumerated() {
             let caption = hostLabel(titles[i], .detail)
             caption.textColor = Style.adaptive(0x5A6881, 0xACBBD3)
+            // The plain-text field editor would replace the mixed number and unit fonts on click.
+            value.isSelectable = false
             value.lineBreakMode = .byTruncatingTail
             value.maximumNumberOfLines = 1
             value.heightAnchor.constraint(equalToConstant: 35).isActive = true
@@ -85,7 +89,7 @@ private final class StatisticsSummary: Surface {
 
     private func amount(_ text: String, color: NSColor) -> NSAttributedString {
         let result = NSMutableAttributedString(string: text, attributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 28, weight: .medium), .foregroundColor: color
+            .font: Self.metricFont, .foregroundColor: color
         ])
         for index in text.indices where !text[index].isNumber {
             result.addAttributes([.font: HostTextStyle.rowTitle.font, .foregroundColor: Style.secondary],
@@ -99,15 +103,8 @@ private final class StatisticsSummary: Surface {
         duration.attributedStringValue = amount(time, color: Style.ink)
         let date = DateFormatter()
         date.locale = Locale(identifier: english ? "en_US" : "zh_CN")
-        date.dateFormat = english ? "MMM d" : "M 月 d 日"
-        let day = last.map { date.string(from: $0) + "  " } ?? ""
-        date.dateFormat = english ? "h:mm a" : "HH:mm"
-        let clock = last.map(date.string(from:)) ?? "—"
-        let result = NSMutableAttributedString(string: day + clock, attributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 24, weight: .medium), .foregroundColor: Style.ink
-        ])
-        result.addAttribute(.font, value: HostTextStyle.sectionTitle.font, range: NSRange(location: 0, length: day.utf16.count))
-        lastUsed.attributedStringValue = result
+        date.dateFormat = english ? "MMM d  h:mm a" : "M 月 d 日  HH:mm"
+        lastUsed.stringValue = last.map(date.string(from:)) ?? "—"
     }
 }
 

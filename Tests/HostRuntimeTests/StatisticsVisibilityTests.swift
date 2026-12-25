@@ -89,10 +89,22 @@ final class StatisticsVisibilityTests: XCTestCase {
         let picker = try XCTUnwrap(descendants(header).compactMap { $0 as? NSPopUpButton }.first)
         XCTAssertEqual(picker.titleOfSelectedItem, "常用")
         XCTAssertEqual(picker.itemTitles, ["全部轻应用", "最近", "常用"])
+        let summary = try XCTUnwrap(window.statisticsPanel?.arrangedSubviews.first)
+        let fields = descendants(summary).compactMap { $0 as? NSTextField }
+        func metric(_ text: String) throws -> NSAttributedString {
+            let value = try XCTUnwrap(fields.first { $0.stringValue == text }, text)
+            XCTAssertFalse(value.isSelectable, text)
+            return value.attributedStringValue
+        }
+        let count = try metric("2 次")
+        _ = try metric("8 分")
+        let lastUsed = try metric("1 月 3 日  11:00")
+        let numberFont = try XCTUnwrap(count.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
+        lastUsed.enumerateAttribute(.font, in: NSRange(location: 0, length: lastUsed.length)) { font, _, _ in
+            XCTAssertEqual(font as? NSFont, numberFont)
+        }
         let texts = descendants(body).compactMap { ($0 as? NSTextField)?.stringValue }
         XCTAssertTrue(texts.contains("2025 年 12 月 28 日至 2026 年 1 月 3 日"))
-        XCTAssertTrue(texts.contains("2 次"))
-        XCTAssertTrue(texts.contains("1 月 3 日  11:00"))
         let first = try XCTUnwrap(texts.firstIndex(of: "最近"))
         let second = try XCTUnwrap(texts.firstIndex(of: "常用"))
         XCTAssertLessThan(first, second)
