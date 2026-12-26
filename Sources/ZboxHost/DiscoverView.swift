@@ -184,6 +184,7 @@ extension HostWindow {
     func marketCaption(_ item: HostTools.App) -> String {
         switch item.id {
         case "official.prompt-library": return t("分组管理提示词，填入变量后复制成稿", "Group prompts, fill in variables and copy.")
+        case "official.computer-info": return t("查看电脑配置，复制本机 IP 或配置摘要", "View Mac specs and copy your local IP.")
         case "official.network-assistant": return t("查看本机 IP，测试网站连通性", "View your IP address and test websites.")
         case "official.wechat-editor": return t("用 Markdown 写作，预览公众号排版", "Write in Markdown and preview for WeChat.")
         case "official.switch": return t("用独立快捷键启动或切换常用应用", "Launch or switch apps with shortcuts.")
@@ -234,6 +235,7 @@ extension HostWindow {
         case "official.prompt-library": english = "Organize prompts by group, tag or star and browse markets."
         case "official.wechat-editor": english = "Edit, save and format articles for WeChat."
         case "official.sql": english = "Format and compact SQL and locate syntax errors."
+        case "official.computer-info": english = "Check system, hardware, storage and local IP details and copy a summary."
         case "official.network-assistant": english = "View network details and check website connectivity."
         case "official.hot-news": english = "Browse and search trending topics across platforms."
         case "official.timestamp": english = "Convert between Unix timestamps and dates, including batches."

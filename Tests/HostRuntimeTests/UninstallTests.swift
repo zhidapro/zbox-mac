@@ -46,7 +46,7 @@ final class UninstallTests: XCTestCase {
         let window = HostWindow(host: host)
         defer { window.close() }
         let expected: [[String]] = [
-            ["official.diff", "official.json", "official.sql", "official.timestamp", "official.network-assistant", "official.colorpicker", "official.image-workbench"],
+            ["official.diff", "official.json", "official.sql", "official.timestamp", "official.network-assistant", "official.computer-info", "official.colorpicker", "official.image-workbench"],
             ["official.wechat-editor"],
             ["official.calendar", "official.daily-reminder", "official.hot-news"]
         ]
@@ -59,7 +59,7 @@ final class UninstallTests: XCTestCase {
             host.preferences.language = language
             window.setContentSize(NSSize(width: width, height: 722))
             window.marketCategory = 0; window.navigate("discover")
-            let names = language == "en" ? ["All 24", "Productivity 13", "Development 7", "Content Creation 1", "Everyday 3"] : ["全部 24", "办公效率 13", "研发设计 7", "内容创作 1", "生活日常 3"]
+            let names = language == "en" ? ["All 25", "Productivity 13", "Development 8", "Content Creation 1", "Everyday 3"] : ["全部 25", "办公效率 13", "研发设计 8", "内容创作 1", "生活日常 3"]
             let all = try categories()
             XCTAssertEqual(views(in: all).compactMap { ($0 as? NSButton)?.title }, names)
             let allWidth = all.bounds.width
@@ -81,6 +81,44 @@ final class UninstallTests: XCTestCase {
                 XCTAssertEqual(views(in: window.marketResults!).compactMap { ($0 as? NSTextField)?.stringValue }.filter { $0 == category }.count, ids.count)
             }
         }
+    }
+
+    @MainActor func testComputerInfoSettingsAndHomeVisibility() throws {
+        _ = NSApplication.shared
+        let host = HostApp(), id = "official.computer-info"
+        host.runtime = try fixture(fresh: true)
+        XCTAssertEqual(HostTools.entry(id), .window)
+        XCTAssertNil(host.preferences.shortcuts[id])
+        let window = HostWindow(host: host)
+        defer { window.close() }
+        func control(_ key: String) throws -> NSView {
+            try XCTUnwrap(views(in: try XCTUnwrap(window.contentView)).first {
+                $0.identifier?.rawValue == "computer-info." + key
+            })
+        }
+        for (language, title, query) in [("zh-CN", "电脑信息", "CPU"), ("en", "Computer Info", "计算机名")] {
+            host.preferences.language = language
+            host.runtime.broadcast(host.context)
+            window.navigate("home")
+            window.homeQuery = query
+            window.updateHomeTools()
+            let tiles = views(in: try XCTUnwrap(window.homeResults)).compactMap { $0 as? LauncherTile }
+            XCTAssertEqual(tiles.map(\.id), [id])
+            XCTAssertEqual(tiles.first?.accessibilityLabel(), title)
+            window.navigate(id)
+            XCTAssertEqual(Set(window.categories.keys), language == "en" ? ["Basic settings", "App shortcuts"] : ["基础设置", "应用快捷键"])
+            XCTAssertTrue(try XCTUnwrap(control("open") as? NSButton).isEnabled)
+            let hide = try XCTUnwrap(control("hideSensitive") as? Toggle)
+            XCTAssertEqual(hide.state, language == "en" ? .on : .off)
+            if language == "zh-CN" { hide.callback(true) }
+        }
+        host.runtime.setEnabled(id, false) { XCTAssertTrue($0) }
+        window.navigate(id)
+        XCTAssertFalse(try XCTUnwrap(control("open") as? NSButton).isEnabled)
+        window.navigate("home")
+        XCTAssertFalse(views(in: try XCTUnwrap(window.homeResults)).contains { ($0 as? LauncherTile)?.id == id })
+        XCTAssertTrue(host.runtime.runs.isEmpty)
+        XCTAssertEqual(host.runtime.settingsValues(id), ["hideSensitive": "true"])
     }
 
     @MainActor func testNetworkAssistantSettingsAndHomeVisibility() throws {

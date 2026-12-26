@@ -11,13 +11,14 @@ import shutil
 import subprocess
 import tempfile
 import time
+import zipfile
 
 import market
 from optimize_artwork import compress_icns, compress_pngs, verify_pixels
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "assets/visual-identity"
-HOST_VERSION = "2.0.7"
+HOST_VERSION = "2.0.8"
 MINIMUM_BUNDLED_HOST_VERSION = "1.1.1"
 PLUGIN_VERSIONS = {
     "official.prompt-library": "1.0.5",
@@ -28,6 +29,7 @@ PLUGIN_VERSIONS = {
     "official.image-workbench": "1.6.15",
     "official.notes-export": "1.5.17",
     "official.network-assistant": "1.1.4",
+    "official.computer-info": "1.0.0",
     "official.input-source": "1.4.13",
     "official.daily-reminder": "1.7.18",
     "official.translator": "2.4.13",
@@ -77,7 +79,7 @@ def app_icon(source, destination, *, master=None, optimize=False):
 
 HOST_BRAND = ("logo-128.png", "menubar-44.png", "about-wechat.png")
 # Reviewed 1024 px originals for the largest system icon. Keep smaller representations unchanged.
-ICON_MASTERS = {"daily-reminder", "hot-news", "input-source", "network-assistant", "notes-export", "prompt-library"}
+ICON_MASTERS = {"computer-info", "daily-reminder", "hot-news", "input-source", "network-assistant", "notes-export", "prompt-library"}
 
 
 def optimize_icons(build):
@@ -95,10 +97,34 @@ def optimize_icons(build):
     verify_pixels(pairs)
 
 
+def use_published_icons(build, apps, catalog):
+    """Preserve the exact icon bytes of immutable packages after checking their pixels."""
+    icons = build / "Development/IconCache/png"
+    with tempfile.TemporaryDirectory(dir=build) as temporary:
+        staged = Path(temporary)
+        pairs = []
+        for release in catalog["releases"]:
+            manifest = release["manifest"]
+            slug = manifest["id"].removeprefix("official.")
+            name = {"screenshot": "capture", "pin": "pin-display", "capture-pin": "pin"}.get(slug, slug)
+            with zipfile.ZipFile(apps / market.package_path(manifest)) as package:
+                for field, suffix in (("icon", ""), ("hoverIcon", "-hover")):
+                    target = icons / f"{name}{suffix}-120.png"
+                    published = package.read(manifest[field])
+                    if published != target.read_bytes():
+                        candidate = staged / target.name
+                        candidate.write_bytes(published)
+                        pairs.append((target, candidate))
+        if pairs:
+            verify_pixels(pairs)
+        for target, candidate in pairs:
+            candidate.replace(target)
+
+
 # Include tool fallbacks and dynamically selected repository and settings icons.
 HOST_GLYPHS = {
     "back", "box", "calendar", "capture", "chart", "check", "clipboard", "close", "colorpicker", "compass",
-    "copy", "daily-reminder", "diff", "down", "download", "drag", "edit", "external", "eye", "folder",
+    "copy", "daily-reminder", "diff", "down", "download", "edit", "external", "eye", "folder",
     "gitee", "github", "grid", "home", "image", "info", "json", "keyboard", "layout", "monitor", "move",
     "pin", "pin-display", "play", "plus", "recorder", "recording", "refresh", "reply", "search", "settings",
     "shield", "switch", "text", "translator", "trash", "user", "wechat", "wechat-editor",
@@ -189,10 +215,11 @@ def bundle(name, display, identifier, parent, build, configuration, plugin_id=No
         info["NSScreenCaptureUsageDescription"] = "仅在你开始录屏后录制所选区域和系统声音。"
         info["NSMicrophoneUsageDescription"] = "在你选择麦克风后，为录屏添加麦克风声音。"
         info["NSCameraUsageDescription"] = "在你选择摄像头后，为录屏添加摄像头画面。"
-    if name == "NetworkAssistantPlugin":
-        info["CFBundleName"] = info["CFBundleDisplayName"] = "网络助手"
-        resources = contents / "Resources"
-        shutil.copytree(ROOT / "Sources/NetworkAssistantPlugin/Resources", resources, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".*"))
+    if name in {"NetworkAssistantPlugin", "ComputerInfoPlugin"}:
+        info["CFBundleName"] = info["CFBundleDisplayName"] = "电脑信息" if name == "ComputerInfoPlugin" else "网络助手"
+        if name == "ComputerInfoPlugin":
+            info.pop("NSScreenCaptureUsageDescription")
+        shutil.copytree(ROOT / "Sources" / name / "Resources", contents / "Resources", dirs_exist_ok=True, ignore=shutil.ignore_patterns(".*"))
     if name == "NotesExportPlugin":
         shutil.copytree(ROOT / ".build" / configuration / "zbox_NotesExportCore.bundle", contents / "Resources/zbox_NotesExportCore.bundle")
         info["CFBundleName"] = "导出备忘录"
@@ -310,6 +337,7 @@ def stage_plugins(build, configuration, identity, selected):
         ("official.hot-news", "HotNewsPlugin", "热点新闻", ["network.request", "settings.read", "settings.open"]),
         ("official.notes-export", "NotesExportPlugin", "导出备忘录", []),
         ("official.network-assistant", "NetworkAssistantPlugin", "网络助手", ["network.request", "clipboard.writeText", "settings.read", "settings.open"]),
+        ("official.computer-info", "ComputerInfoPlugin", "电脑信息", ["clipboard.writeText", "settings.read", "settings.open"]),
     ]:
         if id not in selected:
             continue
@@ -322,6 +350,10 @@ def stage_plugins(build, configuration, identity, selected):
             value.update(minimumHostVersion="1.1.1", preparesClose=True,
                          summary="查看本机 IP 和公网 IPv4，检测网站连通性和分流结果。",
                          actions=[{"id": "open", "title": "打开网络助手", "input": {}, "output": {"state": "窗口状态"}, "requiresUI": True, "agentCallable": False}])
+        if id == "official.computer-info":
+            value.update(minimumHostVersion="2.0.8", preparesClose=True,
+                         summary="查看系统、硬件、存储和本机 IP，复制配置摘要。",
+                         actions=[{"id": "open", "title": "打开电脑信息", "input": {}, "output": {"state": "窗口状态"}, "requiresUI": True, "agentCallable": False}])
         if id == "official.prompt-library":
             value.update(minimumHostVersion="1.1.1", preparesClose=True,
                          summary="分组收藏提示词，填入变量后复制成稿，浏览提示词市场。",
@@ -544,7 +576,7 @@ def main():
         run("swift", "build", "-c", configuration, "--arch", "arm64", "--arch", "x86_64")
     # Reject stale single-architecture output, including when --skip-build is used.
     for name in ["zBox", "ScreenshotPlugin", "RecordingPlugin", "ColorPickerPlugin",
-                 "PinPlugin", "UtilityPlugin", "WebContainer", "ZBoxUpdater", "NativeProbe", "PromptLibraryPlugin", "HotNewsPlugin", "CalendarPlugin", "AudioRecorderPlugin", "HabitReminderPlugin", "InputSourcePlugin", "NotesExportPlugin", "NetworkAssistantPlugin"]:
+                 "PinPlugin", "UtilityPlugin", "WebContainer", "ZBoxUpdater", "NativeProbe", "PromptLibraryPlugin", "HotNewsPlugin", "CalendarPlugin", "AudioRecorderPlugin", "HabitReminderPlugin", "InputSourcePlugin", "NotesExportPlugin", "NetworkAssistantPlugin", "ComputerInfoPlugin"]:
         verify_universal(ROOT / ".build" / configuration / name)
     if build.exists() and not args.build_dir:
         shutil.rmtree(build)
@@ -560,6 +592,8 @@ def main():
                                   private_key=args.catalog_key, serial=serial, base_catalog=args.base_catalog,
                                   beta=args.beta_market)
     apps = market.market_root(build, args.beta_market)
+    if args.cos_market:
+        use_published_icons(build, apps, catalog)
     staged = build / "Development/Bundled"
     if args.base_catalog and not args.market_only:
         # Keep integration probes and binary audits complete even with a partial rebuild.

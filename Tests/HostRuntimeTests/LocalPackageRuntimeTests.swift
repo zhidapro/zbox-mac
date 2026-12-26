@@ -40,7 +40,7 @@ final class LocalPackageRuntimeTests: XCTestCase {
         struct Item: Decodable { let manifest: Manifest; let sha256: String }
         let url = repository.appendingPathComponent("Tests/IntegrationSupport/official-2.0.5.json")
         let items = try JSONDecoder().decode([String: Item].self, from: Data(contentsOf: url))
-        XCTAssertEqual(Set(items.keys), Set(HostTools.ids))
+        XCTAssertEqual(Set(items.keys).union(["official.computer-info"]), Set(HostTools.ids))
         XCTAssertEqual(items.count, 24)
         XCTAssertEqual(items.values.filter { $0.manifest.runtime == "web" }.count, 8)
         XCTAssertEqual(items.keys.filter { HostTools.entry($0) == .settings }.count, 6)

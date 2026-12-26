@@ -40,6 +40,21 @@ extension HostWindow {
         ], to: base)
     }
 
+    func computerInfoSettings(to base: NSStackView) {
+        let id = "official.computer-info"
+        let title = t("默认隐藏敏感信息", "Hide sensitive information by default")
+        let hide = toggle(readToolSettings(id)["hideSensitive"] == "true") { [weak self] in
+            self?.saveToolSetting(id, key: "hideSensitive", value: String($0))
+        }
+        hide.identifier = NSUserInterfaceItemIdentifier("computer-info.hideSensitive")
+        hide.setAccessibilityLabel(title)
+        pluginRows(t("基础设置", "Basic settings"), [
+            (title, t("新开窗口时隐藏计算机名、主机名、卷名和网络地址。", "Hide the computer name, host name, volume names and network addresses in new windows."), hide)
+        ], to: base)
+        let privacy = t("仅在打开窗口和刷新时读取本机配置，关闭后清除。配置摘要始终省略计算机名、主机名、序列号、卷名和网络地址。", "Details are read locally on open and refresh, then discarded on close. Summaries always omit computer and host names, serial numbers, volume names and network addresses.")
+        if matches(privacy) { add(hostLabel(privacy, .detail), to: base) }
+    }
+
     func networkAssistantSettings(to base: NSStackView) {
         let id = "official.network-assistant", settings = readToolSettings(id)
         let autoTitle = t("打开时自动检测网络概览", "Check network overview on open")

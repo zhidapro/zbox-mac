@@ -50,6 +50,7 @@ LISTINGS = {
     "translator": ("外语翻译多渠道译文示例", "翻译时向所选服务发送原文，可在设置中启用读取剪贴板。"),
     "wechat-editor": ("公众号排版的完整文章编辑与预览", "保存文章时写入所选目录，并按需下载外链图片。"),
     "image-workbench": ("图像处理实际界面", "在本机读取所选图片并保存处理结果。"),
+    "computer-info": ("电脑信息的配置概览", "在本机读取系统、硬件和网络配置，仅在复制时写入剪贴板。"),
 }
 
 
@@ -168,7 +169,7 @@ def make_release(assets, folder, apps, version, published_at, *, origin=COS):
         "recommended": slug in RECOMMENDED, "preselected": slug in PRESELECTED,
         "order": list(LISTINGS).index(slug), "screenshots": [f"{origin}/{path}"],
         "publishedAt": published_at, "permissions": [permission],
-        "notes": "精简轻应用图标和资源，支持按需安装与独立更新。",
+        "notes": "查看本机软硬件配置、存储和网络信息，支持隐藏敏感信息和复制脱敏摘要。" if slug == "computer-info" else "精简轻应用图标和资源，支持按需安装与独立更新。",
     }
 
 

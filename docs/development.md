@@ -144,7 +144,7 @@ MARKET="$OUT/dist/apps/beta"
 ## 发布与撤回轻应用
 
 1. **管理密钥**。首次配置时在受控环境运行 `swift scripts/catalog_sign.swift generate /安全目录/catalog.key`。妥善备份原始 32 字节 Ed25519 私钥。构建时通过 `--catalog-key` 或 `ZBOX_CATALOG_KEY` 指向同一文件，将私钥保存在仓库和产物目录之外。客户端只包含公钥。签名目录默认有效 90 天，到期前需用更高的 `--catalog-serial` 续签。省略序号时采用当前 Unix 秒数。
-2. **生成候选目录**。首次宿主构建产出全部 24 个包。后续发行添加 `--base-catalog 上次发行目录/apps/macos/catalog.json`，校验旧目录签名并复用未改版的原包和截图。只发轻应用时，在已配置签名环境的终端运行下例。输出在 `.scratch/market-next/apps/`。
+2. **生成候选目录**。首次宿主构建产出全部 25 个包。后续发行添加 `--base-catalog 上次发行目录/apps/macos/catalog.json`，校验旧目录签名并复用未改版的原包和截图。只发轻应用时，在已配置签名环境的终端运行下例。输出在 `.scratch/market-next/apps/`。
 
    ```sh
    python3 scripts/build.py --configuration release --market-only \
@@ -188,12 +188,13 @@ python3 -m unittest discover -s scripts -p 'test_*.py'
 
 - **改动后重建或打包**。`build.py` 组装宿主，`package_plugin.py` 为普通轻应用生成 `.zbox`，旧 `.zhplugin` 仅兼容本地导入。仅在双架构二进制已用当前源码编译时用 `build.py --skip-build`。
 - **验收 ZIP 和 DMG**。`verify_package_contents.py` 接受 `--app`、`--zip` 和 `--dmg`，核对零预装、目录签名、包摘要、原生签名和图标像素。
-- **验收轻应用市场**。在图形会话运行 `ZBOX_TEST_APP="$PWD/build-debug/zBox.app" python3 scripts/verify_market_flow.py`，可加 `--images .scratch/market-views` 保存界面。传入 `--legacy-app /path/to/1.1.2/zBox.app` 可额外验证完整旧版 24 款的离线升级、排序、快捷键和数据保留。脚本复制 ad-hoc 宿主及同级 `apps/` 到临时目录，使用隔离数据检查首启、跳过、空首页搜索、卸载重装、局部下载失败、保留停用状态、批量和独立更新、24 款安装及离线重启。不会写入线上目录。体积对比见[本地验收记录](market-validation.md)。正式发布前另按[真机验收清单](../zbox轻应用市场升级.md#6-实施顺序与验收)复核系统授权。
+- **验收轻应用市场**。在图形会话运行 `ZBOX_TEST_APP="$PWD/build-debug/zBox.app" python3 scripts/verify_market_flow.py`，可加 `--images .scratch/market-views` 保存界面。传入 `--legacy-app /path/to/1.1.2/zBox.app` 可额外验证完整旧版 24 款的离线升级、排序、快捷键和数据保留。脚本复制 ad-hoc 宿主及同级 `apps/` 到临时目录，使用隔离数据检查首启、跳过、空首页搜索、卸载重装、局部下载失败、保留停用状态、批量和独立更新、25 款安装及离线重启。不会写入线上目录。体积对比见[本地验收记录](market-validation.md)。正式发布前另按[真机验收清单](../zbox轻应用市场升级.md#6-实施顺序与验收)复核系统授权。
 - **验收运行行为**。`verify_native_architecture.py` 检查原生运行，`verify_plugin_packages.py` 检查轻应用包生命周期，`verify_web_container_update.py` 检查容器更新，`verify_wechat_renderer.py` 检查排版。登录图形会话后运行，可用 `ZBOX_TEST_APP` 指定应用，默认读取 `build/zBox.app`。
-- **回归全部轻应用入口**。在图形会话运行 `ZBOX_TEST_APP="$PWD/build-debug/zBox.app" python3 scripts/verify_app_catalog.py`。脚本在临时目录安装 24 款轻应用，检查中英文设置分组、停用后的入口和快捷键，以及 8 款 Web 轻应用的鼠标与回车启动、窗口复用和业务操作。追加 `--live-translation` 可向翻译服务发送示例文本 `Hello world`。
+- **回归全部轻应用入口**。在图形会话运行 `ZBOX_TEST_APP="$PWD/build-debug/zBox.app" python3 scripts/verify_app_catalog.py`。脚本在临时目录安装 25 款轻应用，检查中英文设置分组、停用后的入口和快捷键，以及 8 款 Web 轻应用的鼠标与回车启动、窗口复用和业务操作。追加 `--live-translation` 可向翻译服务发送示例文本 `Hello world`。
 - **测量轻应用性能**。运行 `ZBOX_TEST_APP="$PWD/build-debug/zBox.app" python3 scripts/benchmark_light_apps.py --rounds 3 --web`，在临时配置中测量设置页、首次与重复调用、进程空闲占用和 WebKit 交互。参见[各轻应用实测结果与复测方法](light-app-performance.md)。
 - **回归原生工具**。运行 `ZBOX_TEST_APP="$PWD/build-debug/zBox.app" python3 scripts/verify_native_tools.py`，检查录音、录屏选区、习惯提醒、输入法、快捷回复、备忘录导出和剪贴板。脚本使用独立剪贴板和合成备忘录，不开启音视频采集。传入 `--only recording` 可单测录屏。传入 `--notes-fixture 新目录` 只生成示例库，供 Swift 测试使用。区分大小写的数据目录迁移测试可用 `ZBOX_CASE_SENSITIVE_TMP` 指向区分大小写卷中的可写目录。
 - **回归 Unix时间戳**。在图形会话运行 `ZBOX_TEST_APP="$PWD/build-debug/zBox.app" python3 scripts/verify_timestamp.py`。脚本使用临时配置，检查首页入口、窗口复用、时区和单位设置、夏令时回拨、批量换向、停用升级和独立包导入。单独验证时间转换可运行 `node --test Tests/timestamp.test.cjs`。
+- **回归电脑信息**。在图形会话运行 `ZBOX_TEST_APP="$PWD/build-debug/zBox.app" python3 scripts/verify_computer_info.py`。脚本使用临时数据、合成配置和独立剪贴板，检查首页点击和回车、窗口复用、敏感字段隐藏、摘要脱敏、断网和读取失败重试、语言与外观切换、停用、升级、重装和独立包导入。追加 `--screenshots 目录` 可导出示例界面。真机核对可在「关于本机」和系统设置的「网络」中对照芯片、内存和本机 IP。
 - **回归网络助手**。在图形会话运行 `ZBOX_TEST_APP="$PWD/build-debug/zBox.app" python3 scripts/verify_network_assistant.py`。脚本使用临时配置和合成响应，检查首页和快捷键、取消、本机 IP 与断网显示、IPv4 和 IPv6 分流、报告脱敏、外观切换与停用升级。可加 `--screenshots 目录` 导出界面。实测时，对照 macOS 的 Wi-Fi 或以太网详情核对本机地址、子网掩码和网关。这些信息只在本机读取。目标网站可见出口 IP，公网归属地由 IP.SB 查询。仅返回 HTTPS 耗时的网站不参与出口分组。
 - **回归提示词库**。运行 `swift test --scratch-path .build/source-tests --filter PromptLibrary`。在图形会话运行 `ZBOX_TEST_APP="$PWD/build-debug/zBox.app" python3 scripts/verify_prompt_library.py`，可加 `--screenshots 目录` 导出界面。脚本使用临时配置、示例提示词和独立剪贴板，检查首页入口、窗口复用、组合筛选、变量复制、市场收藏表单、未保存提醒、语言和深浅外观切换、停用、升级与重装。提示词保存在 `business/official.prompt-library/library.json`，可在设置中导出 JSON。临时填写的变量值只留在内存中。市场页使用本地图标，点击访问才会打开默认浏览器，收藏时手动粘贴正文。
 - **回归热点新闻**。离线用例运行 `swift test --scratch-path .build/source-tests --filter HotNews`。联网验收在图形会话运行 `ZBOX_TEST_APP="$PWD/build-debug/zBox.app" python3 scripts/verify_hot_news.py`，使用临时配置访问[全部 11 个渠道](../THIRD_PARTY_NOTICES.md#trending-news)，其中新浪新闻和 Hacker News 默认关闭。检查首页、窗口复用、每个渠道前 10 条、GitHub 简介、X 热议帖的语言、时效、回复数排序、作者搜索和原帖链接、拖动排序及重置、搜索、缓存清除、停用升级和重装。外部接口不可用时会报告对应渠道。榜单存放在 `business/official.hot-news/boards`，X 仅在窗口中显示。

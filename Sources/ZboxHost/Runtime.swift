@@ -202,7 +202,7 @@ final class PluginRuntime {
         names["official.input-source"] = context["language"] == "en" ? "Input Switch" : "输入法切换"
         names["official.translator"] = context["language"] == "en" ? "Translator" : "外语翻译"
         names["official.image-workbench"] = context["language"] == "en" ? "Image Studio" : "图像处理"
-        for id in ["official.sql", "official.timestamp", "official.network-assistant", "official.hot-news", "official.prompt-library"] {
+        for id in ["official.sql", "official.timestamp", "official.network-assistant", "official.computer-info", "official.hot-news", "official.prompt-library"] {
             if let app = HostTools.byID[id] { names[id] = context["language"] == "en" ? app.english : app.name }
         }
         names["official.wechat-editor"] = context["language"] == "en" ? "WeChat Formatter" : "公众号排版"
@@ -634,7 +634,7 @@ final class PluginRuntime {
             }
         }
         run.send(Message("context", contextForRun(run)))
-        if manifest.runtime == "web" || manifest.background != nil || ["official.screenshot", "official.recording", "official.colorpicker", "official.recorder", "official.notes-export", "official.network-assistant", "official.hot-news", "official.prompt-library"].contains(id) {
+        if manifest.runtime == "web" || manifest.background != nil || ["official.screenshot", "official.recording", "official.colorpicker", "official.recorder", "official.notes-export", "official.network-assistant", "official.computer-info", "official.hot-news", "official.prompt-library"].contains(id) {
             run.send(Message("settings", settingsValues(id)))
         }
         if OfficialTools.utilities.contains(id) {

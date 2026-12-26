@@ -20,6 +20,7 @@ enum HostTools {
         App(id: "official.sql", icon: "sql", name: "SQL助手", summary: "美化、压缩与净化标准 SQL，定位语法错误。", english: "SQL Assistant", entry: .window),
         App(id: "official.timestamp", icon: "timestamp", name: "Unix时间戳", summary: "时间戳与日期时间双向转换，支持批量处理和时区切换。", english: "Unix Timestamp", entry: .window),
         App(id: "official.network-assistant", icon: "network-assistant", name: "网络助手", summary: "查看本机 IP 和公网 IPv4，检测网站连通性和分流结果。", english: "Network Assistant", entry: .window),
+        App(id: "official.computer-info", icon: "computer-info", name: "电脑信息", summary: "查看系统、硬件、存储和本机 IP，复制配置摘要。", english: "Computer Info", entry: .window),
         App(id: "official.recording", icon: "recording", name: "任意录屏", summary: "圈选任意范围，倒计时录制画面与声音。", english: "Screen Recorder", entry: .direct),
         App(id: "official.colorpicker", icon: "colorpicker", name: "屏幕取色", summary: "放大查看屏幕像素，一键复制 HEX、RGB 或 HSL。", english: "Color Picker", entry: .direct),
         App(id: "official.capture-pin", icon: "pin", name: "截屏贴图", summary: "框选屏幕后立即悬浮，拖动参考，Esc 退出贴图。", english: "Capture and Pin", entry: .settings),
@@ -39,12 +40,12 @@ enum HostTools {
     static func entry(_ id: String) -> Entry { byID[id]?.entry ?? .window }
     static let defaultOrder = [
         "official.calendar", "official.hot-news", "official.daily-reminder", "official.input-source", "official.notes-export", "official.wechat-editor", "official.image-workbench", "official.translator", "official.recorder", "official.screenshot", "official.capture-pin", "official.recording", "official.pin", "official.colorpicker",
-        "official.clipboard", "official.switch", "official.layout", "official.diff", "official.json", "official.sql", "official.timestamp", "official.network-assistant", "official.reply", "official.prompt-library"
+        "official.clipboard", "official.switch", "official.layout", "official.diff", "official.json", "official.sql", "official.timestamp", "official.network-assistant", "official.computer-info", "official.reply", "official.prompt-library"
     ]
     static let names = byID.mapValues(\.name)
     static func category(_ id: String) -> Int {
         switch id {
-        case "official.diff", "official.json", "official.sql", "official.timestamp", "official.network-assistant", "official.colorpicker", "official.image-workbench": return 2
+        case "official.diff", "official.json", "official.sql", "official.timestamp", "official.network-assistant", "official.computer-info", "official.colorpicker", "official.image-workbench": return 2
         case "official.wechat-editor": return 3
         case "official.calendar", "official.daily-reminder", "official.hot-news": return 4
         default: return 1

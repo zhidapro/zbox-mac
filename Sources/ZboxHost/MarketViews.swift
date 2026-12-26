@@ -138,6 +138,7 @@ extension HostWindow {
         case "official.screenshot": keywords = "截图 capture OCR jietu"
         case "official.clipboard": keywords = "剪贴板 粘贴板"
         case "official.prompt-library": keywords = "提示词管理 提示词市场 promptlibrary tishiciku"
+        case "official.computer-info": keywords = "电脑配置 计算机名 系统信息 操作系统 硬件信息 处理器 CPU 内存 RAM 显卡 GPU 显示器 分辨率 硬盘 磁盘 电池 序列号 网络 本机IP IP地址 IPv4 IPv6 网关 DNS Mac macOS system information specs memory display storage battery serial number diannaoxinxi"
         case "official.network-assistant": keywords = "本机 IP 本机IP 局域网 网关 子网掩码 公网 IP IPv4 IPv6 网站连通性 网站分流"
         case "official.hot-news": keywords = "热搜 热榜 Hot News hotnews redianxinwen"
         case "official.timestamp": keywords = "Unix 时间戳 日期时间转换"

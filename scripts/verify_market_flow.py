@@ -12,6 +12,8 @@ import time
 import verify
 import market
 
+OFFICIAL_IDS = {"official." + slug for slug in market.LISTINGS}
+
 
 class Session:
     def __init__(self, client, images):
@@ -72,7 +74,7 @@ def check(root, images, beta_catalog=None):
         if beta_catalog:
             ui.request("market.refresh")
         state = ui.settled()
-        assert len(state["ids"].split(",")) == 24 and not state["installed"] and not state["error"], state
+        assert set(state["ids"].split(",")) == OFFICIAL_IDS and not state["installed"] and not state["error"], state
         if beta_catalog:
             embedded = verify.APP / "Contents/Resources/Market/catalog.json"
             if beta_catalog.read_bytes() != embedded.read_bytes():
@@ -182,14 +184,14 @@ def check(root, images, beta_catalog=None):
         for app in state["ids"].split(","):
             if app not in recommended:
                 ui.request("install", plugin=app)
-        assert len(ui.settled()["installed"].split(",")) == 24
+        assert set(ui.settled()["installed"].split(",")) == OFFICIAL_IDS
         assert not ui.request("inspect", "metrics")["plugins"]
     shutil.rmtree(mirror)
     with session(data, images) as ui:
         state = ui.settled()
-        assert len(state["installed"].split(",")) == 24 and not state["updates"] and state["error"]
+        assert set(state["installed"].split(",")) == OFFICIAL_IDS and not state["updates"] and state["error"]
         assert not ui.request("inspect", "metrics")["plugins"]
-    print("PASS  Offline catalog, individual and batch updates, rollback, 24 installs and offline restart")
+    print(f"PASS  Offline catalog, individual and batch updates, rollback, {len(OFFICIAL_IDS)} installs and offline restart")
 
 
 def check_beta(data, images, catalog, recommended):
@@ -197,7 +199,7 @@ def check_beta(data, images, catalog, recommended):
     assert not (verify.APP.parent / "apps").exists()
     payload = market.verified_catalog(catalog.read_bytes(), verify.APP / "Contents/Resources/Market/public.key")
     expected = {r["manifest"]["id"]: r for r in payload["releases"]}
-    assert len(expected) == 24 and all(r["downloadURL"].startswith(market.BETA_COS + "/") for r in expected.values())
+    assert expected.keys() == OFFICIAL_IDS and all(r["downloadURL"].startswith(market.BETA_COS + "/") for r in expected.values())
     with session(data, images) as ui:
         ui.click("welcome.install")
         state = ui.settled()
@@ -220,7 +222,7 @@ def check_beta(data, images, catalog, recommended):
         assert not state["error"] and not state["updates"] and set(state["installed"].split(",")) == expected.keys(), state
         ui.request("navigate", page="my")
         ui.screen("my", "all-installed")
-    print(f"PASS  COS revision {payload['serial']}, recommended installs, 24 hashes and versions, restart", flush=True)
+    print(f"PASS  COS revision {payload['serial']}, recommended installs, {len(expected)} hashes and versions, restart", flush=True)
 
 
 def check_upgrade(root, old_app, beta=False):

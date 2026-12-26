@@ -10,7 +10,7 @@ import tempfile
 import time
 
 from verify import APP, ROOT, Client
-from verify_market_flow import Session
+from verify_market_flow import OFFICIAL_IDS, Session
 
 
 SETTINGS_ENTRIES = {"official." + name for name in
@@ -220,7 +220,11 @@ def main():
         with closing(Client(data, root / "host.log")) as client:
             ui = Session(client, None)
             ids = ui.settled()["ids"].split(",")
-            assert len(set(ids)) == len(ids) == 24, ids
+            assert len(ids) == len(OFFICIAL_IDS) and set(ids) == OFFICIAL_IDS, ids
+            if before:
+                # Keep the historical library as-is. A new listing must not install on startup.
+                assert before.keys() <= OFFICIAL_IDS
+                ids = [plugin for plugin in ids if plugin in before]
             manifests = {}
             for plugin in ids:
                 if before:

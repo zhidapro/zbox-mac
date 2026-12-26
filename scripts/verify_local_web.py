@@ -12,7 +12,7 @@ import zipfile
 from package_plugin import package
 from verify import Client, ROOT
 from verify_app_catalog import window
-from verify_market_flow import Session
+from verify_market_flow import OFFICIAL_IDS, Session
 
 
 def wait_for(check):
@@ -105,7 +105,7 @@ def verify(root, images):
         wait_for(lambda: review()["active"] == "false")
         assert info()["version"] == "1.0.0" and info()["enabled"]
         assert not ui.request("inspect", "metrics")["plugins"]
-        assert len(ui.settled()["ids"].split(",")) == 24
+        assert set(ui.settled()["ids"].split(",")) == OFFICIAL_IDS
         ui.screen("details:" + plugin, "details")
         ui.request("navigate", page="home")
         ui.request("ui.click", title="本地草稿", keyCode="36")

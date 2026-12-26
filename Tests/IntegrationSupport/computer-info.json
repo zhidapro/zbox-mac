@@ -1,0 +1,46 @@
+{
+  "hardware": {
+    "computerName": "林舟的 MacBook Pro",
+    "hostName": "Lin-MacBook-Pro.local",
+    "model": "MacBook Pro (14-inch, 2023)",
+    "modelIdentifier": "Mac15,6",
+    "serialNumber": "DEMO00ZBOX",
+    "osVersion": "15.5",
+    "osBuild": "24F74",
+    "kernelVersion": "24.5.0",
+    "architecture": "arm64",
+    "language": "zh-Hans",
+    "region": "CN",
+    "timeZone": "Asia/Shanghai",
+    "timeZoneOffset": 28800,
+    "uptimeSeconds": 281520,
+    "cpu": "Apple M3 Pro",
+    "physicalCores": 12,
+    "performanceCores": 6,
+    "efficiencyCores": 6,
+    "logicalCores": 12,
+    "memoryBytes": 38654705664,
+    "battery": {"percent": 86, "cycles": 128, "onAC": false, "health": "good"},
+    "gpus": [{"name": "Apple M3 Pro", "cores": 18, "unified": true}],
+    "displays": [
+      {"name": "Liquid Retina XDR", "width": 3024, "height": 1964, "maxRefreshHz": 120, "builtIn": true, "main": true, "mirrored": false, "native": true},
+      {"name": "DELL U2723QE", "width": 3840, "height": 2160, "refreshHz": 60, "builtIn": false, "main": false, "mirrored": false, "native": true}
+    ],
+    "graphicsFailed": false
+  },
+  "network": {
+    "interfaces": [
+      {"name": "en0", "kind": "wifi", "isPrimary": true, "ipv4": "192.168.1.28", "ipv6": "2001:db8:1::28",
+       "mask": "255.255.255.0", "gateway": "192.168.1.1", "dns": ["192.168.1.1"], "method": "DHCP",
+       "mac": "02:00:00:00:01:28", "mtu": 1500, "prefixLength": 64}
+    ]
+  },
+  "storage": {
+    "volumes": [
+      {"name": "Macintosh HD", "mountPath": "/", "identifier": "disk3s1", "fileSystem": "APFS", "totalBytes": 1000000000000,
+       "availableBytes": 386400000000, "isStartup": true, "isInternal": true, "isRemovable": false, "isSSD": true, "connection": "PCI-Express"},
+      {"name": "Studio SSD", "mountPath": "/Volumes/Studio SSD", "identifier": "disk5s1", "fileSystem": "ExFAT", "totalBytes": 512000000000,
+       "availableBytes": 325800000000, "isStartup": false, "isInternal": false, "isRemovable": true, "isSSD": true, "connection": "USB"}
+    ]
+  }
+}

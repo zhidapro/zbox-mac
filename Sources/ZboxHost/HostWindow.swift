@@ -744,9 +744,9 @@ final class HostWindow: NSWindow {
         let title = destination.hasPrefix("details:") ? t("返回详情", "Back to details") :
             destination == "home" ? t("返回首页", "Back to Home") : t("返回我的", "Back to My")
         let button = ActionButton(title, symbol: "back") { [weak self] in self?.navigate(destination) }; button.tone = .text
-        if page == "official.prompt-library" {
-            let open = ActionButton(t("打开提示词库", "Open Prompt Library")) { [weak self] in self?.host.launchHomeTool("official.prompt-library") }
-            open.identifier = NSUserInterfaceItemIdentifier("prompt-library.open")
+        if ["official.prompt-library", "official.computer-info"].contains(page), let app = HostTools.byID[page] {
+            let open = ActionButton(t("打开" + app.name, "Open " + app.english)) { [weak self] in self?.host.launchHomeTool(app.id) }
+            open.identifier = NSUserInterfaceItemIdentifier(String(app.id.dropFirst("official.".count)) + ".open")
             open.isEnabled = host.runtime.states[page]?.installed == true && host.runtime.states[page]?.enabled == true
             let header = stack([button, NSView(), open], vertical: false)
             add(header, to: body); body.setCustomSpacing(24, after: header)
@@ -1015,6 +1015,7 @@ final class HostWindow: NSWindow {
         else if id == "official.notes-export" { notesExportSettings(to: base) }
         else if id == "official.translator" { translatorSettings(to: base) }
         else if id == "official.network-assistant" { networkAssistantSettings(to: base) }
+        else if id == "official.computer-info" { computerInfoSettings(to: base) }
         else if id == "official.timestamp" { timestampSettings(to: base) }
         else if id == "official.colorpicker" { colorPickerSettings(to: base) }
         else if id == "official.capture-pin" { capturePinSettings(to: base) }
@@ -1062,6 +1063,7 @@ final class HostWindow: NSWindow {
         if id == "official.image-workbench" { shortcuts = [(t("打开图像处理", "Open Image Studio"), t("打开或唤起同一个窗口，停用后释放。", "Open or focus the same window; released when disabled."), shortcut(id))] }
         if id == "official.wechat-editor" { shortcuts = [(t("打开公众号排版", "Open WeChat Formatter"), t("打开或唤起同一个窗口，停用后释放。", "Open or focus the same window; released when disabled."), shortcut(id))] }
         if id == "official.network-assistant" { shortcuts = [(t("打开网络助手", "Open Network Assistant"), t("打开或唤起同一个窗口，停用后释放。", "Open or focus the same window. Disabling the app releases the shortcut."), shortcut(id))] }
+        if id == "official.computer-info" { shortcuts = [(t("打开电脑信息", "Open Computer Info"), t("打开或唤起同一个窗口，停用后释放。", "Open or focus the same window. Disabling the app releases the shortcut."), shortcut(id))] }
         if id == "official.timestamp" { shortcuts = [(t("打开 Unix时间戳", "Open Unix Timestamp"), t("打开或唤起同一个窗口，停用后释放。", "Open or focus the same window. Disabling the app releases the shortcut."), shortcut(id))] }
         if id == "official.translator" { shortcuts = [(t("打开外语翻译", "Open Translator"), t("按基础设置决定是否读取剪贴板并自动翻译；停用后释放。", "Uses the clipboard preference in Basic settings; released when disabled."), shortcut(id))] }
         if id == "official.recorder" { shortcuts = [(t("开始录音", "Start recording"), "recorder.start"), (t("暂停 / 继续", "Pause / resume"), "recorder.pause-toggle"), (t("停止并保存", "Stop & save"), "recorder.stop")].map { (title, action) in (title, t("全局生效，停用后释放。", "Global shortcut; released when disabled."), shortcut(id + ":" + action)) } }
